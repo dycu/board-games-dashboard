@@ -264,9 +264,10 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-col h-screen overflow-hidden">
       {/* A banner, not a tray toast — see NotePromptPopup's own comment on
-          why this one notice needs a decision and the rest don't. In normal
-          flow (not fixed), so it pushes the page down instead of floating
-          over it, same as any other banner. */}
+          why this one notice needs a decision and the rest don't, and on
+          why it floats over the page (fixed) rather than pushing it down:
+          a push-down version could appear mid-click, shifting the grid
+          under the pointer right as it's tapped. */}
       {promptGame && (
         <NotePromptPopup
           game={promptGame}

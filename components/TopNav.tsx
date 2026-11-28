@@ -18,7 +18,7 @@ const TABS = [
 export default function TopNav({ right }: { right?: React.ReactNode }) {
   const path = usePathname()
   return (
-    <nav className="bg-[var(--bg-surface)] border-b border-[var(--border-default)] px-3 sm:px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between sm:h-11 shrink-0">
+    <nav id="app-top-nav" className="bg-[var(--bg-surface)] border-b border-[var(--border-default)] px-3 sm:px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between sm:h-11 shrink-0">
       <div className="flex items-center overflow-x-auto h-11 shrink-0">
         {/* A quiet "is this the build I just pushed?" check — small enough
             to not compete with the tabs for attention or space, but visible

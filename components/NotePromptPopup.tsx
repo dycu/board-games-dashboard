@@ -23,10 +23,17 @@ const AUTO_DISMISS_MS = 20_000
 // and a decision point that's easy to miss defeats its own purpose. That's
 // the standard toast/snackbar (passive, transient, corner) vs. banner
 // (needs a decision, stays until it gets one, full-width/top) split —
-// collapsed, this renders as a banner pushing the page content down, not
-// a floating overlay; tapping it expands to the same note field as
-// before, now with no auto-dismiss once expanded, so actually writing
-// something never races the clock.
+// collapsed, this renders as a full-width banner, looking the part, but
+// still a fixed overlay rather than something in normal document flow: an
+// in-flow version (pushing TopNav/the grid down) briefly replaced this,
+// and it could appear mid-click — e.g. arriving right as a refresh landed
+// while you were reaching for a game card — shifting the whole grid under
+// the pointer and landing the click on whatever else was now there.
+// Floating over the page instead can only ever misdirect a click meant for
+// the strip it actually covers (the top of the page), not anything below
+// it. Tapping it expands to the same note field as before, now with no
+// auto-dismiss once expanded, so actually writing something never races
+// the clock.
 export default function NotePromptPopup({ game, note, shownAt, onSave, onDelete }: {
   game: Game
   note?: string
@@ -46,6 +53,24 @@ export default function NotePromptPopup({ game, note, shownAt, onSave, onDelete 
   const [draft, setDraft] = useState(note ?? '')
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+
+  // The collapsed banner floats (fixed) rather than pushing the page down —
+  // see the comment above on why — which means it needs its own top offset
+  // to avoid simply covering TopNav outright instead: measured from TopNav
+  // itself (its height isn't a constant — it wraps to a second row on a
+  // narrow phone) rather than threaded down as a prop, since TopNav is
+  // GameGrid's, not this component's or app/page.tsx's own, to pass along.
+  const [topOffset, setTopOffset] = useState(0)
+  useEffect(() => {
+    if (expanded) return
+    const nav = document.getElementById('app-top-nav')
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing to TopNav's own rendered height, an external DOM read with nothing else to derive it from
+    setTopOffset(nav?.getBoundingClientRect().height ?? 0)
+    if (!nav) return
+    const observer = new ResizeObserver(() => setTopOffset(nav.getBoundingClientRect().height))
+    observer.observe(nav)
+    return () => observer.disconnect()
+  }, [expanded])
 
   // Set right before the delete button below calls onDelete, so the
   // `note` prop update that causes (useNotes clearing it) doesn't bounce
@@ -161,7 +186,10 @@ export default function NotePromptPopup({ game, note, shownAt, onSave, onDelete 
 
   if (!expanded) {
     return (
-      <div className="w-full bg-[var(--accent-tint)] border-b border-[var(--accent-border-hover)]">
+      <div
+        style={{ top: topOffset }}
+        className="fixed left-0 right-0 z-50 bg-[var(--accent-tint)] border-b border-[var(--accent-border-hover)] shadow-sm"
+      >
         <div className="flex items-center gap-3 px-3 sm:px-5 py-2">
           <button
             onClick={() => setExpanded(true)}
