@@ -425,8 +425,16 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
             bar's z-index and, on a tie, paint order falls back to DOM order,
             which favors the (later) card. On narrow screens, where this bar
             wraps to two lines and so covers more of a scrolled-past card,
-            that let a card's icon row poke through the sticky bar on top. */}
-        <div className="sticky top-0 z-30 bg-[var(--bg-page)] -mx-5 px-5 pt-5 pb-2 mb-1 flex flex-wrap items-center gap-3 border-b border-[var(--border-default)]">
+            that let a card's icon row poke through the sticky bar on top.
+
+            Padding trimmed to pt-2/pb-1 (was pt-5/pb-2) so this bar's single-
+            line height on desktop roughly matches NotePromptPopup's own
+            collapsed banner: that banner is `fixed`, not pushed below this
+            one, so the two directly overlap when both are showing — close
+            enough in height and it reads as one covering the other cleanly;
+            far apart and the shorter one leaves a sliver of the taller one
+            peeking out underneath, looking cut off rather than covered. */}
+        <div className="sticky top-0 z-30 bg-[var(--bg-page)] -mx-5 px-5 pt-2 pb-1 mb-1 flex flex-wrap items-center gap-3 border-b border-[var(--border-default)]">
           {/* Wide enough: the chips scroll sideways rather than push the sort
               controls down. Too narrow for both (phone widths): the min-width
               floor forces the sort controls to wrap to their own line below
