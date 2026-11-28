@@ -283,6 +283,13 @@ export function useGamesData(): UseGamesDataResult {
     let allGames: Game[] = []
     const allErrors: GamesApiResponse['errors'] = []
     let allPlatforms: Platform[] = []
+    // This fetch's own baseline, read once before it touches anything —
+    // *not* re-read at 'done' below, since by then the progressive merges
+    // further down (one per platform, as each answers) have already written
+    // every one of this same fetch's own results to the cache. Re-reading
+    // there would compare this fetch's results against itself and never
+    // find anything departed.
+    const initialSnapshot = readCache()?.data ?? null
 
     try {
       const url = platforms && platforms.length > 0 ? `/api/games?platforms=${platforms.join(',')}` : '/api/games'
@@ -320,20 +327,37 @@ export function useGamesData(): UseGamesDataResult {
               ...Object.fromEntries(event.platforms.map((p: Platform) => [p, { state: 'loading' }])),
             }))
           } else if (event.type === 'platform') {
-            if (event.error) {
-              allErrors.push({ platform: event.platform, error: event.error })
-              setPlatformStatuses(prev => ({ ...prev, [event.platform]: { state: 'error' } }))
-            } else {
-              const games: Game[] = (event.games as any[]).map(g => ({
-                ...g,
-                lastMoveAt: new Date(g.lastMoveAt),
-              }))
-              allGames = [...allGames, ...games]
-              setPlatformStatuses(prev => ({
-                ...prev,
-                [event.platform]: { state: 'done', count: event.games.length },
-              }))
-            }
+            const platformErrors: GamesApiResponse['errors'] = event.error ? [{ platform: event.platform, error: event.error }] : []
+            const platformGames: Game[] = event.error ? [] : (event.games as any[]).map(g => ({
+              ...g,
+              lastMoveAt: new Date(g.lastMoveAt),
+            }))
+            allGames = [...allGames, ...platformGames]
+            allErrors.push(...platformErrors)
+            setPlatformStatuses(prev => ({
+              ...prev,
+              [event.platform]: event.error ? { state: 'error' } : { state: 'done', count: platformGames.length },
+            }))
+
+            // Folds this one platform's result into the displayed grid right
+            // away, rather than waiting for every platform in this fetch to
+            // answer (the 'done' event below) — a single slow one (OBG,
+            // often) otherwise held back every other platform's already-
+            // arrived result, and anything gated on it (the note-prompt
+            // banner, dismissal), for the whole fetch. Reads the cache fresh
+            // right here, the same way the 'done' handler already did,
+            // rather than a snapshot taken once at the top of this function:
+            // a concurrent, disjoint scoped fetch's own platform answering in
+            // between two of this fetch's events must not be clobbered by
+            // this one merging from a now-stale snapshot.
+            const prevForThisPlatform = readCache()?.data ?? null
+            const merged = mergePlatformRefresh(prevForThisPlatform, [event.platform], platformGames, platformErrors, new Date().toISOString())
+            const withPlatforms = allPlatforms.length > 0 ? { ...merged, platforms: allPlatforms } : merged
+            const newCachedAt = writeCache(withPlatforms)
+            setCachedAt(newCachedAt)
+            setDisplayedData(withPlatforms)
+            setFreshDataStartedAt(startedAt)
+            setFreshDataVersion(v => v + 1)
           } else if (event.type === 'done') {
             receivedDone = true
             const prevCache = readCache()
@@ -344,11 +368,17 @@ export function useGamesData(): UseGamesDataResult {
               ? mergePlatformRefresh(prevData, touched, allGames, allErrors, event.fetchedAt)
               : { games: allGames, errors: allErrors, fetchedAt: event.fetchedAt, platforms: allPlatforms }
 
-            const prevGames = prevData?.games ?? []
+            // This fetch's own baseline (see initialSnapshot's own comment),
+            // not prevData/prevCache above: those are read fresh at 'done'
+            // time and so already reflect every platform this same fetch
+            // itself just progressively wrote, which would make a game this
+            // fetch's own earlier platform-events already confirmed look
+            // like it was there all along instead of departed.
+            const prevGames = initialSnapshot?.games ?? []
             // A platform-scoped refresh didn't check any other platform, so
             // its games can't be judged "departed" against this one — defer
             // that judgment the same way an errored platform already does.
-            const departureErrors = touched ? departureCheckErrors(allErrors, prevData?.platforms ?? allPlatforms, touched) : allErrors
+            const departureErrors = touched ? departureCheckErrors(allErrors, initialSnapshot?.platforms ?? allPlatforms, touched) : allErrors
             const departures = resolveDepartures(prevGames, readPendingDepartures(), allGames, departureErrors)
             writePendingDepartures(departures.pending)
             setDepartedGames(departures.confirmed)

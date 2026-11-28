@@ -108,7 +108,14 @@ describe('useGamesData concurrency', () => {
     localStorage.clear()
     channels = []
     signals = []
-    global.fetch = jest.fn((_url: string, init?: RequestInit) => {
+    global.fetch = jest.fn((url: string, init?: RequestInit) => {
+      // A successful, error-free 'done' also fires the pace-sync side
+      // effects (maybeSyncPace and friends), each its own fetch — real
+      // responses for those, not channels, so they don't throw off a
+      // test's own channel indices.
+      if (url !== '/api/games' && !url.startsWith('/api/games?')) {
+        return Promise.resolve({ ok: true, json: async () => ({}) } as unknown as Response)
+      }
       const ch = makeChannel()
       channels.push(ch)
       signals.push(init!.signal!)
@@ -162,5 +169,67 @@ describe('useGamesData concurrency', () => {
     act(() => { result.current.triggerRefresh(true, ['bga']) })
     // Still loading before the new channel's own 'start' event is sent
     expect(result.current.platformStatuses.bga).toEqual({ state: 'loading' })
+  })
+
+  it('shows a fast platform\'s games right away, without waiting for a slower one in the same fetch', async () => {
+    const { result } = renderHook(() => useGamesData())
+    await waitFor(() => expect(channels.length).toBe(1))
+
+    act(() => {
+      channels[0].send({ type: 'start', platforms: ['bga', 'obg'] })
+      channels[0].send({ type: 'platform', platform: 'bga', games: [makeGame('bga', '1')] })
+    })
+
+    // obg hasn't answered (or even been sent a 'done') yet
+    await waitFor(() => expect(result.current.displayedData?.games.map(g => g.id)).toEqual(['bga:1']))
+    expect(result.current.displayedData?.platforms).toEqual(['bga', 'obg']) // the full configured set, not just bga
+
+    act(() => {
+      channels[0].send({ type: 'platform', platform: 'obg', games: [makeGame('obg', '2')] })
+      channels[0].send({ type: 'done', fetchedAt: 'a' })
+      channels[0].end()
+    })
+    await waitFor(() => expect(result.current.displayedData?.games.map(g => g.id).sort()).toEqual(['bga:1', 'obg:2']))
+  })
+
+  it('still detects a departed game once a fetch completes, even though results arrived progressively', async () => {
+    const { result } = renderHook(() => useGamesData())
+    await waitFor(() => expect(channels.length).toBe(1))
+    act(() => {
+      channels[0].send({ type: 'start', platforms: ['bga'] })
+      channels[0].send({ type: 'platform', platform: 'bga', games: [makeGame('bga', '1'), makeGame('bga', '2')] })
+      channels[0].send({ type: 'done', fetchedAt: 'a' })
+      channels[0].end()
+    })
+    await waitFor(() => expect(result.current.displayedData?.games.length).toBe(2))
+
+    // Missing once: only pending (a platform can omit a still-active game
+    // without erroring — see resolveDepartures), not yet confirmed departed.
+    act(() => { result.current.triggerRefresh(true) })
+    await waitFor(() => expect(channels.length).toBe(2))
+    act(() => {
+      channels[1].send({ type: 'start', platforms: ['bga'] })
+      channels[1].send({ type: 'platform', platform: 'bga', games: [makeGame('bga', '1')] })
+      channels[1].send({ type: 'done', fetchedAt: 'b' })
+      channels[1].end()
+    })
+    await waitFor(() => expect(result.current.displayedData?.games.map(g => g.id)).toEqual(['bga:1']))
+    expect(result.current.departedGames).toEqual([])
+
+    // Missing a second time in a row: now confirmed. This is the regression
+    // this test actually guards: departure detection compares against this
+    // fetch's own *pre-fetch* baseline, not a cache already updated by this
+    // same fetch's own progressive merge (which would compare bga:2's
+    // absence against a snapshot that already reflects its absence, and
+    // never notice anything departed at all).
+    act(() => { result.current.triggerRefresh(true) })
+    await waitFor(() => expect(channels.length).toBe(3))
+    act(() => {
+      channels[2].send({ type: 'start', platforms: ['bga'] })
+      channels[2].send({ type: 'platform', platform: 'bga', games: [makeGame('bga', '1')] })
+      channels[2].send({ type: 'done', fetchedAt: 'c' })
+      channels[2].end()
+    })
+    await waitFor(() => expect(result.current.departedGames.map(g => g.id)).toEqual(['bga:2']))
   })
 })

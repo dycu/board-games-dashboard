@@ -118,6 +118,10 @@ export default function DashboardPage() {
   // the resolveOpened effect below, so just that one fetch can ask to judge
   // an opened game immediately — see resolveOpened's `immediate` parameter.
   const manualRefreshPendingRef = useRef(false)
+  // Snapshot of manualRefreshPendingRef taken once per fetch (see the
+  // resolveOpened effect below) so every platform's progressive update
+  // within that same fetch agrees on whether it was a manual one.
+  const pendingImmediateRef = useRef(false)
   const manualRefresh = useCallback(() => {
     manualRefreshPendingRef.current = true
     triggerRefresh()
@@ -239,10 +243,23 @@ export default function DashboardPage() {
   // dimmed — see resolveOpened/judge, including the grace period computed
   // there straight from each game's own openedAt. Runs the same way for
   // every fetch, full or scoped, with nothing extra to coordinate.
+  //
+  // One fetch can now bump freshDataVersion several times (once per platform
+  // — see useGamesData's progressive merge) while freshDataStartedAt stays
+  // the same throughout it. manualRefreshPendingRef is consumed once per
+  // *fetch*, not once per bump: without tracking which startedAt it was
+  // already read for, only the first platform to answer within a manually
+  // triggered refresh would be judged immediately, and every later one in
+  // that same fetch would wait out the grace window regardless.
+  const immediateForStartedAtRef = useRef<number | null>(null)
   useEffect(() => {
     if (freshDataVersion === 0 || !displayedData) return
-    const immediate = manualRefreshPendingRef.current
-    manualRefreshPendingRef.current = false
+    if (immediateForStartedAtRef.current !== freshDataStartedAt) {
+      immediateForStartedAtRef.current = freshDataStartedAt
+      pendingImmediateRef.current = manualRefreshPendingRef.current
+      manualRefreshPendingRef.current = false
+    }
+    const immediate = pendingImmediateRef.current
     setOpened(prev => {
       const next = resolveOpened(prev, displayedData.games, freshDataStartedAt, presenceRef.current, RETURN_GRACE_MS, immediate)
       if (next !== prev) writeStoredOpened(next)
