@@ -29,6 +29,24 @@ async function post(session: BgaSession, body: string) {
   }
 }
 
+function summarize(data: any) {
+  if (!data) return data
+  const list = data?.data?.list ?? data?.list
+  if (!Array.isArray(list)) return data
+  return {
+    total: data?.data?.total ?? data?.total,
+    count: list.length,
+    sample: list.slice(0, 20).map((r: any) => ({
+      id: r.id,
+      name: r.name,
+      status: r.status,
+      player_status: r.player_status,
+      registered: r.registered,
+      game_name: r.game_name,
+    })),
+  }
+}
+
 export async function GET() {
   if (!(process.env.BGA_USERNAME && process.env.BGA_PASSWORD)) {
     return Response.json({ error: 'BGA_USERNAME/BGA_PASSWORD not set' })
@@ -36,9 +54,18 @@ export async function GET() {
   const prefs = await getPrefs()
   try {
     const result = await withBgaSession(process.env.BGA_USERNAME, process.env.BGA_PASSWORD, async session => {
-      const registeredOnly = await post(session, 'tournament_i_registered=1&full=false&order=date')
-      const unfiltered = await post(session, 'tournament_i_registered=0&full=false&order=date')
-      return { registeredOnly, unfiltered }
+      const variants: Record<string, string> = {
+        registered1: 'tournament_i_registered=1&full=false&order=date',
+        registered1Finished0: 'tournament_i_registered=1&finished=0&full=false&order=date',
+        registered1Full: 'tournament_i_registered=1&full=true&order=date',
+        registered2: 'tournament_i_registered=2&full=false&order=date',
+        byPlayer: `player=${session.myId}&full=false&order=date`,
+        byPlayerRegistered1: `player=${session.myId}&tournament_i_registered=1&full=false&order=date`,
+      }
+      const entries = await Promise.all(
+        Object.entries(variants).map(async ([key, body]) => [key, summarize(await post(session, body))] as const)
+      )
+      return { myId: session.myId, results: Object.fromEntries(entries) }
     }, bgaAuthOptions(prefs))
     return Response.json(result)
   } catch (e) {
