@@ -1,4 +1,4 @@
-import { withBgaSession, bgaApiHeaders, BgaSession } from '@/lib/connectors/bga'
+import { withBgaSession, bgaApiHeaders, fetchBgaTables, BgaSession } from '@/lib/connectors/bga'
 import { bgaAuthOptions } from '@/lib/connectors'
 import { getPrefs } from '@/lib/prefs'
 
@@ -65,7 +65,14 @@ export async function GET() {
       const entries = await Promise.all(
         Object.entries(variants).map(async ([key, body]) => [key, summarize(await post(session, body))] as const)
       )
-      return { myId: session.myId, results: Object.fromEntries(entries) }
+      const tables = await fetchBgaTables(session, 'play')
+      const tableTournamentFields = tables.map((t: any) => ({
+        id: t.id,
+        game_name: t.game_name,
+        tournamentKeys: Object.keys(t).filter(k => k.toLowerCase().includes('tournament') || k.toLowerCase().includes('arena') || k.toLowerCase().includes('championship')),
+        allKeys: Object.keys(t),
+      }))
+      return { myId: session.myId, results: Object.fromEntries(entries), tableTournamentFields }
     }, bgaAuthOptions(prefs))
     return Response.json(result)
   } catch (e) {
