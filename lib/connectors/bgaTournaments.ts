@@ -1,5 +1,5 @@
 import { Tournament } from '../types'
-import { withBgaSession, bgaApiHeaders, fetchGameNames, BgaAuthOptions, BgaSession } from './bga'
+import { withBgaSession, bgaApiHeaders, fetchBgaTables, fetchGameNames, BgaAuthOptions, BgaSession } from './bga'
 
 const BASE = 'https://boardgamearena.com'
 const API_BASE = 'https://en.boardgamearena.com'
@@ -40,15 +40,59 @@ function typeLabel(type: string): string {
   return TYPE_LABELS[type] ?? type
 }
 
-// `tournament_i_registered`: 0 = no filter, 1 = only tournaments I'm
-// registered in, 2 = only ones I'm not — inferred from the query string
-// BGA's own /tournamentlist page sends when its "My tournaments" filter is
-// active, not confirmed against a real account. Verify this once real BGA
-// credentials are available — if it turns out to mean something else, this
-// list will come back empty or showing tournaments that aren't mine.
+// Confirmed live: getTournaments.html only ever lists register-phase
+// tournaments — tournament_i_registered=1 is "mine, still open for
+// registration", not "mine, any status". Once a tournament starts playing
+// it drops out of every variant of this call (tried =0, =1, =2, finished=0,
+// full=true, an explicit player= id — all either empty or the sitewide
+// open-registration firehose). So this only ever surfaces the "about to
+// start" tab; an in-progress tournament has to be found another way — see
+// activeTournamentLinks below.
 async function listMyTournaments(session: BgaSession): Promise<any[]> {
   const data = await postJson(session, '/tournamentlist/tournamentlist/getTournaments.html', 'tournament_i_registered=1&full=false&order=date')
   return data?.list ?? []
+}
+
+interface ActiveTournamentLink {
+  tournamentId: number
+  tableId: string
+  gameSlug: string
+}
+
+// An in-progress tournament can't be found via listMyTournaments (see
+// above), but each of its open matches is just an ordinary active table —
+// and BGA's own tableinfos.html already tags those with has_tournament/
+// tournament_id directly. Reading it off the table also hands us the match's
+// tableId for free, so a tournament found this way needs no separate
+// getOverview.html lookup to find its active match.
+export function activeTournamentLinks(tables: any[]): ActiveTournamentLink[] {
+  const seen = new Set<number>()
+  const links: ActiveTournamentLink[] = []
+  for (const t of tables) {
+    const tournamentId = Number(t.tournament_id)
+    if (!tournamentId || seen.has(tournamentId)) continue
+    seen.add(tournamentId)
+    links.push({ tournamentId, tableId: String(t.id), gameSlug: t.game_name })
+  }
+  return links
+}
+
+// getTournament.html's detail object (camelCase) has no encounter counts or
+// player_status — those only ever came from the list row this tournament
+// doesn't have. Mapped into the same snake_case shape toTournament expects
+// from a list row, just missing those fields (they'll default to 0/absent).
+export function tournamentDetailToRawRow(detail: any, gameSlug: string) {
+  return {
+    id: detail.id,
+    name: detail.name,
+    championship_name: detail.championshipName,
+    game_name: gameSlug,
+    status: detail.status,
+    type: detail.type,
+    stage: detail.stage,
+    registered: detail.registeredPlayers,
+    progress: detail.progress,
+  }
 }
 
 // `raw.game_name` is a URL slug ("arknova"), not a display name — resolved
@@ -154,15 +198,30 @@ async function attachActiveMatch(session: BgaSession, tournament: Tournament, ra
 
 export async function fetchBgaTournaments(username: string, password: string, auth?: BgaAuthOptions): Promise<Tournament[]> {
   return withBgaSession(username, password, async session => {
-    const raw = await listMyTournaments(session)
+    const [raw, tables] = await Promise.all([listMyTournaments(session), fetchBgaTables(session, 'play')])
+    const knownIds = new Set(raw.map(r => Number(r.id)))
+    const newLinks = activeTournamentLinks(tables).filter(l => !knownIds.has(l.tournamentId))
 
-    const slugs = [...new Set(raw.map(r => r.game_name as string).filter(Boolean))]
+    const slugs = [...new Set([...raw.map(r => r.game_name as string), ...newLinks.map(l => l.gameSlug)].filter(Boolean))]
     const nameMap = slugs.length > 0 ? await fetchGameNames(slugs, session.cookies) : new Map<string, string>()
 
-    return Promise.all(raw.map(async r => {
+    const fromList = Promise.all(raw.map(async r => {
       const detail = await fetchDetail(session, Number(r.id))
       const tournament = toTournament(r, detail, nameMap)
       return attachActiveMatch(session, tournament, Number(r.id))
     }))
+
+    const fromActiveTables = Promise.all(newLinks.map(async (link): Promise<Tournament | null> => {
+      const detail = await fetchDetail(session, link.tournamentId)
+      // No detail at all means no tournament card can be built from this
+      // link — the active table still shows up as an ordinary game, just
+      // without its 🏆 badge.
+      if (!detail) return null
+      const tournament = toTournament(tournamentDetailToRawRow(detail, link.gameSlug), detail, nameMap)
+      return { ...tournament, activeTableId: link.tableId }
+    }))
+
+    const [listed, active] = await Promise.all([fromList, fromActiveTables])
+    return [...listed, ...active.filter((t): t is Tournament => t !== null)]
   }, auth)
 }

@@ -1,4 +1,4 @@
-import { toTournament, collectMatches, findActiveTableId } from '../bgaTournaments'
+import { toTournament, collectMatches, findActiveTableId, activeTournamentLinks, tournamentDetailToRawRow } from '../bgaTournaments'
 
 describe('toTournament', () => {
   const raw = {
@@ -67,6 +67,63 @@ describe('toTournament', () => {
     expect(t.registeredPlayers).toBeUndefined()
     expect(t.myStatus).toBeUndefined()
     expect(t.progress).toBeNull()
+  })
+})
+
+describe('activeTournamentLinks', () => {
+  it('reads tournament id, table id and game slug off an active table', () => {
+    const tables = [{ id: '955561610', game_name: 'sevenwondersduel', has_tournament: '1', tournament_id: '598200' }]
+    expect(activeTournamentLinks(tables)).toEqual([{ tournamentId: 598200, tableId: '955561610', gameSlug: 'sevenwondersduel' }])
+  })
+
+  it('skips tables with no tournament (tournament_id 0 or missing)', () => {
+    const tables = [
+      { id: '1', game_name: 'arknova', has_tournament: '0', tournament_id: '0' },
+      { id: '2', game_name: 'catan' },
+    ]
+    expect(activeTournamentLinks(tables)).toEqual([])
+  })
+
+  it('dedupes multiple tables from the same tournament', () => {
+    const tables = [
+      { id: '1', game_name: 'carcassonne', tournament_id: '42' },
+      { id: '2', game_name: 'carcassonne', tournament_id: '42' },
+    ]
+    expect(activeTournamentLinks(tables)).toEqual([{ tournamentId: 42, tableId: '1', gameSlug: 'carcassonne' }])
+  })
+})
+
+describe('tournamentDetailToRawRow', () => {
+  it('maps getTournament.html\'s camelCase detail into the list row shape toTournament expects', () => {
+    const detail = {
+      id: 598200,
+      name: 'Stepwise 322',
+      championshipName: 'Siberian Cup -',
+      status: 'progress',
+      type: 'singleElimination',
+      stage: 0,
+      registeredPlayers: 222,
+      progress: 0.16,
+    }
+    expect(tournamentDetailToRawRow(detail, 'sevenwondersduel')).toEqual({
+      id: 598200,
+      name: 'Stepwise 322',
+      championship_name: 'Siberian Cup -',
+      game_name: 'sevenwondersduel',
+      status: 'progress',
+      type: 'singleElimination',
+      stage: 0,
+      registered: 222,
+      progress: 0.16,
+    })
+  })
+
+  it('round-trips through toTournament into a usable Tournament', () => {
+    const detail = { id: 598200, name: 'Stepwise 322', championshipName: 'Siberian Cup -', status: 'progress', type: 'singleElimination', stage: 0, registeredPlayers: 222, progress: 0.16 }
+    const tournament = toTournament(tournamentDetailToRawRow(detail, 'sevenwondersduel'), detail)
+    expect(tournament.status).toBe('progress')
+    expect(tournament.gameName).toBe('sevenwondersduel')
+    expect(tournament.registeredPlayers).toBe(222)
   })
 })
 
