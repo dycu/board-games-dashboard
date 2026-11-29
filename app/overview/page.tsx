@@ -5,6 +5,8 @@ import { useFinishedGamesData } from '@/hooks/useFinishedGamesData'
 import { usePrefs } from '@/hooks/usePrefs'
 import FinishedGameCard from '@/components/FinishedGameCard'
 import FetchProgress from '@/components/FetchProgress'
+import NotificationTray from '@/components/NotificationTray'
+import NoticeToasts from '@/components/NoticeToasts'
 import TopNav from '@/components/TopNav'
 import BacklogListChips from '@/components/BacklogListChips'
 import PlatformFilterChips from '@/components/PlatformFilterChips'
@@ -117,7 +119,7 @@ export default function OverviewPage() {
         onClick={refresh}
         disabled={isLoading}
         className="bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-default)] hover:bg-[var(--bg-muted-hover)] disabled:opacity-50 disabled:cursor-not-allowed px-2.5 py-1 rounded-md flex items-center gap-1">
-        <span className={isLoading ? 'animate-spin inline-block' : ''}>↻</span>
+        <span aria-hidden="true" className={isLoading ? 'animate-spin inline-block' : ''}>↻</span>
         <span className="hidden sm:inline">Refresh</span>
       </button>
     </>
@@ -145,7 +147,10 @@ export default function OverviewPage() {
   return (
     <div className="flex flex-col h-screen overflow-hidden">
       <TopNav right={navRight} />
-      {isLoading && <FetchProgress platformStatuses={platformStatuses} compact />}
+      <NotificationTray>
+        {isLoading && <FetchProgress platformStatuses={platformStatuses} compact />}
+        <NoticeToasts />
+      </NotificationTray>
       <div className="flex-1 overflow-y-auto p-5 max-w-7xl mx-auto w-full">
 
         <AchievementUnlockedBanner achievements={celebrating} onDismiss={dismiss} />

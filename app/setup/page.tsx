@@ -355,8 +355,9 @@ export default function SetupPage() {
           <button
             onClick={checkNewGamesNow}
             disabled={newGamesChecking}
-            className="text-xs bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] px-3 py-1.5 rounded-md disabled:opacity-50"
+            className="text-xs bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-default)] hover:bg-[var(--bg-muted-hover)] disabled:opacity-50 disabled:cursor-not-allowed px-2.5 py-1 rounded-md flex items-center gap-1"
           >
+            <span aria-hidden="true" className={newGamesChecking ? 'animate-spin inline-block' : ''}>↻</span>
             {newGamesChecking ? 'Checking…' : 'Check now'}
           </button>
           {newGamesError && <p className="text-xs text-red-500 mt-2">⚠ {newGamesError}</p>}

@@ -379,7 +379,7 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
         onClick={onManualRefresh ?? onRefresh}
         disabled={isRefreshing}
         className="bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-default)] hover:bg-[var(--bg-muted-hover)] disabled:opacity-50 disabled:cursor-not-allowed px-2.5 py-1 rounded-md flex items-center gap-1">
-        <span className={isRefreshing ? 'animate-spin inline-block' : ''}>↻</span>
+        <span aria-hidden="true" className={isRefreshing ? 'animate-spin inline-block' : ''}>↻</span>
         <span className="hidden sm:inline">Refresh</span>
       </button>
       {intervalSeconds > 0 && (

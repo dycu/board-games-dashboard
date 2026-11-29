@@ -195,7 +195,7 @@ export function NewGamesPanel() {
           disabled={checking}
           className="text-xs bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-default)] hover:bg-[var(--bg-muted-hover)] disabled:opacity-50 disabled:cursor-not-allowed px-2.5 py-1 rounded-md flex items-center gap-1"
         >
-          <span className={checking ? 'animate-spin inline-block' : ''}>↻</span>
+          <span aria-hidden="true" className={checking ? 'animate-spin inline-block' : ''}>↻</span>
           {checking ? 'Checking…' : 'Check now'}
         </button>
       </div>
