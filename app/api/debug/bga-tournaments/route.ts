@@ -12,8 +12,8 @@ export const dynamic = 'force-dynamic'
 // real account. Calls getTournaments.html both the way the real connector
 // does (tournament_i_registered=1) and unfiltered (=0), so the two can be
 // compared directly. Delete this route once the real cause is confirmed.
-async function post(session: BgaSession, body: string) {
-  const res = await fetch('https://en.boardgamearena.com/tournamentlist/tournamentlist/getTournaments.html', {
+async function post(session: BgaSession, body: string, path = '/tournamentlist/tournamentlist/getTournaments.html') {
+  const res = await fetch(`https://en.boardgamearena.com${path}`, {
     method: 'POST',
     headers: {
       ...bgaApiHeaders(session, 'https://en.boardgamearena.com/tournamentlist'),
@@ -69,10 +69,19 @@ export async function GET() {
       const tableTournamentFields = tables.map((t: any) => ({
         id: t.id,
         game_name: t.game_name,
-        tournamentKeys: Object.keys(t).filter(k => k.toLowerCase().includes('tournament') || k.toLowerCase().includes('arena') || k.toLowerCase().includes('championship')),
-        allKeys: Object.keys(t),
+        has_tournament: t.has_tournament,
+        tournament_id: t.tournament_id,
       }))
-      return { myId: session.myId, results: Object.fromEntries(entries), tableTournamentFields }
+      const tournamentIds = [...new Set(tables.map((t: any) => t.tournament_id).filter((id: any) => id && Number(id) !== 0))]
+      const tournamentDetails = await Promise.all(
+        tournamentIds.map(async id => [id, await post(session, `id=${id}`, '/tournament/view/getTournament.html')] as const)
+      )
+      return {
+        myId: session.myId,
+        results: Object.fromEntries(entries),
+        tableTournamentFields,
+        tournamentDetails: Object.fromEntries(tournamentDetails),
+      }
     }, bgaAuthOptions(prefs))
     return Response.json(result)
   } catch (e) {
