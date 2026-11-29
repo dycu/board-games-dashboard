@@ -352,7 +352,23 @@ export function useGamesData(): UseGamesDataResult {
             // this one merging from a now-stale snapshot.
             const prevForThisPlatform = readCache()?.data ?? null
             const merged = mergePlatformRefresh(prevForThisPlatform, [event.platform], platformGames, platformErrors, new Date().toISOString())
-            const withPlatforms = allPlatforms.length > 0 ? { ...merged, platforms: allPlatforms } : merged
+            // allPlatforms (from this fetch's own 'start' event) is only the
+            // *complete* configured set for an unscoped (full) refresh — the
+            // API route's 'start' event for a scoped one (?platforms=bga)
+            // lists only the platforms that were asked for, not every
+            // configured one. Stamping that narrow list onto `.platforms`
+            // here (as the cache's own going-forward record of "every
+            // platform there is") corrupted it on *every* scoped refresh —
+            // return-from-a-game, the retry pokes, the unconfirmed-platform
+            // poll — which then made departureCheckErrors/resolveDepartures
+            // wrongly treat every platform this fetch didn't ask about as
+            // actually gone instead of merely not checked this round,
+            // reporting more and more games "finished" that never were. A
+            // scoped refresh instead keeps whatever `.platforms` mergePlatformRefresh
+            // already carried over unchanged (previous.platforms ?? touchedPlatforms).
+            const withPlatforms = (!platforms || platforms.length === 0) && allPlatforms.length > 0
+              ? { ...merged, platforms: allPlatforms }
+              : merged
             const newCachedAt = writeCache(withPlatforms)
             setCachedAt(newCachedAt)
             setDisplayedData(withPlatforms)

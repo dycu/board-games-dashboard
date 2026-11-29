@@ -192,6 +192,37 @@ describe('useGamesData concurrency', () => {
     await waitFor(() => expect(result.current.displayedData?.games.map(g => g.id).sort()).toEqual(['bga:1', 'obg:2']))
   })
 
+  it('does not treat every other platform as departed after a scoped refresh\'s progressive merge', async () => {
+    // The real API route's 'start' event for a scoped request (?platforms=bga)
+    // lists only the platforms that were actually asked for, not every
+    // configured one — exactly what makes this regression possible.
+    const { result } = renderHook(() => useGamesData())
+    await waitFor(() => expect(channels.length).toBe(1))
+    act(() => {
+      channels[0].send({ type: 'start', platforms: ['bga', 'yucata'] })
+      channels[0].send({ type: 'platform', platform: 'bga', games: [makeGame('bga', '1')] })
+      channels[0].send({ type: 'platform', platform: 'yucata', games: [makeGame('yucata', '1')] })
+      channels[0].send({ type: 'done', fetchedAt: 'a' })
+      channels[0].end()
+    })
+    await waitFor(() => expect(result.current.displayedData?.games.length).toBe(2))
+
+    // A scoped return-from-a-bga-game refresh — yucata was never asked about
+    act(() => { result.current.triggerRefresh(true, ['bga']) })
+    await waitFor(() => expect(channels.length).toBe(2))
+    act(() => {
+      channels[1].send({ type: 'start', platforms: ['bga'] })
+      channels[1].send({ type: 'platform', platform: 'bga', games: [makeGame('bga', '1')] })
+      channels[1].send({ type: 'done', fetchedAt: 'b' })
+      channels[1].end()
+    })
+
+    await waitFor(() => expect(result.current.platformStatuses.bga).toEqual({ state: 'done', count: 1 }))
+    expect(result.current.displayedData?.games.map(g => g.id).sort()).toEqual(['bga:1', 'yucata:1']) // yucata's game is still there
+    expect(result.current.displayedData?.platforms).toEqual(['bga', 'yucata']) // not narrowed to just bga
+    expect(result.current.departedGames).toEqual([]) // yucata was never falsely reported as finished
+  })
+
   it('still detects a departed game once a fetch completes, even though results arrived progressively', async () => {
     const { result } = renderHook(() => useGamesData())
     await waitFor(() => expect(channels.length).toBe(1))
