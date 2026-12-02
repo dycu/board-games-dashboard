@@ -360,7 +360,7 @@ export default function RankPage() {
             {candidates.length > 0 && (
               <section data-testid="worth-testing" aria-label="Worth testing">
                 <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">Worth testing · {candidates.length}</h2>
-                <p className="text-xs text-[var(--text-tertiary)] mb-2">These do very well (or badly) among the games of their own tier. That alone proves nothing, because the best of any tier does well. A few duels across the tier boundary will show whether they belong elsewhere.</p>
+                <p className="text-xs text-[var(--text-tertiary)] mb-2">These do very well (or badly) among the games of their own tier. That alone proves nothing, because the best of any tier does well. A few duels across the tier boundary will show whether they belong elsewhere. A move is suggested once a game has {candidates[0].evidence.needed} results there and at least {Math.round(candidates[0].evidence.ratio * 100)}% of them are for the move.</p>
                 <ul className="flex flex-col gap-1.5">
                   {candidates.slice(0, 5).map(c => (
                     <li key={c.key} className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
@@ -368,6 +368,11 @@ export default function RankPage() {
                       <TierBadge tier={c.from} />
                       <span aria-hidden="true">{c.kind === 'promote' ? '↑' : '↓'}</span>
                       <TierBadge tier={c.to} />
+                      <span className="basis-full text-[11px] text-[var(--text-tertiary)]" data-testid={`evidence-${c.key}`}>
+                        {c.evidence.surprising + c.evidence.expected === 0
+                          ? `no duels against ${TIER_LABELS[c.to]} yet`
+                          : `${c.evidence.surprising + c.evidence.expected} of ${c.evidence.needed} results so far: ${c.evidence.surprising} for the move, ${c.evidence.expected} against`}
+                      </span>
                     </li>
                   ))}
                 </ul>

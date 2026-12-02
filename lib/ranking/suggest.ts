@@ -25,6 +25,15 @@ export interface Suggestion {
   boundary?: { for: string[]; against: string[] }
 }
 
+// How far a game is towards a move on boundary evidence: results across the
+// boundary so far ("surprising" = it beat the tier above / lost to the tier below)
+export interface Evidence {
+  surprising: number
+  expected: number
+  needed: number // results required in all (MIN_BOUNDARY_RESULTS)
+  ratio: number // share of them that must be surprising (BOUNDARY_RATIO)
+}
+
 export interface Dismissal { tier: Tier; duels: number }
 export type DismissedMap = Record<string, Dismissal>
 
@@ -148,13 +157,27 @@ export function suggestMoves(keys: string[], duels: Duel[], tiers: Record<string
   return list.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'promote' ? -1 : 1) || weight(y) - weight(x) || x.key.localeCompare(y.key))
 }
 
+function evidenceFor(s: Suggestion, duels: Duel[], tiers: Record<string, Tier>): Evidence {
+  let surprising = 0, expected = 0
+  for (const d of duels) {
+    if (d.winner === null || (d.a !== s.key && d.b !== s.key)) continue
+    const other = d.a === s.key ? d.b : d.a
+    if (tiers[other] !== s.to) continue // only the boundary this move would cross
+    const won = d.winner === s.key
+    if (won === (s.kind === 'promote')) surprising++
+    else expected++
+  }
+  return { surprising, expected, needed: MIN_BOUNDARY_RESULTS, ratio: BOUNDARY_RATIO }
+}
+
 // Games that look strong (or weak) inside their own tier but have no boundary
 // evidence yet: worth a boundary duel, not yet a move. Excludes those already
 // suggested on boundary evidence.
-export function testCandidates(keys: string[], duels: Duel[], tiers: Record<string, Tier>): Suggestion[] {
+export function testCandidates(keys: string[], duels: Duel[], tiers: Record<string, Tier>): (Suggestion & { evidence: Evidence })[] {
   const { within, boundary } = analyse(keys, duels, tiers)
   return [...within.values()]
     .filter(s => !boundary.has(s.key))
+    .map(s => ({ ...s, evidence: evidenceFor(s, duels, tiers) }))
     .sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'promote' ? -1 : 1) || (y.within?.total ?? 0) - (x.within?.total ?? 0) || x.key.localeCompare(y.key))
 }
 

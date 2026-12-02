@@ -69,6 +69,16 @@ describe('testCandidates inside a tier', () => {
     expect(suggestMoves(keys, duels, tiersOf(keys, 'great'))).toEqual([])
   })
 
+  it('counts the results across the boundary so far, towards the number a move needs', () => {
+    const { keys, duels } = ladder('g', 8, 3)
+    const ups = ['u1', 'u2']
+    const all = { ...tiersOf(keys, 'great'), ...tiersOf(ups, 'top') }
+    const none = testCandidates([...keys, ...ups], duels, all).find(c => c.key === 'g0')!
+    expect(none.evidence).toMatchObject({ surprising: 0, expected: 0, needed: 4 })
+    const some: Duel[] = [{ a: 'g0', b: 'u1', winner: 'g0' }, { a: 'g0', b: 'u2', winner: 'u2' }, { a: 'g0', b: 'u1', winner: 'g0' }]
+    expect(testCandidates([...keys, ...ups], [...duels, ...some], all).find(c => c.key === 'g0')!.evidence).toMatchObject({ surprising: 2, expected: 1 })
+  })
+
   it('leaves out a game already proposed on boundary evidence', () => {
     const { keys, duels } = ladder('g', 8, 3)
     const ups = ['u1', 'u2']

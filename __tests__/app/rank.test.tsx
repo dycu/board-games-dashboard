@@ -255,7 +255,14 @@ describe('Rank page: suggested moves', () => {
     const box = await screen.findByTestId('worth-testing')
     expect(box).toHaveTextContent('Alpha')
     expect(box).toHaveTextContent('Hotel')
+    expect(screen.getByTestId(`evidence-${key('Alpha')}`)).toHaveTextContent('no duels against Top picks yet')
     expect(screen.queryByTestId('suggestions')).toBeNull()
+  })
+
+  it('shows how many results a game has across the boundary so far', async () => {
+    serverState.duels = [...ladderDuels(), { a: key('Alpha'), b: key('Top1'), winner: key('Alpha') }, { a: key('Alpha'), b: key('Top2'), winner: key('Top2') }]
+    render(<RankPage />)
+    expect(await screen.findByTestId(`evidence-${key('Alpha')}`)).toHaveTextContent('2 of 4 results so far: 1 for the move, 1 against')
   })
 
   it('"Test them in boundary duels" switches to the boundary style', async () => {
