@@ -1,5 +1,4 @@
 'use client'
-import { useEffect, useState } from 'react'
 import { Game, UserPrefs, GamesApiResponse, PLATFORM_LABELS, PLATFORM_URLS } from '@/lib/types'
 import { DepartedGame } from '@/hooks/useGamesData'
 import { sortAndFilter } from '@/lib/sort-filter'
@@ -22,6 +21,7 @@ interface Props {
   opened: Set<string>
   onOpen: (id: string) => void
   departedGames: DepartedGame[]
+  onDismissDeparted?: () => void
 }
 
 function timeAgo(iso: string): string {
@@ -34,7 +34,7 @@ function timeAgo(iso: string): string {
   return `${Math.floor(hrs / 24)}d ago`
 }
 
-export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onDismiss, onRefresh, isRefreshing, lastError, cachedAt, opened, onOpen, departedGames }: Props) {
+export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onDismiss, onRefresh, isRefreshing, lastError, cachedAt, opened, onOpen, departedGames, onDismissDeparted }: Props) {
   const { games, errors, fetchedAt } = data
   const configuredPlatforms = data.platforms ?? Array.from(
     new Set([...games.map(g => g.platform), ...errors.map(e => e.platform)])
@@ -57,11 +57,6 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onDism
   }
 
   const { intervalSeconds, setIntervalSeconds, countdown } = useAutoRefresh(onRefresh, isRefreshing)
-
-  const [departedDismissed, setDepartedDismissed] = useState(false)
-  useEffect(() => {
-    if (departedGames.length > 0) setDepartedDismissed(false)
-  }, [departedGames])
 
   const navRight = (
     <>
@@ -102,11 +97,11 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onDism
           </div>
         )}
 
-        {departedGames.length > 0 && !departedDismissed && (
+        {departedGames.length > 0 && (
           <div className="mb-3 flex items-center gap-1.5 text-xs text-[#6b6b6b]">
             <span>↩</span>
             <span>
-              {departedGames.length === 1 ? '1 game' : `${departedGames.length} games`} ended since last refresh:{' '}
+              {departedGames.length === 1 ? '1 game' : `${departedGames.length} games`} finished:{' '}
               {departedGames.map((g, i) => (
                 <span key={g.id}>
                   {i > 0 && ', '}
@@ -117,7 +112,7 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onDism
               ))}
             </span>
             <button
-              onClick={() => setDepartedDismissed(true)}
+              onClick={() => onDismissDeparted?.()}
               className="ml-1 text-[#9b9b9b] hover:text-[#1a1a1a] leading-none"
               aria-label="Dismiss"
             >

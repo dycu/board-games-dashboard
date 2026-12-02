@@ -23,6 +23,16 @@ export function computeDeparted(
     .map(g => ({ id: g.id, gameName: g.gameName, platform: g.platform, gameUrl: g.gameUrl }))
 }
 
+// Accumulates newly departed games onto the ones still awaiting dismissal, so a
+// departure isn't silently lost when a later refresh's diff replaces it before
+// the user ever sees it (e.g. several games finishing over separate auto-refresh
+// cycles while the dashboard sits unattended).
+export function mergeDeparted(prev: DepartedGame[], newlyDeparted: DepartedGame[]): DepartedGame[] {
+  if (newlyDeparted.length === 0) return prev
+  const seenIds = new Set(prev.map(g => g.id))
+  return [...prev, ...newlyDeparted.filter(g => !seenIds.has(g.id))]
+}
+
 export type PlatformStatus =
   | { state: 'loading' }
   | { state: 'done'; count: number }
@@ -84,6 +94,7 @@ export interface UseGamesDataResult {
   freshDataVersion: number
   triggerRefresh: () => void
   departedGames: DepartedGame[]
+  dismissDeparted: () => void
 }
 
 export function useGamesData(): UseGamesDataResult {
@@ -168,7 +179,8 @@ export function useGamesData(): UseGamesDataResult {
             }
             const prevCache = readCache()
             const prevGames = prevCache?.data.games ?? []
-            setDepartedGames(computeDeparted(prevGames, allGames, allErrors))
+            const newlyDeparted = computeDeparted(prevGames, allGames, allErrors)
+            setDepartedGames(prev => mergeDeparted(prev, newlyDeparted))
             const newCachedAt = writeCache(freshData)
             setCachedAt(newCachedAt)
             setDisplayedData(freshData)
@@ -204,6 +216,10 @@ export function useGamesData(): UseGamesDataResult {
     runFetch()
   }, [runFetch])
 
+  const dismissDeparted = useCallback(() => {
+    setDepartedGames([])
+  }, [])
+
   return {
     displayedData,
     isRefreshing,
@@ -213,5 +229,6 @@ export function useGamesData(): UseGamesDataResult {
     freshDataVersion,
     triggerRefresh,
     departedGames,
+    dismissDeparted,
   }
 }

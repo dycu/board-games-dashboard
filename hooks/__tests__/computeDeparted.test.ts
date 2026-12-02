@@ -1,4 +1,4 @@
-import { computeDeparted, DepartedGame } from '../useGamesData'
+import { computeDeparted, mergeDeparted, DepartedGame } from '../useGamesData'
 import { Game, Platform } from '@/lib/types'
 
 const makeGame = (id: string, platform: Platform = 'bga'): Game => ({
@@ -59,5 +59,31 @@ describe('computeDeparted', () => {
       platform: 'bga',
       gameUrl: 'https://example.com/bga:1',
     })
+  })
+})
+
+describe('mergeDeparted', () => {
+  const asDeparted = (g: Game): DepartedGame => ({
+    id: g.id,
+    gameName: g.gameName,
+    platform: g.platform,
+    gameUrl: g.gameUrl,
+  })
+
+  it('accumulates departures across multiple refreshes instead of replacing them', () => {
+    const first = mergeDeparted([], [asDeparted(makeGame('bga:1'))])
+    const second = mergeDeparted(first, [asDeparted(makeGame('bga:2'))])
+    expect(second.map(g => g.id)).toEqual(['bga:1', 'bga:2'])
+  })
+
+  it('returns the same list when a refresh has no new departures', () => {
+    const prev = [asDeparted(makeGame('bga:1'))]
+    expect(mergeDeparted(prev, [])).toEqual(prev)
+  })
+
+  it('does not duplicate a game already pending dismissal', () => {
+    const prev = [asDeparted(makeGame('bga:1'))]
+    const result = mergeDeparted(prev, [asDeparted(makeGame('bga:1'))])
+    expect(result).toHaveLength(1)
   })
 })

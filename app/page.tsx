@@ -30,6 +30,7 @@ export default function DashboardPage() {
     triggerRefresh,
     cachedAt,
     departedGames,
+    dismissDeparted,
   } = useGamesData()
 
   useEffect(() => {
@@ -112,6 +113,7 @@ export default function DashboardPage() {
           opened={opened}
           onOpen={handleOpen}
           departedGames={departedGames}
+          onDismissDeparted={dismissDeparted}
         />
       ) : lastError ? (
         <div className="flex-1 flex items-center justify-center">
