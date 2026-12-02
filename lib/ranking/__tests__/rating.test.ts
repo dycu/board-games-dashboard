@@ -1,4 +1,4 @@
-import { rate, nextPair, withoutGame, tierAbove, TIERS, Duel, Tier } from '../rating'
+import { rate, nextPair, nextGroup, withoutGame, tierAbove, TIERS, Duel, Tier } from '../rating'
 
 const keys = ['a', 'b', 'c', 'd']
 
@@ -131,5 +131,43 @@ describe('tier ladder', () => {
     expect(tierAbove('good')).toBe('great')
     expect(tierAbove('great')).toBe('top')
     expect(tierAbove('top')).toBeNull()
+  })
+})
+
+describe('nextGroup (best of N)', () => {
+  const fixed = () => 0.5
+  const great = (...ks: string[]) => Object.fromEntries(ks.map(k => [k, 'great' as Tier]))
+
+  it('picks four distinct games from one tier', () => {
+    const ks = ['a', 'b', 'c', 'd', 'e', 'f']
+    const g = nextGroup(ks, [], great(...ks), 4, fixed)!
+    expect(g).toHaveLength(4)
+    expect(new Set(g).size).toBe(4)
+  })
+
+  it('never mixes tiers', () => {
+    const tiers: Record<string, Tier> = { a: 'great', b: 'great', c: 'great', d: 'good', e: 'good', f: 'good', g: 'okay' }
+    for (let i = 0; i < 20; i++) {
+      const g = nextGroup(Object.keys(tiers), [], tiers, 4, Math.random)!
+      expect(new Set(g.map(k => tiers[k])).size).toBe(1)
+    }
+  })
+
+  it('shrinks to the tier when it has only three games', () => {
+    const g = nextGroup(['a', 'b', 'c', 'x'], [], { a: 'great', b: 'great', c: 'great', x: 'good' }, 4, fixed)!
+    expect([...g].sort()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('returns null when no tier has three games', () => {
+    expect(nextGroup(['a', 'b', 'c'], [], { a: 'great', b: 'great', c: 'good' }, 4, fixed)).toBeNull()
+    expect(nextGroup([], [], {}, 4, fixed)).toBeNull()
+  })
+
+  it('builds the group around a game whose position is still uncertain', () => {
+    const ks = ['a', 'b', 'c', 'd', 'e', 'f']
+    const duels: Duel[] = []
+    for (let i = 0; i < 10; i++) for (const [x, y] of [['a', 'b'], ['b', 'c'], ['c', 'd'], ['a', 'd']]) duels.push({ a: x, b: y, winner: i % 2 ? x : y })
+    const g = nextGroup(ks, duels, great(...ks), 4, fixed)!
+    expect(g.includes('e') || g.includes('f')).toBe(true) // never duelled yet
   })
 })

@@ -54,6 +54,11 @@ export async function resetGame(key: string): Promise<void> {
   if (kept.length > 0) await kv.rpush(DUELS_KEY, ...(kept as [Duel, ...Duel[]]))
 }
 
-export async function undoDuel(): Promise<void> {
-  await kv.rpop(DUELS_KEY)
+export async function addDuels(duels: Duel[]): Promise<void> {
+  if (duels.length > 0) await kv.rpush(DUELS_KEY, ...(duels as [Duel, ...Duel[]]))
+}
+
+// Takes back the last `count` duels (a best-of-4 answer is three)
+export async function undoDuels(count = 1): Promise<void> {
+  await kv.rpop(DUELS_KEY, count)
 }

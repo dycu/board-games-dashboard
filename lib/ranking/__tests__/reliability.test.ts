@@ -1,5 +1,5 @@
 import { Duel } from '../rating'
-import { splitHalfReliability, reliabilityAtScale, scaleNeeded, reliabilityLabel, RELIABLE } from '../reliability'
+import { splitHalfReliability, tierReliability, reliabilityAtScale, scaleNeeded, reliabilityLabel, RELIABLE, TIER_TARGET } from '../reliability'
 
 function rng(seed: number) { let s = seed; return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296 } }
 
@@ -76,5 +76,37 @@ describe('reliabilityLabel', () => {
     expect(reliabilityLabel(0.85)).toBe('getting good')
     expect(reliabilityLabel(0.7)).toBe('decent')
     expect(reliabilityLabel(0.3)).toBe('rough')
+  })
+})
+
+describe('tierReliability', () => {
+  it('is null for a tier too small to rank', () => {
+    expect(tierReliability(['a', 'b', 'c'], [])).toBeNull()
+  })
+
+  it('reports progress, not a number, until there are 2 duels per game inside the tier', () => {
+    const { keys, duels } = duelsFor(20, 1, 1)
+    const r = tierReliability(keys, duels)!
+    expect(r.value).toBeNull()
+    expect(r.readingAt).toBe(40)
+    expect(r.duels).toBe(20)
+    expect(r.duelsNeeded).toBe(20)
+  })
+
+  it('counts only duels between two games of the tier', () => {
+    const { keys, duels } = duelsFor(10, 3, 1)
+    const outside: Duel[] = Array.from({ length: 50 }, () => ({ a: 'g0', b: 'other', winner: 'g0' as string }))
+    expect(tierReliability(keys, [...duels, ...outside])!.duels).toBe(duels.length)
+  })
+
+  it('gives a value once there is enough, high for consistent answers, and says how many more to reach the target', () => {
+    const { keys, duels } = duelsFor(20, 12, 1.5)
+    const r = tierReliability(keys, duels)!
+    expect(r.value).toBeGreaterThan(TIER_TARGET)
+    expect(r.duelsNeeded).toBe(0)
+    const noisy = duelsFor(20, 3, 0) // coin flips
+    const n = tierReliability(noisy.keys, noisy.duels)!
+    expect(n.value).toBeLessThan(TIER_TARGET)
+    expect(n.duelsNeeded).toBeGreaterThan(0)
   })
 })

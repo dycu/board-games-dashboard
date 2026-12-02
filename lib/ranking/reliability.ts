@@ -53,7 +53,7 @@ export const TARGET_DUELS_PER_GAME = 4 // measured: ~0.9 agreement with the trut
 const MIN_COMMON_SHARE = 0.5 // of the games, ranked in both halves
 const ROUNDS = 6
 
-export function splitHalfReliability(keys: string[], duels: Duel[]): Reliability | null {
+export function splitHalfReliability(keys: string[], duels: Duel[], target = RELIABLE): Reliability | null {
   const live = duels.filter(d => keys.includes(d.a) && keys.includes(d.b))
   if (keys.length < 2 || live.length < MIN_DUELS_PER_GAME * keys.length) return null
   const rand = seeded(12345)
@@ -68,14 +68,39 @@ export function splitHalfReliability(keys: string[], duels: Duel[]): Reliability
     const ra = new Map(rate(keys, shuffled.slice(0, mid), {}).map(r => [r.key, r.rating]))
     const rb = new Map(rate(keys, shuffled.slice(mid), {}).map(r => [r.key, r.rating]))
     const common = keys.filter(k => ra.has(k) && rb.has(k))
-    if (common.length < Math.max(6, MIN_COMMON_SHARE * keys.length)) continue
+    // half of the games must be ranked in both halves (and at least 4, or every game for a tiny tier)
+    if (common.length < Math.min(keys.length, Math.max(4, Math.ceil(MIN_COMMON_SHARE * keys.length)))) continue
     corrs.push(spearman(common.map(k => ra.get(k)!), common.map(k => rb.get(k)!)))
   }
   if (corrs.length === 0) return null
   const half = Math.max(0, corrs.reduce((s, v) => s + v, 0) / corrs.length)
   const value = reliabilityAtScale(half, 2) // two halves -> the whole set
-  const k = scaleNeeded(value)
+  const k = scaleNeeded(value, target)
   return { value, duelsNeeded: k === Infinity ? Infinity : Math.max(0, Math.ceil((k - 1) * live.length)) }
+}
+
+// What counts as a usable order inside one tier (settled, 0.9, is for the whole list)
+export const TIER_TARGET = 0.6
+
+export interface TierReliability {
+  games: number
+  duels: number // duels between two games of this tier — the only ones that order it
+  readingAt: number // duels before a reading is possible (2 per game)
+  value: number | null // null until readingAt
+  duelsNeeded: number // more duels to reach TIER_TARGET (to reach a reading while value is null)
+}
+
+// How settled the order inside one tier is. Only duels between two games of the
+// tier count: those are what order it. Null for a tier too small to rank.
+export function tierReliability(games: string[], duels: Duel[], target = TIER_TARGET): TierReliability | null {
+  if (games.length < 4) return null
+  const inTier = new Set(games)
+  const own = duels.filter(d => inTier.has(d.a) && inTier.has(d.b))
+  const readingAt = MIN_DUELS_PER_GAME * games.length
+  const base = { games: games.length, duels: own.length, readingAt }
+  const r = splitHalfReliability(games, own, target)
+  if (!r) return { ...base, value: null, duelsNeeded: Math.max(0, readingAt - own.length) }
+  return { ...base, value: r.value, duelsNeeded: r.duelsNeeded }
 }
 
 export function reliabilityLabel(value: number): string {

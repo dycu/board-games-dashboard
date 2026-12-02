@@ -54,7 +54,10 @@ export function useRanking(keys: string[]) {
     return { tiers, reviewed, duels: withoutGame(s.duels, key) }
   }, { action: 'reset', key })
 
-  const undo = () => save(s => ({ ...s, duels: s.duels.slice(0, -1) }), { action: 'undo' })
+  // Several duels from one best-of-N answer, saved in one request
+  const duels = (ds: Duel[]) => save(s => ({ ...s, duels: [...s.duels, ...ds] }), { action: 'duels', duels: ds })
+
+  const undo = (count = 1) => save(s => ({ ...s, duels: s.duels.slice(0, -count) }), { action: 'undo', count })
 
   const keySig = keys.join('\n')
   const rated = useMemo<RatedGame[]>(
@@ -64,5 +67,5 @@ export function useRanking(keys: string[]) {
   )
   const byKey = useMemo(() => new Map(rated.map(r => [r.key, r])), [rated])
 
-  return { state, error, rated, byKey, tiers: state?.tiers ?? {}, setTier, markReviewed, duel, undo, resetGame, reload: load }
+  return { state, error, rated, byKey, tiers: state?.tiers ?? {}, setTier, markReviewed, duel, duels, undo, resetGame, reload: load }
 }

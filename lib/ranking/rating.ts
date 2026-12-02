@@ -174,3 +174,54 @@ export function nextPair(
   // randomise which side is shown first so position doesn't bias answers
   return random() < 0.5 ? chosen.pair : [chosen.pair[1], chosen.pair[0]]
 }
+
+// A group to pick the best of (usually 4): one click says "this beats those
+// three", which carries about twice the information of a pair. The group comes
+// from a single tier — the game whose position is most uncertain plus the games
+// nearest it in rating, preferring ones it has not met yet. Needs at least 3
+// games in the tier; returns null otherwise (use pairs).
+export function nextGroup(
+  keys: string[],
+  duels: Duel[],
+  tiers: Record<string, Tier>,
+  size = 4,
+  random: () => number = Math.random,
+): string[] | null {
+  const byTier = new Map<string, string[]>()
+  for (const k of keys) {
+    const t = tiers[k] ?? 'none'
+    if (!byTier.has(t)) byTier.set(t, [])
+    byTier.get(t)!.push(k)
+  }
+  if (![...byTier.values()].some(g => g.length >= 3)) return null
+
+  const f = fit(keys, duels, tiers)
+  const met = new Map<string, number>()
+  for (const d of duels) met.set(pairId(d.a, d.b), (met.get(pairId(d.a, d.b)) ?? 0) + 1)
+
+  let best: { anchor: string; peers: string[]; value: number } | null = null
+  for (const group of byTier.values()) {
+    if (group.length < 3) continue
+    const n = Math.min(size, group.length)
+    for (const anchor of group) {
+      const value = (1 / f.info.get(anchor)!) * (0.9 + 0.2 * random())
+      if (best && value <= best.value) continue
+      const la = Math.log(f.strength.get(anchor)!)
+      const peers = group
+        .filter(k => k !== anchor)
+        .map(k => ({ k, cost: Math.abs(Math.log(f.strength.get(k)!) - la) + 0.7 * (met.get(pairId(anchor, k)) ?? 0) + 0.05 * random() }))
+        .sort((x, y) => x.cost - y.cost)
+        .slice(0, n - 1)
+        .map(x => x.k)
+      best = { anchor, peers, value }
+    }
+  }
+  if (!best) return null
+  const out = [best.anchor, ...best.peers]
+  // shuffled, so where a game sits on screen doesn't bias the answer
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}

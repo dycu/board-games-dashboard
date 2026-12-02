@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getRanking, setTier, setReviewed, addDuel, undoDuel, resetGame, isTier } from '@/lib/ranking/store'
+import { getRanking, setTier, setReviewed, addDuel, addDuels, undoDuels, resetGame, isTier } from '@/lib/ranking/store'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +14,7 @@ export async function GET() {
 const isKey = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 
 export async function POST(req: NextRequest) {
-  let body: { action?: unknown; key?: unknown; tier?: unknown; a?: unknown; b?: unknown; winner?: unknown }
+  let body: { action?: unknown; key?: unknown; tier?: unknown; a?: unknown; b?: unknown; winner?: unknown; duels?: unknown; count?: unknown }
   try {
     body = await req.json()
   } catch {
@@ -32,6 +32,13 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'a, b (different) and winner (a, b or null for a tie) are required' }, { status: 400 })
       }
       await addDuel({ a, b, winner })
+    } else if (body.action === 'duels') {
+      // a best-of-N answer: the winner against each of the others, in one request
+      const list = body.duels
+      const valid = Array.isArray(list) && list.length >= 1 && list.length <= 10 && list.every(d =>
+        d && isKey(d.a) && isKey(d.b) && d.a !== d.b && (d.winner === null || d.winner === d.a || d.winner === d.b))
+      if (!valid) return NextResponse.json({ error: 'duels must be 1-10 of {a, b (different), winner (a, b or null)}' }, { status: 400 })
+      await addDuels((list as { a: string; b: string; winner: string | null }[]).map(d => ({ a: d.a, b: d.b, winner: d.winner })))
     } else if (body.action === 'reviewed') {
       if (!isKey(body.key) || !(body.tier === null || isTier(body.tier))) {
         return NextResponse.json({ error: 'key and tier (top|great|good|okay|null) are required' }, { status: 400 })
@@ -41,7 +48,8 @@ export async function POST(req: NextRequest) {
       if (!isKey(body.key)) return NextResponse.json({ error: 'key is required' }, { status: 400 })
       await resetGame(body.key)
     } else if (body.action === 'undo') {
-      await undoDuel()
+      const count = typeof body.count === 'number' && Number.isInteger(body.count) && body.count >= 1 && body.count <= 10 ? body.count : 1
+      await undoDuels(count)
     } else {
       return NextResponse.json({ error: 'unknown action' }, { status: 400 })
     }
