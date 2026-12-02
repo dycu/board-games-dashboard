@@ -180,7 +180,7 @@ function ListSection({ backlog, list }: { backlog: Backlog; list: BacklogList })
           list, and the strategy needs to know that to drag correctly in
           both layouts. */}
       <SortableContext items={items.map(i => i.id)} strategy={rectSortingStrategy}>
-        <ol className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+        <ol className="grid grid-cols-1 2xl:grid-cols-2 gap-2">
           {items.map((item, i) => (
             <Row
               key={item.id}
@@ -453,16 +453,17 @@ export default function BacklogPage() {
   return (
     <div className="flex flex-col h-screen overflow-hidden">
       <TopNav right={navRight} />
-      <div className="flex-1 overflow-y-auto p-5 max-w-5xl mx-auto w-full">
+      <div className="flex-1 overflow-y-auto p-5 max-w-7xl mx-auto w-full">
         {backlog.error && (
           <p className="mb-3 text-xs bg-red-100 text-red-600 px-2 py-1 rounded-md">⚠ {backlog.error}</p>
         )}
         <AchievementUnlockedBanner achievements={celebrating} onDismiss={dismiss} />
 
+        <div className="lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
         {backlog.items === null
           ? !backlog.error && <p className="text-sm text-[var(--text-tertiary)] text-center py-8">Loading…</p>
           : (
-            <section className="mb-6">
+            <section className="mb-6 lg:mb-0 min-w-0">
               {/* One list visible at a time instead of all of them stacked —
                   keeps this short on a phone and avoids a long scroll to
                   reach "Add games" below, on any screen size. Goals sits
@@ -505,7 +506,7 @@ export default function BacklogPage() {
             </section>
           )}
 
-        <div className="bg-[var(--bg-surface)] rounded-xl border border-[var(--border-default)] p-5">
+        <div className="min-w-0 bg-[var(--bg-surface)] rounded-xl border border-[var(--border-default)] p-5">
           <div className="flex flex-wrap items-center gap-1 mb-4">
             <h2 className="text-sm font-semibold text-[var(--text-primary)] mr-3">Add games</h2>
             {([['played', 'From your games'], ['search', 'Search'], ['goals', 'Goals']] as const).map(([key, label]) => (
@@ -538,6 +539,7 @@ export default function BacklogPage() {
           <div className={source === 'search' ? '' : 'hidden'}><SearchPanel backlog={backlog} sites={sites} /></div>
           <div className={source === 'played' ? '' : 'hidden'}><PlayedPanel backlog={backlog} sites={sites} finished={finished} bgaTotals={bgaTotals} tagFilter={tagFilter} /></div>
           <div className={source === 'goals' ? '' : 'hidden'}><GoalsPanel sites={sites} finished={finished} bgaTotals={bgaTotals} onCreate={createGoal} /></div>
+        </div>
         </div>
       </div>
     </div>
