@@ -45,6 +45,24 @@ describe('GamesPage', () => {
     expect(await screen.findByText('Learn To Me')).toBeInTheDocument()
   })
 
+  it('has the backlog list buttons on each row, showing which lists a title is already on', async () => {
+    currentFinishedGames = [fg('1', 'bga', 'Gaia Project')]
+    mockFetch({ backlogItems: [{ id: 'bga:gaiaproject', platform: 'bga', gameName: 'Gaia Project', playUrl: 'https://x', addedAt: '', lists: ['favorite'] }] })
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Remove Gaia Project from Favorite' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Add Gaia Project to Next to play' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('adds a title to a list from its row', async () => {
+    currentFinishedGames = [fg('1', 'bga', 'Gaia Project')]
+    mockFetch()
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Add Gaia Project to Next to play' }))
+    const post = (global.fetch as jest.Mock).mock.calls.find(([url, init]) => url === '/api/backlog' && init?.method === 'POST')
+    expect(post).toBeDefined()
+    expect(JSON.parse(post[1].body)).toMatchObject({ platform: 'bga', gameName: 'Gaia Project', list: 'play' })
+  })
+
   it('filters by a search term', async () => {
     currentFinishedGames = [fg('1', 'bga', 'Gaia Project'), fg('2', 'yucata', 'Navegador')]
     mockFetch()

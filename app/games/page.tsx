@@ -16,6 +16,7 @@ import PlatformFilterChips from '@/components/PlatformFilterChips'
 import TagFilterChips from '@/components/TagFilterChips'
 import TagEditor from '@/components/TagEditor'
 import HistoryLink from '@/components/HistoryLink'
+import BacklogListChips from '@/components/BacklogListChips'
 import Pagination, { usePagination } from '@/components/Pagination'
 
 const BADGE_FALLBACK = 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
@@ -150,6 +151,14 @@ export default function GamesPage() {
                   </span>
                 )}
                 <HistoryLink game={g} />
+                {backlog.items && (
+                  <BacklogListChips
+                    lists={backlog.listsFor(g.platform, g.gameName)}
+                    disabled={backlog.isAdding(g.platform, g.gameName)}
+                    gameName={g.gameName}
+                    onToggle={list => backlog.toggleOrAdd({ platform: g.platform, gameName: g.gameName, gameUrl: g.gameUrl, list })}
+                  />
+                )}
                 <TagEditor
                   tags={gameTagsOf(gameTags.byPlatform, g.platform, g.gameName)}
                   suggestions={allTags}
