@@ -18,7 +18,7 @@ beforeEach(() => {
     if (url === '/api/ranking' && init?.method === 'POST') {
       return { ok: true, json: async () => ({ ok: true, result: { before: { rank: 34, score: 7.4 }, after: { rank: 27, score: 7.9 }, total: 296 } }) }
     }
-    if (url === '/api/opponents') return { ok: true, json: async () => ({ byPlatform: { yucata: { Bob: { tags: ['slow'], responseSamples: [3600, 7200, 5400, 10800] } } } }) }
+    if (url === '/api/opponents') return { ok: true, json: async () => ({ byPlatform: { yucata: { Bob: { tags: ['slow'], responseSamples: [3600, 7200, 5400, 10800] } }, bga: { Zed: { tags: ['friend'], responseSamples: [] } } } }) }
     if (url === '/api/backlog') return { ok: true, json: async () => ({ items: [] }) }
     return { ok: true, json: async () => ({ notes: {} }) }
   }) as unknown as typeof fetch
@@ -58,6 +58,18 @@ describe('AfterGamePanel', () => {
     expect(screen.getByText(/last 4 moves/)).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Waits after your last 4 moves/ })).toBeInTheDocument()
     expect(screen.getByText(/slow/)).toBeInTheDocument()
+  })
+
+  it('offers the tags made for people on other platforms too', async () => {
+    render(<OpponentsProvider><AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} /></OpponentsProvider>)
+    expect(await screen.findByTitle('Add the "friend" tag')).toBeInTheDocument()
+  })
+
+  it('draws the wait chart with a time scale, and has no explainer under the rating buttons', async () => {
+    render(<OpponentsProvider><AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} /></OpponentsProvider>)
+    expect(await screen.findByText(/typical/)).toBeInTheDocument()
+    expect(screen.getByText('3h')).toBeInTheDocument() // the axis top for waits up to 3 hours
+    expect(screen.queryByText(/small nudge/)).toBeNull()
   })
 
   it('Skip closes it without saving a rating', async () => {

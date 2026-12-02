@@ -14,6 +14,7 @@ import { TableMovesView, useTableMoves, summarizeMoves } from '@/components/Tabl
 import { readFinishedGamesCache } from '@/hooks/useFinishedGamesData'
 import { globalOpponents, medianResponseSeconds, playerHref } from '@/lib/opponents/stats'
 import { formatDuration } from '@/lib/connectors/utils'
+import { niceTimeMax, formatDurationShort } from '@/lib/waitScale'
 import Link from 'next/link'
 
 const REACTION_LABEL: Record<Reaction, string> = { '-': 'lower', '+': 'higher', '++': 'much higher' }
@@ -24,22 +25,34 @@ interface ReactionResult { tier?: Tier; before?: Standing; after?: Standing; tot
 
 const fmt = (n: number) => n.toFixed(1)
 
-// How long one opponent took to answer my moves, newest on the right, with the
-// typical wait as a line — the samples are the platform-tracked waits after each
-// of my moves (the last 30 at most)
+// How long one opponent took to answer my moves, oldest on the left, with the
+// axis in time and the typical wait as a dashed line — the samples are the
+// platform-tracked waits after each of my moves (the last 30 at most)
 function WaitChart({ samples }: { samples: number[] }) {
   const median = medianResponseSeconds(samples)
   if (median === null || samples.length < 2) return null
-  const W = 220, H = 36
-  const max = Math.max(...samples, median)
-  const bw = W / samples.length
-  const y = (v: number) => H - (v / max) * (H - 2)
+  const W = 280, H = 84, LEFT = 30, RIGHT = 4, TOP = 6, BOTTOM = 18
+  const plotW = W - LEFT - RIGHT, plotH = H - TOP - BOTTOM
+  const top = niceTimeMax(Math.max(...samples, median))
+  const y = (v: number) => TOP + plotH - (v / top) * plotH
+  const bw = plotW / samples.length
+  const ticks = [0, top / 2, top]
+  const medianNearTop = y(median) - TOP < 9 // keep its label clear of the top gridline's
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[220px] h-9" role="img" aria-label={`Waits after your last ${samples.length} moves, typically ${formatDuration(median)}, longest ${formatDuration(max)}`}>
-      {samples.map((v, i) => (
-        <rect key={i} x={i * bw + 0.5} y={y(v)} width={Math.max(1, bw - 1.5)} height={H - y(v)} rx="1" style={{ fill: 'var(--border-dashed)' }} />
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[280px] h-auto" role="img" aria-label={`Waits after your last ${samples.length} moves, typically ${formatDuration(median)}, longest ${formatDuration(Math.max(...samples))}`}>
+      {ticks.map(t => (
+        <g key={t}>
+          <line x1={LEFT} x2={W - RIGHT} y1={y(t)} y2={y(t)} style={{ stroke: 'var(--border-default)', strokeWidth: 0.75 }} />
+          <text x={LEFT - 4} y={y(t) + 3} textAnchor="end" style={{ fill: 'var(--text-tertiary)', fontSize: 9 }}>{formatDurationShort(t)}</text>
+        </g>
       ))}
-      <line x1={0} x2={W} y1={y(median)} y2={y(median)} style={{ stroke: 'var(--accent)', strokeWidth: 1.5, strokeDasharray: '3 2' }} />
+      {samples.map((v, i) => (
+        <rect key={i} x={LEFT + i * bw + 0.5} y={y(v)} width={Math.max(1, bw - 1.5)} height={TOP + plotH - y(v)} rx="1" style={{ fill: 'var(--border-dashed)' }} />
+      ))}
+      <line x1={LEFT} x2={W - RIGHT} y1={y(median)} y2={y(median)} style={{ stroke: 'var(--accent)', strokeWidth: 1.5, strokeDasharray: '3 2' }} />
+      <text x={W - RIGHT} y={medianNearTop ? y(median) + 10 : y(median) - 3} textAnchor="end" style={{ fill: 'var(--accent)', fontSize: 9, fontWeight: 600 }}>typical {formatDurationShort(median)}</text>
+      <text x={LEFT} y={H - 4} style={{ fill: 'var(--text-tertiary)', fontSize: 9 }}>older moves</text>
+      <text x={W - RIGHT} y={H - 4} textAnchor="end" style={{ fill: 'var(--text-tertiary)', fontSize: 9 }}>latest</text>
     </svg>
   )
 }
@@ -140,7 +153,8 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   const existingNote = notes[game.id] ?? ''
   const noteText = noteTouched ? note : existingNote
 
-  const allTags = [...new Set(Object.values(opponents.byPlatform?.[game.platform] ?? {}).flatMap(e => e.tags))].sort()
+  // every tag already used on any platform, so the ones made for people elsewhere can be picked here too
+  const allTags = [...new Set(Object.values(opponents.byPlatform ?? {}).flatMap(entries => Object.values(entries ?? {}).flatMap(e => e.tags)))].sort()
   // Records against each person, from the finished games already loaded on this device
   const records = useMemo(
     () => globalOpponents(readFinishedGamesCache()?.games ?? [], opponents.byPlatform ?? {}).filter(o => o.platform === game.platform),
@@ -216,9 +230,6 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
               </button>
             ))}
           </div>
-          <p className="text-xs text-[var(--text-tertiary)]">
-            A small nudge against the other games in its tier, not a verdict: each play can nudge again and they add up. It never moves the game to another tier. A game with no tier yet gets its first from this.
-          </p>
           {result && (
             <div className="text-xs rounded-md bg-[var(--bg-muted)] px-3 py-2 text-[var(--text-secondary)]" aria-live="polite">
               {result.tier && <>Placed in <b>{TIER_LABELS[result.tier]}</b>. </>}
