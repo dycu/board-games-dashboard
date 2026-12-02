@@ -688,7 +688,8 @@ export function bgaFinishedRow(t: any, myId: string, nameMap: Map<string, string
 
   return {
     ...(Number.isFinite(myRank) && {
-      result: isCoop ? 'coop' as const : resultFromRanks(myRank, ranks),
+      // a one-player table ranks its only player 1st, which would otherwise read as a draw
+      result: playerIds.length === 1 ? 'solo' as const : isCoop ? 'coop' as const : resultFromRanks(myRank, ranks),
       rank: myRank,
       playerCount: playerIds.length,
     }),

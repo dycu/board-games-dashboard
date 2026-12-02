@@ -14,6 +14,7 @@ describe('ordinal / placeLabel', () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd'])
     expect(placeLabel({ result: 'lost', rank: 3, playerCount: 4 })).toBe('3rd of 4')
     expect(placeLabel({ result: 'coop', rank: 1, playerCount: 2 })).toBe('co-op')
+    expect(placeLabel({ result: 'solo', rank: 1, playerCount: 1 })).toBe('solo')
     expect(placeLabel({})).toBeNull()
   })
 })
@@ -29,6 +30,11 @@ describe('withEloDeltas', () => {
 describe('summarizeResults', () => {
   it('counts games with a known result', () => {
     expect(summarizeResults([{ result: 'won' }, { result: 'lost' }, { result: 'lost' }, { result: 'coop' }, {}]))
-      .toEqual({ played: 4, won: 1, lost: 2, draws: 0, coop: 1 })
+      .toEqual({ played: 4, won: 1, lost: 2, draws: 0, coop: 1, solo: 0 })
+  })
+
+  it('counts a solo game as played but not as a win, loss, draw or co-op', () => {
+    expect(summarizeResults([{ result: 'solo' }, { result: 'won' }]))
+      .toEqual({ played: 2, won: 1, lost: 0, draws: 0, coop: 0, solo: 1 })
   })
 })

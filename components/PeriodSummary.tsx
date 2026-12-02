@@ -93,6 +93,7 @@ export default function PeriodSummary({ games, prefs = DEFAULT_PREFS, onPrefsCha
             <Stat value={results.lost} label="lost" />
             {results.draws > 0 && <Stat value={results.draws} label="drawn" />}
             {results.coop > 0 && <Stat value={results.coop} label="co-op" />}
+            {results.solo > 0 && <Stat value={results.solo} label="solo" />}
             {periodWinRate !== null && <Stat value={`${Math.round(periodWinRate * 100)}%`} label="win rate" />}
             {eloChange !== null && <Stat value={signed(eloChange)} label="ELO (BGA)" accent={eloChange >= 0 ? 'text-green-700' : 'text-red-600'} />}
           </div>

@@ -26,6 +26,7 @@ const RESULT_STYLE = {
   lost: 'bg-[var(--bg-muted)] text-[var(--text-secondary)]',
   draw: 'bg-sky-50 text-sky-700',
   coop: 'bg-violet-50 text-violet-700',
+  solo: 'bg-amber-50 text-amber-700',
 } as const
 
 const fmtDate = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -214,6 +215,7 @@ function GameHistory() {
               {stats.first && <Stat value={fmtDate(stats.first)} label="first" />}
               {stats.winRate !== null && <Stat value={`${Math.round(stats.winRate * 100)}%`} label={`won (${stats.results.won}–${stats.results.lost})`} accent="text-green-700" />}
               {stats.results.coop > 0 && <Stat value={stats.results.coop} label="co-op games" />}
+              {stats.results.solo > 0 && <Stat value={stats.results.solo} label="solo games" />}
               {stats.avgRank !== null && <Stat value={stats.avgRank.toFixed(1)} label="average place" />}
               {stats.eloNow !== null && <Stat value={stats.eloNow} label={`ELO now (best ${stats.eloBest})`} />}
               {stats.avgDurationDays !== null && <Stat value={days(stats.avgDurationDays)} label="average length" />}

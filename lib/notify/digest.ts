@@ -30,6 +30,7 @@ export function buildYesterdayDigest(finished: FinishedGame[], options: { now: n
     `${results.won} won`, `${results.lost} lost`,
     ...(results.draws ? [`${results.draws} drawn`] : []),
     ...(results.coop ? [`${results.coop} co-op`] : []),
+    ...(results.solo ? [`${results.solo} solo`] : []),
     ...(s.eloChange !== null ? [`ELO ${signed(s.eloChange)} on BGA`] : []),
   ].join(' · ')
 

@@ -1,6 +1,8 @@
 import { FinishedGame } from './types'
 
-export type GameResult = 'won' | 'lost' | 'draw' | 'coop'
+// 'solo': a one-player game — nobody to win against or draw with, so it counts
+// as played but is kept out of won/lost/draw
+export type GameResult = 'won' | 'lost' | 'draw' | 'coop' | 'solo'
 
 // From my place and everyone's places (1 = first). Sharing first place with
 // everyone is a draw; sharing it with only some still counts as a win.
@@ -14,9 +16,10 @@ export function ordinal(n: number): string {
   return `${n}${s}`
 }
 
-// "1st of 4", "co-op", "draw"
+// "1st of 4", "co-op", "solo", "draw"
 export function placeLabel(g: Pick<FinishedGame, 'result' | 'rank' | 'playerCount'>): string | null {
   if (g.result === 'coop') return 'co-op'
+  if (g.result === 'solo') return 'solo'
   if (g.result === 'draw') return 'draw'
   if (g.rank && g.playerCount) return `${ordinal(g.rank)} of ${g.playerCount}`
   return g.result ?? null
@@ -37,16 +40,17 @@ export function withEloDeltas<T extends Pick<FinishedGame, 'gameName' | 'complet
   return games.map(g => (deltas.has(g) ? { ...g, eloDelta: deltas.get(g) } : g))
 }
 
-export interface ResultSummary { played: number; won: number; lost: number; draws: number; coop: number }
+export interface ResultSummary { played: number; won: number; lost: number; draws: number; coop: number; solo: number }
 
 export function summarizeResults(games: Pick<FinishedGame, 'result'>[]): ResultSummary {
-  const s: ResultSummary = { played: 0, won: 0, lost: 0, draws: 0, coop: 0 }
+  const s: ResultSummary = { played: 0, won: 0, lost: 0, draws: 0, coop: 0, solo: 0 }
   for (const g of games) {
     if (!g.result) continue
     s.played++
     if (g.result === 'won') s.won++
     else if (g.result === 'lost') s.lost++
     else if (g.result === 'draw') s.draws++
+    else if (g.result === 'solo') s.solo++
     else s.coop++
   }
   return s

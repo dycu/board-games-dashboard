@@ -181,7 +181,7 @@ export interface FinishedGame {
   completedAt: Date
   completedAgo: string // pre-formatted: "3h ago", "2 days ago"
   gameUrl: string
-  result?: 'won' | 'lost' | 'draw' | 'coop' // my result, where the site reports it
+  result?: 'won' | 'lost' | 'draw' | 'coop' | 'solo' // my result, where the site reports it
   rank?: number        // my place, 1 = first
   playerCount?: number
   elo?: number         // my rating for this game after it (BGA, ranked games)

@@ -31,7 +31,7 @@ export function gameStats(games: FinishedGame[]): GameStats {
   const results = summarizeResults(games)
   const competitive = results.won + results.lost
 
-  const ranked = games.filter(g => g.rank && g.result !== 'coop')
+  const ranked = games.filter(g => g.rank && g.result !== 'coop' && g.result !== 'solo')
   const eloSeries = dated.filter(g => g.elo !== undefined).map(g => ({ t: g.completedAt.getTime(), elo: g.elo! }))
 
   const durations = games

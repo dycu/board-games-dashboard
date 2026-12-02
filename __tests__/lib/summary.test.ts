@@ -20,7 +20,7 @@ describe('summarizePeriod', () => {
   it('counts results, win rate and per-game breakdown for the period', () => {
     const s = summarizePeriod(games, day(4), day(8))
     expect(s.games.map(g => g.id)).toEqual(['5', '3', '4', '2'])
-    expect(s.results).toEqual({ played: 4, won: 1, lost: 2, draws: 0, coop: 1 })
+    expect(s.results).toEqual({ played: 4, won: 1, lost: 2, draws: 0, coop: 1, solo: 0 })
     expect(s.winRate).toBeCloseTo(1 / 3)
     expect(s.byGame[0]).toEqual({ platform: 'bga', gameName: 'Next Station', played: 2, won: 1, lost: 1, eloChange: 20, eloNow: 1340 })
     expect(s.eloChange).toBe(20)

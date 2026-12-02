@@ -14,6 +14,7 @@ const RESULT_STYLE = {
   lost: 'bg-[var(--bg-muted)] text-[var(--text-secondary)]',
   draw: 'bg-sky-50 text-sky-700',
   coop: 'bg-violet-50 text-violet-700',
+  solo: 'bg-amber-50 text-amber-700',
 } as const
 
 function Result({ game }: { game: FinishedGame }) {
