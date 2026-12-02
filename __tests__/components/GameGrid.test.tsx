@@ -520,6 +520,22 @@ describe('GameGrid opened games', () => {
   })
 })
 
+describe('GameGrid clear opened', () => {
+  const data = () => ({ games: [{ ...makeGame('bga', '1'), gameName: 'Opened One' }, { ...makeGame('bga', '2'), gameName: 'Still To Play' }], errors: [], fetchedAt: '' })
+
+  it('shows a Clear opened button on the Your turn line while games are opened, and calls back on click', async () => {
+    const onClearOpened = jest.fn()
+    render(<GameGrid {...defaultGridProps} onClearOpened={onClearOpened} dismissed={new Set(['bga:1'])} data={data()} />)
+    await userEvent.click(screen.getByRole('button', { name: /Clear opened · 1/ }))
+    expect(onClearOpened).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no button when nothing is opened', () => {
+    render(<GameGrid {...defaultGridProps} onClearOpened={jest.fn()} dismissed={new Set()} data={data()} />)
+    expect(screen.queryByRole('button', { name: /Clear opened/ })).toBeNull()
+  })
+})
+
 describe('GameGrid pending (waiting to start) games', () => {
   it('shows a pending game in its own section, separate from Your turn/Waiting for others', () => {
     const lobby = { ...makeGame('hansa', '1'), gameName: 'New Lobby', myTurn: false, pending: true, currentPlayer: '1 joined — waiting for players' }

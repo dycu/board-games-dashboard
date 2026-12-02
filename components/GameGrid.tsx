@@ -37,6 +37,8 @@ interface Props {
   lastError: string | null
   cachedAt: string | null
   onOpen: (id: string) => void
+  // Resets every opened (dimmed) game at once; the button only shows while there are some
+  onClearOpened?: () => void
   notes: Record<string, string>
   onSaveNote: (id: string, text: string) => void
 }
@@ -94,7 +96,7 @@ function timeAgo(iso: string): string {
   return `${Math.floor(hrs / 24)}d ago`
 }
 
-export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefresh, onManualRefresh, isRefreshing, lastError, cachedAt, onOpen, notes, onSaveNote: saveNote }: Props) {
+export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefresh, onManualRefresh, isRefreshing, lastError, cachedAt, onOpen, onClearOpened, notes, onSaveNote: saveNote }: Props) {
   // Animates cards sliding into their new position instead of just jumping
   // there — on a sort change, a click (opening/dimming a card moves it),
   // or new data reordering things. One ref per section, since they're
@@ -511,6 +513,15 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
               <p className="shrink-0 text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">
                 Your turn · {myTurnGames.length}
               </p>
+              {onClearOpened && openedMyTurnGames.length > 0 && (
+                <button
+                  onClick={onClearOpened}
+                  title="Stop showing games as opened — they go back to their real, current state"
+                  className="ml-auto shrink-0 text-[11px] px-2 py-0.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:bg-[var(--bg-muted-hover)]"
+                >
+                  Clear opened · {openedMyTurnGames.length}
+                </button>
+              )}
             </div>
             {layout === 'classic' ? (
               myTurnGames.length + openedMyTurnGames.length > 0 && (

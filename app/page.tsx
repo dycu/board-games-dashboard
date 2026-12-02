@@ -57,6 +57,12 @@ export default function DashboardPage() {
   // unprompted (and popping the popup back up) the way separate component
   // state would.
   const notePromptId = useMemo(() => nextNotePrompt(opened), [opened])
+  // The small "Clear opened" button on the Your turn line: every opened game
+  // goes back to showing its real, current state. Games, notes and tags are untouched.
+  const clearOpened = () => {
+    setOpened({})
+    writeStoredOpened({})
+  }
   const dismissNotePrompt = (id: string) => {
     setOpened(prev => {
       const entry = prev[id]
@@ -314,6 +320,7 @@ export default function DashboardPage() {
           lastError={lastError}
           cachedAt={cachedAt}
           onOpen={handleOpen}
+          onClearOpened={clearOpened}
           notes={notes}
           onSaveNote={saveNote}
         />
