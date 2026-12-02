@@ -118,19 +118,19 @@ describe('BacklogPage search — TableTapas', () => {
     expect(await screen.findByText('Indonesia')).toBeInTheDocument()
   })
 
-  it('shows only a play link for a TableTapas match, no backlog chips or history link', async () => {
+  it('shows a TableTapas match like any other platform, with its backlog chips', async () => {
     render(<BacklogPage />)
     await userEvent.click(screen.getByRole('button', { name: 'TblTapas' }))
     await searchFor('a')
 
     const row = (await screen.findByText('Indonesia')).closest('li')!
-    expect(row).toHaveTextContent('Play ↗')
-    expect(row.querySelector('a[href="https://play.tabletapasgames.com/library"]')).not.toBeNull()
-    expect(row.querySelector('[aria-label*="Favorite"]')).toBeNull()
+    expect(row).toHaveTextContent('Game ↗')
+    expect(row.querySelector('[aria-label*="Favorite"]')).not.toBeNull()
+  })
 
-    // The real-platform row right next to it still gets the full treatment
-    const bgaRow = screen.getByText('Wingspan').closest('li')!
-    expect(bgaRow.querySelector('[aria-label*="Favorite"]')).not.toBeNull()
+  it('has exactly one TableTapas chip among the site filters', () => {
+    render(<BacklogPage />)
+    expect(screen.getAllByRole('button', { name: 'TblTapas' })).toHaveLength(1)
   })
 })
 

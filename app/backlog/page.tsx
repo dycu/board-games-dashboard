@@ -43,17 +43,11 @@ const BADGE_FALLBACK = 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
 const pill = (active: boolean) => `text-xs px-3 py-1 rounded-full font-medium transition-colors
   ${active ? 'bg-[var(--text-primary)] text-[var(--bg-surface)]' : 'bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-default)] hover:bg-[var(--bg-muted-hover)]'}`
 
-// TableTapas is search-only: it has no per-game deep link (every match
-// points at its library, not the specific game) and no live tracker, so
-// it's not part of lib/types.ts's Platform union and can't be added to the
-// backlog the way every other site's results can. It still needs to show
-// up here, though — it's a real catalog match, just a dead end past "go
-// play it".
-export type SearchSite = Platform | 'tabletapas'
-const TABLETAPAS_LABEL = 'TableTapas'
-const TABLETAPAS_SHORT_LABEL = 'TblTapas'
-const siteLabel = (p: SearchSite): string => p === 'tabletapas' ? TABLETAPAS_LABEL : PLATFORM_LABELS[p]
-const siteShortLabel = (p: SearchSite): string => p === 'tabletapas' ? TABLETAPAS_SHORT_LABEL : PLATFORM_SHORT_LABELS[p]
+// Kept as an alias of Platform: TableTapas used to be a search-only extra
+// here, but it's a regular platform now, so no special-casing is needed.
+export type SearchSite = Platform
+const siteLabel = (p: SearchSite): string => PLATFORM_LABELS[p]
+const siteShortLabel = (p: SearchSite): string => PLATFORM_SHORT_LABELS[p]
 
 function Badge({ platform }: { platform: SearchSite }) {
   return (
@@ -278,21 +272,6 @@ function SearchPanel({ backlog, sites }: { backlog: Backlog; sites: Set<SearchSi
                   <span className="text-sm text-[var(--text-primary)] truncate flex-1 min-w-0">{m.name}</span>
                 </>
               )
-              // No history, no backlog chips: there's no Platform value for
-              // TableTapas to be tracked or added under — see the SearchSite
-              // note above. Narrowing m.platform to a plain const (rather than
-              // using m.platform directly below) is what lets it carry into
-              // the nested onToggle closure as Platform, not SearchSite.
-              if (m.platform === 'tabletapas') {
-                return (
-                  <li key={`${m.platform}:${m.name}`} className="flex flex-wrap items-center gap-2 py-2">
-                    <div className="flex items-center gap-2 min-w-[140px] flex-1">{prefix}</div>
-                    <a href={m.url} target="_blank" rel="noopener noreferrer" title="Open the game's library page" className={`shrink-0 ${SMALL_BUTTON}`}>
-                      Play ↗
-                    </a>
-                  </li>
-                )
-              }
               const platform = m.platform
               return (
                 <li key={`${platform}:${m.name}`} className="flex flex-wrap items-center gap-2 py-2">
@@ -546,25 +525,9 @@ export default function BacklogPage() {
             <span className="text-xs text-[var(--text-tertiary)] mr-1">Sites</span>
             <PlatformFilterChips
               platforms={ALL_PLATFORMS}
-              selected={Array.from(sites).filter((s): s is Platform => s !== 'tabletapas')}
-              onChange={next => setSites(prev => new Set<SearchSite>([...next, ...(prev.has('tabletapas') ? ['tabletapas' as const] : [])]))}
+              selected={Array.from(sites)}
+              onChange={next => setSites(new Set(next))}
             />
-            {/* Not a PlatformFilterChips entry: that component is Platform-only
-                (it also drives the dashboard/history filters, which can't
-                include a search-only site) — see the SearchSite note above. */}
-            <button
-              onClick={() => setSites(prev => {
-                const next = new Set(prev)
-                if (next.has('tabletapas')) next.delete('tabletapas')
-                else next.add('tabletapas')
-                return next
-              })}
-              aria-pressed={sites.has('tabletapas')}
-              title={sites.has('tabletapas') ? `Hide ${TABLETAPAS_LABEL}` : `Show ${TABLETAPAS_LABEL}`}
-              className={`shrink-0 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full transition-opacity ${BADGE_COLORS.tabletapas ?? BADGE_FALLBACK} ${sites.has('tabletapas') ? 'opacity-100' : 'opacity-40 hover:opacity-70'}`}
-            >
-              {TABLETAPAS_SHORT_LABEL}
-            </button>
           </div>
           {/* Narrows "From your games" below — every game you've actually
               played already lives there, so filtering by tag in place is

@@ -242,7 +242,7 @@ export const PLATFORM_SHORT_LABELS: Record<Platform, string> = {
   oldkingscrown: 'OKC',
   boardgamers: 'BGS',
   boardtogether: 'BT',
-  tabletapas: 'TT',
+  tabletapas: 'TblTapas',
 }
 
 export const PLATFORM_LABELS: Record<Platform, string> = {

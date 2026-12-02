@@ -9,19 +9,8 @@ import { NewGameEvent, groupEventsByDay, formatEventsForCopy } from '@/lib/newGa
 import { CheckResult } from '@/lib/newGames/check'
 import { useBacklog } from '@/hooks/useBacklog'
 
-// Catalog-only platforms (search support, no live game tracking) aren't part
-// of lib/types.ts's Platform union, so this page can't rely on PLATFORM_LABELS/
-// PLATFORM_SHORT_LABELS having an entry for every result — these cover the gap.
-const EXTRA_PLATFORM_LABELS: Record<string, string> = {
-  boardtogether: 'BoardTogether',
-  tabletapas: 'TableTapas',
-}
-const EXTRA_PLATFORM_SHORT_LABELS: Record<string, string> = {
-  boardtogether: 'B2gthr',
-  tabletapas: 'TblTapas',
-}
-const platformLabel = (p: string) => PLATFORM_LABELS[p as keyof typeof PLATFORM_LABELS] ?? EXTRA_PLATFORM_LABELS[p] ?? p
-const platformShortLabel = (p: string) => PLATFORM_SHORT_LABELS[p as keyof typeof PLATFORM_SHORT_LABELS] ?? EXTRA_PLATFORM_SHORT_LABELS[p] ?? p
+const platformLabel = (p: string) => PLATFORM_LABELS[p as Platform] ?? p
+const platformShortLabel = (p: string) => PLATFORM_SHORT_LABELS[p as Platform] ?? p
 
 interface GameMatch {
   name: string
