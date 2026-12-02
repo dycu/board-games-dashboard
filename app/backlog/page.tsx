@@ -11,6 +11,9 @@ import { Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS, DEFAULT_BACKLOG_PLATF
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { BacklogItem, BacklogList, BACKLOG_LISTS, LIST_LABELS, SHORT_LIST_LABELS, listsOf } from '@/lib/backlog/list'
 import { PlayedSort, aggregatePlayed, sortPlayed, playedNote } from '@/lib/backlog/played'
+import { playedFrom } from '@/hooks/usePlayedGames'
+import { useRankLookup, RankInfo } from '@/hooks/useRankLookup'
+import RankChip from '@/components/RankChip'
 import { useBgaPlayTotals, totalsOf, BgaPlayTotals } from '@/hooks/useBgaPlayTotals'
 import { useBacklog } from '@/hooks/useBacklog'
 import { useFinishedGamesData } from '@/hooks/useFinishedGamesData'
@@ -74,15 +77,17 @@ function ParallelTargetInput({ item, onChange }: { item: BacklogItem; onChange: 
   )
 }
 
-function Row({ item, position, onTop, onToggleList, onSetParallelTarget, onRemove }: {
+function Row({ item, position, rank, draggable, onTop, onToggleList, onSetParallelTarget, onRemove }: {
   item: BacklogItem
+  rank?: RankInfo
+  draggable: boolean
   position: number
   onTop?: () => void
   onToggleList: (list: BacklogList) => void
   onSetParallelTarget: (target: number | null) => void
   onRemove: () => void
 }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.id })
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, disabled: !draggable })
   const gameTags = useGameTagsContext()
 
   return (
@@ -99,20 +104,25 @@ function Row({ item, position, onTop, onToggleList, onSetParallelTarget, onRemov
           own wrap ever kicked in. A fixed two-row layout has no such
           ambiguity to get wrong. */}
       <div className="min-w-0 flex items-center gap-2">
-        <button
-          ref={setActivatorNodeRef}
-          {...attributes}
-          {...listeners}
-          aria-label={`Drag ${item.gameName}`}
-          className="shrink-0 touch-none cursor-grab active:cursor-grabbing text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] px-2 py-1 text-lg leading-none"
-        >
-          ⠿
-        </button>
+        {draggable ? (
+          <button
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            aria-label={`Drag ${item.gameName}`}
+            className="shrink-0 touch-none cursor-grab active:cursor-grabbing text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] px-2 py-1 text-lg leading-none"
+          >
+            ⠿
+          </button>
+        ) : (
+          <span className="w-8 shrink-0" aria-hidden="true" />
+        )}
         <span className="shrink-0 w-6 text-right text-xs tabular-nums text-[var(--text-tertiary)]">{position}</span>
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <Badge platform={item.platform} />
           <span className="text-sm font-medium text-[var(--text-primary)] truncate">{item.gameName}</span>
           <GameTagBadge tags={gameTagsOf(gameTags.byPlatform, item.platform, item.gameName)} small />
+          <RankChip info={rank} />
           <HistoryLink game={item} />
         </div>
       </div>
@@ -148,15 +158,33 @@ function Row({ item, position, onTop, onToggleList, onSetParallelTarget, onRemov
   )
 }
 
-function ListSection({ backlog, list }: { backlog: Backlog; list: BacklogList }) {
+type ListOrder = 'mine' | 'score'
+const ORDER_KEY = 'backlog-list-order'
+function readOrder(): ListOrder {
+  try { return localStorage.getItem(ORDER_KEY) === 'score' ? 'score' : 'mine' } catch { return 'mine' }
+}
+
+function ListSection({ backlog, list, rankOf }: { backlog: Backlog; list: BacklogList; rankOf: (item: BacklogItem) => RankInfo | undefined }) {
   const items = (backlog.items ?? []).filter(i => listsOf(i).includes(list))
+  // "By score" is only a view: the saved order (and its dragging) is untouched
+  const [order, setOrder] = useState<ListOrder>(readOrder)
+  const chooseOrder = (o: ListOrder) => {
+    setOrder(o)
+    try { localStorage.setItem(ORDER_KEY, o) } catch { /* storage unavailable */ }
+  }
+  const draggable = order === 'mine'
+  const shownItems = useMemo(() => (order === 'mine'
+    ? items
+    : items.map((item, i) => ({ item, i })).sort((a, b) => (rankOf(b.item)?.score ?? -1) - (rankOf(a.item)?.score ?? -1) || a.i - b.i).map(x => x.item)),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [order, backlog.items, list, rankOf])
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return
+    if (!over || active.id === over.id || !draggable) return
     const from = items.findIndex(i => i.id === active.id)
     const to = items.findIndex(i => i.id === over.id)
     backlog.reorder(arrayMove(items, from, to))
@@ -178,14 +206,21 @@ function ListSection({ backlog, list }: { backlog: Backlog; list: BacklogList })
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       {/* One column: beside the Add games panel each card only gets half the
           page, and a second column inside that made the rows too cramped to read. */}
-      <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
+      <div className="mb-2 flex items-center gap-1.5 text-xs text-[var(--text-tertiary)]" role="group" aria-label="Order of this list">
+        <span>Order</span>
+        <button className={pill(order === 'mine')} aria-pressed={order === 'mine'} onClick={() => chooseOrder('mine')}>My order</button>
+        <button className={pill(order === 'score')} aria-pressed={order === 'score'} onClick={() => chooseOrder('score')} title="Best score first (tier, then your duels). Only a view: your own order is kept.">By score</button>
+      </div>
+      <SortableContext items={shownItems.map(i => i.id)} strategy={verticalListSortingStrategy}>
         <ol className="flex flex-col gap-2">
-          {items.map((item, i) => (
+          {shownItems.map((item, i) => (
             <Row
               key={item.id}
               item={item}
+              rank={rankOf(item)}
+              draggable={draggable}
               position={i + 1}
-              onTop={i > 0 ? () => backlog.reorder(arrayMove(items, i, 0)) : undefined}
+              onTop={draggable && i > 0 ? () => backlog.reorder(arrayMove(items, i, 0)) : undefined}
               onToggleList={target => backlog.toggle(item.id, target)}
               onSetParallelTarget={target => backlog.setParallelTarget(item.id, target)}
               onRemove={() => backlog.remove(item.id)}
@@ -435,6 +470,8 @@ export default function BacklogPage() {
   // visiting this page pays for one finished-games fetch, not three.
   const finished = useFinishedGamesData()
   const bgaTotals = useBgaPlayTotals()
+  const played = useMemo(() => playedFrom(finished.data?.games, bgaTotals), [finished.data, bgaTotals])
+  const { lookup: rankLookup } = useRankLookup(played)
   const { achievements, error: achievementsError, create: createGoal, remove: removeGoal, markAchieved } = useAchievements()
   const { celebrating, dismiss } = useAchievementUnlocks(achievements, finished.data?.games, markAchieved)
   const goalsInProgress = achievements?.filter(a => !a.achievedAt) ?? []
@@ -502,7 +539,7 @@ export default function BacklogPage() {
                   onDelete={removeGoal}
                 />
               ) : (
-                <ListSection backlog={backlog} list={activeList} />
+                <ListSection backlog={backlog} list={activeList} rankOf={rankLookup} />
               )}
             </section>
           )}

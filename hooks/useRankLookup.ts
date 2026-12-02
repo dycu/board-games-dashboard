@@ -1,0 +1,25 @@
+'use client'
+import { useCallback, useMemo } from 'react'
+import { Platform } from '@/lib/types'
+import { PlayedGame, playedKey } from '@/lib/backlog/played'
+import { Tier } from '@/lib/ranking/rating'
+import { useRanking } from './useRanking'
+
+export interface RankInfo {
+  tier?: Tier
+  score: number
+  rank: number
+}
+
+// A game's tier and score from my own ranking, looked up by platform and title —
+// for pages that list games and want to show where each stands. `played` is the set
+// being ranked (see playedFrom in usePlayedGames).
+export function useRankLookup(played: PlayedGame[]) {
+  const keys = useMemo(() => played.map(playedKey), [played])
+  const ranking = useRanking(keys)
+  const lookup = useCallback((g: { platform: Platform; gameName: string; gameType?: string }): RankInfo | undefined => {
+    const r = ranking.byKey.get(playedKey(g))
+    return r ? { tier: r.tier, score: r.score, rank: r.rank } : undefined
+  }, [ranking.byKey])
+  return { lookup, ready: !!ranking.state }
+}

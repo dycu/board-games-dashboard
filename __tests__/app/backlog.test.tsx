@@ -212,3 +212,65 @@ describe('BacklogPage tag filter', () => {
     expect(await list.findByText('Brass: Birmingham')).toBeInTheDocument()
   })
 })
+
+describe('BacklogPage tier and score', () => {
+  const item = (name: string) => ({ id: `bga:${name.toLowerCase()}`, platform: 'bga', gameName: name, playUrl: 'https://x', addedAt: '2026-01-01', list: 'play' })
+  const finished = (name: string): FinishedGame => ({
+    id: `bga:f-${name}`, platform: 'bga', gameName: name, completedAt: new Date('2026-06-01T00:00:00Z'), completedAgo: '1 day ago', gameUrl: 'https://x',
+  })
+
+  function mockRanked(tiers: Record<string, string>) {
+    global.fetch = jest.fn(async (url: string) => {
+      if (url === '/api/backlog') return { ok: true, json: async () => ({ items: [item('Alpha'), item('Bravo'), item('Charlie'), item('Delta')] }) }
+      if (url === '/api/ranking') return { ok: true, json: async () => ({ tiers, duels: [] }) }
+      if (url === '/api/prefs') return { ok: true, json: async () => ({}) }
+      return { ok: true, json: async () => ({}) }
+    }) as unknown as typeof fetch
+  }
+  const rowNames = () => Array.from(document.querySelectorAll('ol > li')).map(li => /Alpha|Bravo|Charlie|Delta/.exec(li.textContent ?? '')?.[0])
+
+  beforeEach(() => {
+    localStorage.clear()
+    // Delta has never been finished, so it cannot be ranked
+    currentFinishedGames = [finished('Alpha'), finished('Bravo'), finished('Charlie')]
+    mockRanked({ 'bga:alpha': 'okay', 'bga:bravo': 'top', 'bga:charlie': 'good' })
+  })
+
+  it('shows each ranked item\'s tier and score on its row, and nothing for an unranked one', async () => {
+    render(<BacklogPage />)
+    await waitFor(() => expect(document.querySelectorAll('ol > li [data-testid="rank-chip"]')).toHaveLength(3))
+    const delta = Array.from(document.querySelectorAll('ol > li')).find(li => /Delta/.test(li.textContent ?? ''))!
+    expect(within(delta as HTMLElement).queryByTestId('rank-chip')).toBeNull()
+    const bravo = Array.from(document.querySelectorAll('ol > li')).find(li => /Bravo/.test(li.textContent ?? ''))!
+    expect(within(bravo as HTMLElement).getByTestId('rank-chip')).toHaveTextContent('Top')
+  })
+
+  it('keeps the saved order by default, and can be viewed best score first', async () => {
+    render(<BacklogPage />)
+    await waitFor(() => expect(document.querySelectorAll('ol > li [data-testid="rank-chip"]')).toHaveLength(3))
+    expect(rowNames()).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta'])
+    await userEvent.click(screen.getByRole('button', { name: 'By score' }))
+    // tier first (Top, Good, Okay), games without a score last
+    expect(rowNames()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta'])
+    await userEvent.click(screen.getByRole('button', { name: 'My order' }))
+    expect(rowNames()).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta'])
+  })
+
+  it('turns dragging off in the score view, since a sorted view cannot be reordered', async () => {
+    render(<BacklogPage />)
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Drag / })).toHaveLength(4))
+    await userEvent.click(screen.getByRole('button', { name: 'By score' }))
+    expect(screen.queryByRole('button', { name: /^Drag / })).toBeNull()
+  })
+
+  it('remembers the chosen order between visits', async () => {
+    const first = render(<BacklogPage />)
+    await waitFor(() => expect(document.querySelectorAll('ol > li [data-testid="rank-chip"]')).toHaveLength(3))
+    await userEvent.click(screen.getByRole('button', { name: 'By score' }))
+    first.unmount()
+    render(<BacklogPage />)
+    await waitFor(() => expect(document.querySelectorAll('ol > li [data-testid="rank-chip"]')).toHaveLength(3))
+    expect(screen.getByRole('button', { name: 'By score' })).toHaveAttribute('aria-pressed', 'true')
+    expect(rowNames()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta'])
+  })
+})

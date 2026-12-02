@@ -4,6 +4,10 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Game, Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { useFinishedGamesData } from '@/hooks/useFinishedGamesData'
+import { useBgaPlayTotals } from '@/hooks/useBgaPlayTotals'
+import { playedFrom } from '@/hooks/usePlayedGames'
+import { useRankLookup, RankInfo } from '@/hooks/useRankLookup'
+import RankChip from '@/components/RankChip'
 import { readCache } from '@/hooks/useGamesData'
 import { useOpponentsContext } from '@/components/OpponentsProvider'
 import { globalOpponents, gamesWith, playerHref, GlobalOpponent } from '@/lib/opponents/stats'
@@ -44,8 +48,9 @@ const fmtDate = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', m
 // game against them, and whatever's currently in progress with them.
 // Linked to from the list below, and from anywhere else a player's name is
 // shown (GameCard, FinishedGameCard, ...).
-export function PersonDetail({ platform, name, person, activeGames, games, allTags, onSaveTags, onSetHidden, onBack }: {
+export function PersonDetail({ platform, name, person, activeGames, games, allTags, rankOf, onSaveTags, onSetHidden, onBack }: {
   platform: Platform
+  rankOf?: (g: { platform: Platform; gameName: string }) => RankInfo | undefined
   name: string
   person: GlobalOpponent | undefined
   activeGames: Game[]
@@ -147,6 +152,7 @@ export function PersonDetail({ platform, name, person, activeGames, games, allTa
       {mostPlayed && mostPlayed.count > 1 && (
         <p className="text-xs text-[var(--text-tertiary)] mb-5 -mt-3">
           Most played together: <span className="font-medium text-[var(--text-primary)]">{mostPlayed.title}</span> ({mostPlayed.count}×)
+          {rankOf && <span className="ml-1.5 align-middle"><RankChip info={rankOf({ platform, gameName: mostPlayed.title })} /></span>}
         </p>
       )}
 
@@ -225,7 +231,11 @@ function PlayersPageInner() {
   const name = params.get('name')
 
   const finished = useFinishedGamesData()
+  const bgaTotals = useBgaPlayTotals()
   const opponents = useOpponentsContext()
+  // each person's most-played game gets its tier and score, ranked among the games I have played
+  const playedSet = useMemo(() => playedFrom(finished.data?.games, bgaTotals), [finished.data, bgaTotals])
+  const { lookup: rankOf } = useRankLookup(playedSet)
   const [search, setSearch] = useState('')
   const [sortKey, setSortKey] = useState<SortKey>('games')
   const [platformFilter, setPlatformFilter] = useState<Platform[] | null>(null) // null = every platform present
@@ -282,6 +292,7 @@ function PlayersPageInner() {
           activeGames={activeGames}
           games={detailGames}
           allTags={allTags}
+          rankOf={rankOf}
           onSaveTags={tags => opponents.saveTags(platform!, name!, tags)}
           onSetHidden={hidden => opponents.setHidden(platform!, name!, hidden)}
           onBack={() => {
@@ -375,6 +386,7 @@ function PlayersPageInner() {
                   <span aria-hidden="true">🎲</span>
                   <span className="truncate max-w-[10rem]">{o.topGame.title}</span>
                   <span className="shrink-0 text-[var(--text-tertiary)]">{o.topGame.count}×</span>
+                  <RankChip info={rankOf({ platform: o.platform, gameName: o.topGame.title })} />
                   <GameLink url={o.topGame.url} platform={o.platform} />
                 </span>
               )}

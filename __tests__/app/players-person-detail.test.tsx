@@ -89,3 +89,22 @@ describe('PersonDetail', () => {
     expect(await screen.findByText('Copied!')).toBeInTheDocument()
   })
 })
+
+describe('PersonDetail: tier and score of the most played game', () => {
+  it('shows the tier badge and score next to "Most played together"', async () => {
+    mockBacklog([])
+    const rankOf = jest.fn(() => ({ tier: 'great' as const, score: 8.2, rank: 5 }))
+    render(<PersonDetail {...baseProps} rankOf={rankOf} games={[game('Brass: Lancashire'), game('Brass: Lancashire'), game('Nevsky')]} />)
+    const line = (await screen.findByText(/Most played together/)).closest('p')!
+    expect(within(line).getByTestId('rank-chip')).toHaveTextContent('Great')
+    expect(within(line).getByTestId('rank-chip')).toHaveTextContent('★ 8.2')
+    expect(rankOf).toHaveBeenCalledWith({ platform: 'bga', gameName: 'Brass: Lancashire' })
+  })
+
+  it('shows nothing extra for a game that is not ranked', async () => {
+    mockBacklog([])
+    render(<PersonDetail {...baseProps} rankOf={() => undefined} games={[game('Brass: Lancashire'), game('Brass: Lancashire')]} />)
+    await screen.findByText(/Most played together/)
+    expect(screen.queryByTestId('rank-chip')).toBeNull()
+  })
+})
