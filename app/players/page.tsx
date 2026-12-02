@@ -248,7 +248,7 @@ function PlayersPageInner() {
     [showDetail, platform, name],
   )
 
-  const platformsPresent = useMemo(() => [...new Set(all.map(o => o.platform))], [all])
+  const platformsPresent = Object.keys(PLATFORM_LABELS) as Platform[] // every site, fixed order
   const allTags = useMemo(() => [...new Set(all.flatMap(o => o.tags))].sort(), [all])
   const selectedPlatforms = platformFilter ?? platformsPresent
 

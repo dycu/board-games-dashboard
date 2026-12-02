@@ -49,9 +49,9 @@ export default function OverviewPage() {
   }, [])
 
   // Same fixed order as the Active tab's chips
-  const availablePlatforms = data
-    ? (Object.keys(PLATFORM_LABELS) as Platform[]).filter(p => data.games.some(g => g.platform === p))
-    : []
+  // — and every platform always gets a chip (count 0 included), so a site
+  // with no finished games yet is still there to filter on
+  const availablePlatforms = data ? (Object.keys(PLATFORM_LABELS) as Platform[]) : []
 
   // Same "empty = all, null = none" convention prefs.filter.platforms uses on
   // the Active tab, kept in its own field since History filters a different

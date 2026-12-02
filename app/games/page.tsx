@@ -63,7 +63,7 @@ export default function GamesPage() {
   const [untaggedOnly, setUntaggedOnly] = useState(false)
   const [sort, setSort] = useState<PlayedSort>('name')
 
-  const platformsPresent = useMemo(() => [...new Set(games.map(g => g.platform))], [games])
+  const platformsPresent = Object.keys(PLATFORM_LABELS) as Platform[] // every site, fixed order
   const selectedPlatforms = platformFilter ?? platformsPresent
   const allTags = useMemo(() => allGameTags(gameTags.byPlatform), [gameTags.byPlatform])
 

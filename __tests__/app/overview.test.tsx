@@ -92,7 +92,10 @@ describe('OverviewPage platform filter', () => {
     expect(shown('Pax')).toBe(true)
     expect(shown('Navegador')).toBe(true)
     expect(shown('Maria')).toBe(false)
-    expect(mockUpdatePrefs).toHaveBeenCalledWith(expect.objectContaining({ historyPlatformFilter: ['bga', 'yucata'] }))
+    // every site has a chip now (even ones with no games), so "the rest" is all of them
+    const saved = mockUpdatePrefs.mock.calls.at(-1)![0].historyPlatformFilter as string[]
+    expect(saved).toEqual(expect.arrayContaining(['bga', 'yucata', 'tabletapas']))
+    expect(saved).not.toContain('rally')
   })
 
   it('restores a previously saved filter instead of always defaulting to all platforms', () => {
