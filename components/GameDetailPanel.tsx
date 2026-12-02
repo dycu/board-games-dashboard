@@ -21,6 +21,7 @@ import EloChart from './EloChart'
 import PlayerAvatar from './PlayerAvatar'
 import VariantTag from './VariantTag'
 import InviteAgainButton from './InviteAgainButton'
+import HistoryLink from './HistoryLink'
 import { playedGameUrl } from './GameLink'
 
 export interface GameDetailPanelProps {
@@ -356,7 +357,10 @@ export default function GameDetailPanel(props: GameDetailPanelProps) {
               >
                 Open game ↗
               </a>
-              <span className="flex items-center text-base"><PriorityButton game={game} priority={priority} onCyclePriority={onCyclePriority} /></span>
+              <span className="flex items-center gap-2.5 text-base">
+                <PriorityButton game={game} priority={priority} onCyclePriority={onCyclePriority} />
+                <HistoryLink game={game} className="text-base" />
+              </span>
               {!game.pending && <InviteAgainButton platform={game.platform} gameName={game.gameType || game.gameName} url={playedGameUrl(game)} />}
               <span className="ml-auto text-[11px] text-[var(--text-tertiary)]">on {PLATFORM_LABELS[game.platform]}</span>
             </div>

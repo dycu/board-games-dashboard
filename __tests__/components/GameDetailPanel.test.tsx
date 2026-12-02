@@ -62,6 +62,15 @@ describe('GameDetailPanel', () => {
     expect(await within(dialog).findByRole('img', { name: 'Moves per day, by player' })).toBeInTheDocument()
   })
 
+  it('has the clock icon in the header, going to the title history page like the card does', () => {
+    render(<GameDetailPanel {...panelProps({ game: makeGame({ gameKey: '7' }) })} />)
+    const clock = screen.getAllByRole('link', { name: 'Your history of Toy Battle' })[0]
+    expect(clock).toHaveTextContent('🕘')
+    expect(clock).toHaveAttribute('href', expect.stringContaining('/history/game'))
+    expect(clock.getAttribute('href')).toContain('Toy+Battle')
+    expect(within(screen.getByRole('dialog')).getAllByRole('link', { name: 'Your history of Toy Battle' }).length).toBeGreaterThan(0)
+  })
+
   it('opens the game with the same handler the card uses, on the game itself', async () => {
     const onOpen = jest.fn()
     render(<GameDetailPanel {...panelProps({ onOpen })} />)
