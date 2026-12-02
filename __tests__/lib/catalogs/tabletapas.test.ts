@@ -9,10 +9,10 @@ const sample = JSON.stringify({
 })
 
 describe('parseTabletapasCatalog', () => {
-  it('maps each catalog entry to its display name, linking to the library (no per-title URL exists)', () => {
+  it('maps each catalog entry to its display name, linking to the library page of that title', () => {
     expect(parseTabletapasCatalog(sample)).toEqual([
-      { name: 'Stellar Ventures', url: 'https://play.tabletapasgames.com/library' },
-      { name: 'Locust: Swarm or Die', url: 'https://play.tabletapasgames.com/library' },
+      { name: 'Stellar Ventures', url: 'https://play.tabletapasgames.com/library/stellarventures' },
+      { name: 'Locust: Swarm or Die', url: 'https://play.tabletapasgames.com/library/locust' },
     ])
   })
 })

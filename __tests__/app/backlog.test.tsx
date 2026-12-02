@@ -33,7 +33,7 @@ function mockFetch() {
         json: async () => ({
           results: [
             { platform: 'bga', matches: [{ name: 'Wingspan', url: 'https://boardgamearena.com/wingspan' }] },
-            { platform: 'tabletapas', matches: [{ name: 'Indonesia', url: 'https://play.tabletapasgames.com/library' }] },
+            { platform: 'tabletapas', matches: [{ name: 'Indonesia', url: 'https://play.tabletapasgames.com/library/indonesia' }] },
           ],
           errors: [],
         }),

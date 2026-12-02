@@ -9,10 +9,10 @@ const sample = JSON.stringify({
 })
 
 describe('parseBoardTogetherCatalog', () => {
-  it('maps each catalog entry to its display name and status, linking to the dashboard (no per-title URL exists)', () => {
+  it('maps each catalog entry to its display name and status, linking to the library page of that title', () => {
     expect(parseBoardTogetherCatalog(sample)).toEqual([
-      { name: 'The Bridges of Shangri-La', url: 'https://boardtogether.games/dashboard', status: 'public' },
-      { name: 'The Estates', url: 'https://boardtogether.games/dashboard', status: 'public' },
+      { name: 'The Bridges of Shangri-La', url: 'https://boardtogether.games/library/bridges', status: 'public' },
+      { name: 'The Estates', url: 'https://boardtogether.games/library/estates', status: 'public' },
     ])
   })
 
@@ -33,9 +33,9 @@ describe('parseBoardTogetherCatalog', () => {
       ],
     })
     expect(parseBoardTogetherCatalog(withBeta)).toEqual([
-      { name: 'YINSH', url: 'https://boardtogether.games/dashboard', status: 'beta' },
-      { name: 'The Estates', url: 'https://boardtogether.games/dashboard', status: 'public' },
-      { name: 'Ride the Rails', url: 'https://boardtogether.games/dashboard', status: 'public' },
+      { name: 'YINSH', url: 'https://boardtogether.games/library/yinsh', status: 'beta' },
+      { name: 'The Estates', url: 'https://boardtogether.games/library/estates', status: 'public' },
+      { name: 'Ride the Rails', url: 'https://boardtogether.games/library/rides', status: 'public' },
     ])
   })
 })

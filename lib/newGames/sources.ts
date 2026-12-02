@@ -61,15 +61,15 @@ export const SOURCES: Record<NewGamesSource, () => Promise<WatchedItem[]>> = {
     await setCatalog('boardgamers', entries)
     return items
   },
-  // Every boardtogether entry shares the same /dashboard URL (no per-title
-  // deep link, like 18xx), so the title is the key
+  // Keyed by title: it stays the same whatever the links to the titles are, so a
+  // change of link does not make every game look new
   boardtogether: async () => {
     const entries = await fetchBoardTogetherCatalog()
     if (entries.length === 0) throw new Error('BoardTogether catalog: no games found')
     await setCatalog('boardtogether', entries)
     return entries.map(e => ({ key: e.name, name: e.name, url: e.url, ...(e.status && { status: e.status }) }))
   },
-  // Same engine as BoardTogether: every entry shares the /library URL, so the title is the key
+  // Same engine as BoardTogether, keyed by title for the same reason
   tabletapas: async () => {
     const entries = await fetchTabletapasCatalog()
     if (entries.length === 0) throw new Error('TableTapas catalog: no games found')

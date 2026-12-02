@@ -2,10 +2,10 @@ import { CatalogEntry } from './types'
 
 const BASE = 'https://play.tabletapasgames.com'
 
-// Same engine as BoardTogether (lib/catalogs/boardtogether.ts) — same
-// reasoning applies: no per-title deep link, so every match points at the
-// library, where the game is actually found and started.
-const PLAY_URL = `${BASE}/library`
+// Same engine as BoardTogether (lib/catalogs/boardtogether.ts): every title has its
+// own page in the library (/library/[titleId], the id being the catalog entry's own),
+// where a table is started.
+const playUrl = (titleId: string) => `${BASE}/library/${encodeURIComponent(titleId)}`
 
 interface CatalogPayload {
   status: string
@@ -14,7 +14,7 @@ interface CatalogPayload {
 
 export function parseTabletapasCatalog(json: string): CatalogEntry[] {
   const parsed: CatalogPayload = JSON.parse(json)
-  return (parsed.payload ?? []).map(g => ({ name: g.metadata.name, url: PLAY_URL }))
+  return (parsed.payload ?? []).map(g => ({ name: g.metadata.name, url: playUrl(g.id) }))
 }
 
 export async function fetchTabletapasCatalog(): Promise<CatalogEntry[]> {

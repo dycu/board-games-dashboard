@@ -137,10 +137,10 @@ describe('SOURCES: refreshing the "Find a game" catalog cache from the same live
     expect(mockSetCatalog).toHaveBeenCalledWith('boardtogether', entries)
   })
 
-  it('boardtogether: keys items by name, since every entry shares the same /dashboard URL', async () => {
+  it('boardtogether: keys items by name, which stays the same whatever the links to the titles are', async () => {
     const entries = [
-      { name: 'Indonesia', url: 'https://boardtogether.games/dashboard' },
-      { name: '1830', url: 'https://boardtogether.games/dashboard' },
+      { name: 'Indonesia', url: 'https://boardtogether.games/library/indonesia' },
+      { name: '1830', url: 'https://boardtogether.games/library/1830' },
     ]
     mockBoardtogether.mockResolvedValue(entries)
 

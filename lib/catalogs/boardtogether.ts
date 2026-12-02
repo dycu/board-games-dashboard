@@ -2,10 +2,11 @@ import { CatalogEntry } from './types'
 
 const BASE = 'https://boardtogether.games'
 
-// Starting a table needs to be logged in, and there's no per-title deep
-// link into the lobby — like 18xx.games, every match just points at the
-// page the game is actually found and started from.
-const PLAY_URL = `${BASE}/dashboard`
+// Each title has its own page in the library (the site's /library/[titleId] route,
+// the id being the catalog entry's own), where a table is started. It needs a login,
+// which the site asks for itself and then returns to. This used to be one shared
+// /dashboard link because no per-title page was known.
+const playUrl = (titleId: string) => `${BASE}/library/${encodeURIComponent(titleId)}`
 
 interface CatalogPayload {
   status: string
@@ -23,7 +24,7 @@ interface CatalogPayload {
 export function parseBoardTogetherCatalog(json: string): CatalogEntry[] {
   const parsed: CatalogPayload = JSON.parse(json)
   return (parsed.payload ?? [])
-    .map(g => ({ name: g.metadata.name, url: PLAY_URL, status: g.metadata.beta ? 'beta' : 'public' }))
+    .map(g => ({ name: g.metadata.name, url: playUrl(g.id), status: g.metadata.beta ? 'beta' : 'public' }))
 }
 
 export async function fetchBoardTogetherCatalog(): Promise<CatalogEntry[]> {
