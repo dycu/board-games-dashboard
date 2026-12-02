@@ -4,7 +4,7 @@ import {
   DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent,
 } from '@dnd-kit/core'
 import {
-  SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, rectSortingStrategy,
+  SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS, DEFAULT_BACKLOG_PLATFORMS } from '@/lib/types'
@@ -175,12 +175,10 @@ function ListSection({ backlog, list }: { backlog: Backlog; list: BacklogList })
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-      {/* rectSortingStrategy (not verticalListSortingStrategy): this is a
-          2-column grid on wider screens, not always a single vertical
-          list, and the strategy needs to know that to drag correctly in
-          both layouts. */}
-      <SortableContext items={items.map(i => i.id)} strategy={rectSortingStrategy}>
-        <ol className="grid grid-cols-1 2xl:grid-cols-2 gap-2">
+      {/* One column: beside the Add games panel each card only gets half the
+          page, and a second column inside that made the rows too cramped to read. */}
+      <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
+        <ol className="flex flex-col gap-2">
           {items.map((item, i) => (
             <Row
               key={item.id}
