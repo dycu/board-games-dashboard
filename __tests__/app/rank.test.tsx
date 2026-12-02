@@ -4,7 +4,7 @@ import RankPage from '@/app/rank/page'
 
 type Played = { platform: string; gameName: string; gameUrl: string; plays: number; playingNow: number; lastPlayedAt: Date | null }
 let played: Played[] = []
-let serverState: { tiers: Record<string, string>; duels: unknown[]; reviewed: Record<string, string> } = { tiers: {}, duels: [], reviewed: {} }
+let serverState: { tiers: Record<string, string>; duels: unknown[]; reviewed: Record<string, string>; dismissed?: Record<string, unknown> } = { tiers: {}, duels: [], reviewed: {} }
 let posts: Record<string, unknown>[] = []
 jest.mock('@/hooks/usePlayedGames', () => ({ usePlayedGames: () => ({ games: played, loading: false }) }))
 
@@ -209,5 +209,112 @@ describe('Rank page: focus, best of 4 and per-tier status', () => {
     render(<RankPage />)
     await screen.findByTestId('status-great')
     await waitFor(() => expect(screen.getByTestId('status-great')).toHaveTextContent(/reliability \d\.\d\d/))
+  })
+})
+
+describe('Rank page: suggested moves', () => {
+  const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel']
+  const key = (n: string) => `bga:${n.toLowerCase()}`
+
+  beforeEach(() => {
+    played = names.map(game)
+    // eight Great games in a strict order, every pair met three times
+    const duels: { a: string; b: string; winner: string }[] = []
+    for (let t = 0; t < 3; t++) for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) duels.push({ a: key(names[i]), b: key(names[j]), winner: key(names[i]) })
+    serverState = { tiers: Object.fromEntries(names.map(n => [key(n), 'great'])), duels, reviewed: {}, dismissed: {} } as typeof serverState
+  })
+
+  it('proposes the clear winner for Top picks and the clear loser for Good, with the reason', async () => {
+    render(<RankPage />)
+    const box = await screen.findByTestId('suggestions')
+    expect(within(box).getByRole('button', { name: 'Move Alpha to Top picks' })).toBeInTheDocument()
+    expect(within(box).getByRole('button', { name: 'Move Hotel to Good' })).toBeInTheDocument()
+    expect(box).toHaveTextContent(/top of Great \(#1 of 8\), won 21 of 21 duels there/)
+    expect(box).toHaveTextContent(/bottom of Great/)
+  })
+
+  it('moves a game only when the suggestion is accepted', async () => {
+    render(<RankPage />)
+    const box = await screen.findByTestId('suggestions')
+    expect(posts).toEqual([])
+    await userEvent.click(within(box).getByRole('button', { name: 'Move Alpha to Top picks' }))
+    expect(posts).toContainEqual({ action: 'tier', key: key('Alpha'), tier: 'top' })
+  })
+
+  it('hides a suggestion after "Not now" and remembers it against the game\'s duel count', async () => {
+    render(<RankPage />)
+    const box = await screen.findByTestId('suggestions')
+    await userEvent.click(within(box).getByRole('button', { name: 'Not now for Hotel' }))
+    expect(posts).toContainEqual({ action: 'dismissed', key: key('Hotel'), tier: 'great', seen: 21 })
+    expect(within(screen.getByTestId('suggestions')).queryByRole('button', { name: 'Move Hotel to Good' })).toBeNull()
+  })
+
+  it('stays hidden when it was dismissed earlier and nothing new has happened', async () => {
+    serverState.dismissed = { [key('Hotel')]: { tier: 'great', duels: 21 } }
+    render(<RankPage />)
+    const box = await screen.findByTestId('suggestions')
+    expect(within(box).queryByRole('button', { name: 'Move Hotel to Good' })).toBeNull()
+    expect(within(box).getByRole('button', { name: 'Move Alpha to Top picks' })).toBeInTheDocument()
+  })
+
+  it('shows no suggestions section when the duels do not support any', async () => {
+    serverState.duels = []
+    render(<RankPage />)
+    await screen.findByTestId('tier-status')
+    await waitFor(() => expect(screen.getByTestId('status-great')).toHaveTextContent('8 games'))
+    expect(screen.queryByTestId('suggestions')).toBeNull()
+  })
+})
+
+describe('Rank page: boundary duels', () => {
+  const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']
+  const key = (n: string) => `bga:${n.toLowerCase()}`
+
+  beforeEach(() => {
+    played = names.map(game)
+    serverState = {
+      tiers: Object.fromEntries(names.map((n, i) => [key(n), i < 2 ? 'top' : 'great'])),
+      duels: [], reviewed: {}, dismissed: {},
+    } as typeof serverState
+  })
+
+  const pairButtons = () => within(screen.getByTestId('boundary-duel')).getAllByRole('button').filter(b => /· BGA/.test(b.textContent ?? ''))
+
+  it('pairs a game of the lower tier with one of the tier above, naming each one\'s tier', async () => {
+    render(<RankPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Boundary' }))
+    const [x, y] = pairButtons().map(b => b.textContent ?? '')
+    const tops = [x, y].filter(t => /Alpha|Bravo/.test(t))
+    const greats = [x, y].filter(t => /Charlie|Delta|Echo/.test(t))
+    expect(tops).toHaveLength(1)
+    expect(greats).toHaveLength(1)
+    expect(tops[0]).toContain('Top picks')
+    expect(greats[0]).toContain('Great')
+    expect(screen.getByRole('combobox', { name: 'Boundary to test' })).toHaveValue('great')
+  })
+
+  it('saves the answer as an ordinary duel across the boundary', async () => {
+    render(<RankPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Boundary' }))
+    await userEvent.click(pairButtons().find(b => /Charlie|Delta|Echo/.test(b.textContent ?? ''))!)
+    const duel = posts.find(p => p.action === 'duel') as { a: string; b: string; winner: string }
+    expect(new Set([duel.a, duel.b].map(k => serverState.tiers[k])).size).toBe(2)
+    expect(['bga:charlie', 'bga:delta', 'bga:echo']).toContain(duel.winner)
+  })
+
+  it('says it needs two neighbouring tiers when there is only one', async () => {
+    serverState.tiers = Object.fromEntries(names.map(n => [key(n), 'great']))
+    render(<RankPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Boundary' }))
+    expect(screen.getByText(/Boundary duels need games in two neighbouring tiers/)).toBeInTheDocument()
+  })
+
+  it('remembers the boundary style between visits', async () => {
+    const first = render(<RankPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Boundary' }))
+    first.unmount()
+    render(<RankPage />)
+    expect(await screen.findByRole('button', { name: 'Boundary' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('boundary-duel')).toBeInTheDocument()
   })
 })

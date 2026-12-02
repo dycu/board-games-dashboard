@@ -9,6 +9,9 @@ import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useSlidePanel } from '@/hooks/useSlidePanel'
 import { useRanking } from '@/hooks/useRanking'
 import { playedKey } from '@/lib/backlog/played'
+import { Tier } from '@/lib/ranking/rating'
+import type { RatedGame } from '@/lib/ranking/rating'
+import TierBadge from './TierBadge'
 import { gamesOf, gameStats, gameHistoryHref } from '@/lib/gameStats'
 import { gamesWith, globalOpponents, medianResponseSeconds, playerHref } from '@/lib/opponents/stats'
 import { Badge, BacklogBadge, GameTagBadge, TournamentBadge, NoteEditor, TableLabelEditor, PriorityButton, openTarget, isOpponentSlow, GameItemProps, Priority } from './GameCard'
@@ -170,28 +173,41 @@ function PlayersSection({ game }: { game: Game }) {
 
 const CONFIDENCE_DOTS = { low: '●○○', medium: '●●○', high: '●●●' } as const
 
-// This title's place in my own pairwise ranking (the Rank tab). Loaded only
-// while the panel is open — the ranking and the played-games list it ranks
-// among aren't needed anywhere else on the Active page.
-function RankScore({ game }: { game: Game }) {
+interface GameRank {
+  loaded: boolean
+  tier?: Tier
+  rated?: RatedGame
+  total: number // games ranked
+  played: boolean // has a finished game, so it can be ranked
+}
+
+// This title's tier and place in my own ranking (the Rank tab). Loaded only while
+// the panel is open — the ranking and the played-games list it ranks among aren't
+// needed anywhere else on the Active page.
+function useGameRank(game: Game): GameRank {
   const { games: played } = usePlayedGames()
   const keys = useMemo(() => played.map(playedKey), [played])
   const ranking = useRanking(keys)
   const key = playedKey(game)
-  const rated = ranking.byKey.get(key)
+  return { loaded: !!ranking.state, tier: ranking.tiers[key], rated: ranking.byKey.get(key), total: ranking.rated.length, played: keys.includes(key) }
+}
+
+function RankScore({ rank }: { rank: GameRank }) {
+  const { rated } = rank
   const link = <a href="/rank" className="font-medium text-[var(--accent)] hover:underline">Rank tab →</a>
 
   let body: React.ReactNode
-  if (!ranking.state) body = <span className="text-[var(--text-tertiary)]">Loading your ranking…</span>
+  if (!rank.loaded) body = <span className="text-[var(--text-tertiary)]">Loading your ranking…</span>
   else if (rated) {
     body = (
       <>
+        {rank.tier && <TierBadge tier={rank.tier} />}
         <span className="font-semibold text-[var(--text-primary)]" title="Score from your pairwise ranking, 1–10">★ {rated.score.toFixed(1)}</span>
-        <span className="text-[var(--text-secondary)]">#{rated.rank} of {ranking.rated.length} ranked</span>
+        <span className="text-[var(--text-secondary)]">#{rated.rank} of {rank.total} ranked</span>
         <span className="text-[var(--text-tertiary)]" title={`${rated.duels} duels`}>{CONFIDENCE_DOTS[rated.confidence]}</span>
       </>
     )
-  } else if (keys.includes(key)) body = <span className="text-[var(--text-secondary)]">Not ranked yet</span>
+  } else if (rank.played) body = <span className="text-[var(--text-secondary)]">Not ranked yet</span>
   else body = <span className="text-[var(--text-secondary)]">Finish a game of it to rank it</span>
 
   return (
@@ -204,7 +220,7 @@ function RankScore({ game }: { game: Game }) {
 
 // What the finished games of this title say, from whatever the browser already
 // has cached — the full BGA history is on the title's own page
-function TitleHistory({ game }: { game: Game }) {
+function TitleHistory({ game, rank }: { game: Game; rank: GameRank }) {
   const title = game.gameType || game.gameName
   const [finished] = useState(() => readFinishedGamesCache()?.games ?? [])
   const stats = useMemo(() => gameStats(gamesOf(finished, game.platform, title)), [finished, game.platform, title])
@@ -216,7 +232,7 @@ function TitleHistory({ game }: { game: Game }) {
         <span className="normal-case tracking-normal font-medium">{stats.plays > 0 ? `${stats.plays} played${stats.winRate !== null ? ` · ${Math.round(stats.winRate * 100)}% won` : ''}` : 'none finished yet'}</span>
       </summary>
       <div className="mt-2 flex flex-col gap-2">
-        <RankScore game={game} />
+        <RankScore rank={rank} />
         {stats.plays > 0 ? (
           <>
             <div className="grid grid-cols-3 gap-2">
@@ -292,6 +308,7 @@ function TournamentSection({ tournament }: { tournament: Tournament }) {
 export default function GameDetailPanel(props: GameDetailPanelProps) {
   const { game, onClose, onOpen, priority, onCyclePriority, note, onSaveNote, tableLabel, onSaveTableLabel, now, opponentSlowDays, deadlineSoonHours, tournament, backlogLists, onToggleBacklogList, backlogBusy, gameTags, allTags, onSaveTags, siblings = [], tableLabels = {}, onSelectGame } = props
   const { panelRef, requestClose, panelStyle, scrimStyle } = useSlidePanel(onClose)
+  const rank = useGameRank(game)
 
   useEffect(() => {
     panelRef.current?.focus({ preventScroll: true })
@@ -330,6 +347,7 @@ export default function GameDetailPanel(props: GameDetailPanelProps) {
                   <Badge game={game} />
                   {game.variant && <VariantTag variant={game.variant} />}
                   <TableLabelEditor game={game} label={tableLabel} onSaveLabel={onSaveTableLabel} />
+                  {rank.tier && <TierBadge tier={rank.tier} />}
                   <GameTagBadge tags={gameTags} all />
                   <BacklogBadge lists={backlogLists} all />
                   {tournament && <TournamentBadge tournament={tournament} small />}
@@ -396,7 +414,7 @@ export default function GameDetailPanel(props: GameDetailPanelProps) {
             </div>
           </details>
 
-          <TitleHistory game={game} />
+          <TitleHistory game={game} rank={rank} />
         </div>
       </div>
     </div>

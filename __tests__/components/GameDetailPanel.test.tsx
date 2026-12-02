@@ -232,6 +232,23 @@ describe('GameDetailPanel rank score', () => {
     expect(within(box).getByRole('link', { name: 'Rank tab →' })).toHaveAttribute('href', '/rank')
   })
 
+  it('shows the tier of the title as a badge in the header and beside the score', async () => {
+    playedGames = [played('Toy Battle'), played('Other Game')]
+    rankingBody = { tiers: { 'bga:toy battle': 'great', 'bga:other game': 'okay' }, duels: [] }
+    render(<GameDetailPanel {...panelProps()} />)
+    const badges = await screen.findAllByTitle('Tier: Great')
+    expect(badges).toHaveLength(2) // header, and next to the score
+    expect(screen.queryByTitle('Tier: Okay')).toBeNull()
+  })
+
+  it('shows no tier badge for a title that has no tier', async () => {
+    playedGames = [played('Toy Battle')]
+    rankingBody = { tiers: {}, duels: [] }
+    render(<GameDetailPanel {...panelProps()} />)
+    await screen.findByTestId('rank-score')
+    expect(screen.queryByTitle(/^Tier:/)).toBeNull()
+  })
+
   it('says a played title is not ranked yet', async () => {
     playedGames = [played('Toy Battle')]
     render(<GameDetailPanel {...panelProps()} />)

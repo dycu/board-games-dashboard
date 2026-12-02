@@ -1,8 +1,9 @@
 'use client'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Duel, RatedGame, Tier, rate, withoutGame } from '@/lib/ranking/rating'
+import type { DismissedMap } from '@/lib/ranking/suggest'
 
-interface State { tiers: Record<string, Tier>; duels: Duel[]; reviewed: Record<string, Tier> }
+interface State { tiers: Record<string, Tier>; duels: Duel[]; reviewed: Record<string, Tier>; dismissed: DismissedMap }
 
 async function post(body: object): Promise<void> {
   const res = await fetch('/api/ranking', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
@@ -17,7 +18,7 @@ export function useRanking(keys: string[]) {
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(() => fetch('/api/ranking')
-    .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? `Server error ${r.status}`); return { tiers: j.tiers ?? {}, duels: j.duels ?? [], reviewed: j.reviewed ?? {} } as State })
+    .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? `Server error ${r.status}`); return { tiers: j.tiers ?? {}, duels: j.duels ?? [], reviewed: j.reviewed ?? {}, dismissed: j.dismissed ?? {} } as State })
     .then(s => { setState(s); setError(null) })
     .catch(e => setError(e instanceof Error ? e.message : 'Failed to load ranking')), [])
 
@@ -51,8 +52,13 @@ export function useRanking(keys: string[]) {
     delete tiers[key]
     const reviewed = { ...s.reviewed }
     delete reviewed[key]
-    return { tiers, reviewed, duels: withoutGame(s.duels, key) }
+    const dismissed = { ...s.dismissed }
+    delete dismissed[key]
+    return { tiers, reviewed, dismissed, duels: withoutGame(s.duels, key) }
   }, { action: 'reset', key })
+
+  // "Not now" on a suggested move: raised again only after more duels (see suggest.ts)
+  const dismissSuggestion = (key: string, tier: Tier, seen: number) => save(s => ({ ...s, dismissed: { ...s.dismissed, [key]: { tier, duels: seen } } }), { action: 'dismissed', key, tier, seen })
 
   // Several duels from one best-of-N answer, saved in one request
   const duels = (ds: Duel[]) => save(s => ({ ...s, duels: [...s.duels, ...ds] }), { action: 'duels', duels: ds })
@@ -67,5 +73,5 @@ export function useRanking(keys: string[]) {
   )
   const byKey = useMemo(() => new Map(rated.map(r => [r.key, r])), [rated])
 
-  return { state, error, rated, byKey, tiers: state?.tiers ?? {}, setTier, markReviewed, duel, duels, undo, resetGame, reload: load }
+  return { state, error, rated, byKey, tiers: state?.tiers ?? {}, setTier, markReviewed, dismissSuggestion, duel, duels, undo, resetGame, reload: load }
 }

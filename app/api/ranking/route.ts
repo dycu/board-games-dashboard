@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getRanking, setTier, setReviewed, addDuel, addDuels, undoDuels, resetGame, isTier } from '@/lib/ranking/store'
+import { getRanking, setTier, setReviewed, setDismissed, addDuel, addDuels, undoDuels, resetGame, isTier } from '@/lib/ranking/store'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +14,7 @@ export async function GET() {
 const isKey = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 
 export async function POST(req: NextRequest) {
-  let body: { action?: unknown; key?: unknown; tier?: unknown; a?: unknown; b?: unknown; winner?: unknown; duels?: unknown; count?: unknown }
+  let body: { action?: unknown; key?: unknown; tier?: unknown; a?: unknown; b?: unknown; winner?: unknown; duels?: unknown; count?: unknown; seen?: unknown }
   try {
     body = await req.json()
   } catch {
@@ -39,6 +39,18 @@ export async function POST(req: NextRequest) {
         d && isKey(d.a) && isKey(d.b) && d.a !== d.b && (d.winner === null || d.winner === d.a || d.winner === d.b))
       if (!valid) return NextResponse.json({ error: 'duels must be 1-10 of {a, b (different), winner (a, b or null)}' }, { status: 400 })
       await addDuels((list as { a: string; b: string; winner: string | null }[]).map(d => ({ a: d.a, b: d.b, winner: d.winner })))
+    } else if (body.action === 'dismissed') {
+      // "Not now" on a suggested move (tier null takes it back)
+      if (!isKey(body.key) || !(body.tier === null || isTier(body.tier))) {
+        return NextResponse.json({ error: 'key and tier (top|great|good|okay|null) are required' }, { status: 400 })
+      }
+      if (body.tier === null) await setDismissed(body.key, null)
+      else {
+        if (typeof body.seen !== 'number' || !Number.isInteger(body.seen) || body.seen < 0) {
+          return NextResponse.json({ error: 'seen (the game\'s duel count) is required' }, { status: 400 })
+        }
+        await setDismissed(body.key, { tier: body.tier, duels: body.seen })
+      }
     } else if (body.action === 'reviewed') {
       if (!isKey(body.key) || !(body.tier === null || isTier(body.tier))) {
         return NextResponse.json({ error: 'key and tier (top|great|good|okay|null) are required' }, { status: 400 })

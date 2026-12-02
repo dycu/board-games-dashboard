@@ -18,6 +18,12 @@ const TIER_VALUE: Record<Tier, number> = { top: 0, great: 1, good: 2, okay: 3 }
 // off 0/1 so a strength can never collapse to zero or infinity.
 const TIER_PRIOR: Record<Tier, number> = { top: 0.97, great: 0.9, good: 0.5, okay: 0.1 }
 
+// The tier one step down, or null from the bottom
+export function tierBelow(t: Tier): Tier | null {
+  const i = TIERS.indexOf(t)
+  return i >= 0 && i < TIERS.length - 1 ? TIERS[i + 1] : null
+}
+
 // The tier one step up, or null from the top
 export function tierAbove(t: Tier): Tier | null {
   const i = TIERS.indexOf(t)
