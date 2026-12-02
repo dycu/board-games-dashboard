@@ -35,7 +35,7 @@ export function progressLabel(platform: Platform, progress: NonNullable<Game['pr
   return `${unit} ${turnsSoFar} of an estimated ${estimatedTotalTurns} (median of ${basis} of this type${qualifier})`
 }
 
-function headline(platform: Platform, progress: NonNullable<Game['progress']>): string {
+export function headline(platform: Platform, progress: NonNullable<Game['progress']>): string {
   const { turnsSoFar, estimatedTotalTurns, exact, timeBased, actualTurnsSoFar } = progress
   if (timeBased) {
     const turnNote = actualTurnsSoFar !== undefined ? ` (${unitWord(platform)} ${actualTurnsSoFar})` : ''
@@ -50,15 +50,16 @@ function headline(platform: Platform, progress: NonNullable<Game['progress']>): 
 // the stronger basis (a real turn count; a sample matched to the same
 // player count), amber for the weaker fallback (time-based; this type as a
 // whole), rather than naming both when only one applies here.
-function BasisLine({ label, strong }: { label: string; strong: boolean }) {
-  return <div className={strong ? 'text-green-400' : 'text-amber-400'}>{label}</div>
+function BasisLine({ label, strong, onLight }: { label: string; strong: boolean; onLight?: boolean }) {
+  const color = onLight ? (strong ? 'text-green-700' : 'text-amber-700') : (strong ? 'text-green-400' : 'text-amber-400')
+  return <div className={color}>{label}</div>
 }
 
 // What the estimate is actually based on is two separate either/or choices —
 // the method (turn/move count vs. elapsed time) and the sample pool (same
 // player count vs. this type as a whole) — each shown as the one option
 // that applied here, not both.
-function ProgressBasis({ platform, progress }: { platform: Platform; progress: NonNullable<Game['progress']> }) {
+export function ProgressBasis({ platform, progress, onLight }: { platform: Platform; progress: NonNullable<Game['progress']>; onLight?: boolean }) {
   const { sampleCount, sameSizeOnly, timeBased, selfTimed, sameSizeSampleCount, totalSampleCount } = progress
   const total = totalSampleCount ?? sampleCount
   const sameSize = sameSizeSampleCount ?? (sameSizeOnly ? sampleCount : 0)
@@ -67,12 +68,12 @@ function ProgressBasis({ platform, progress }: { platform: Platform; progress: N
 
   return (
     <div className="mt-1 text-left space-y-0.5">
-      <BasisLine label={timeBased ? timeLabel : `${unit}-based estimate`} strong={!timeBased} />
+      <BasisLine onLight={onLight} label={timeBased ? timeLabel : `${unit}-based estimate`} strong={!timeBased} />
       <BasisLine
         label={sameSizeOnly ? `${sameSize} with the same player count` : `${total} game${total === 1 ? '' : 's'} of this type`}
         strong={sameSizeOnly}
       />
-      {selfTimed && <BasisLine label="Clock started when we first saw this game, not its real start" strong={false} />}
+      {selfTimed && <BasisLine onLight={onLight} label="Clock started when we first saw this game, not its real start" strong={false} />}
     </div>
   )
 }

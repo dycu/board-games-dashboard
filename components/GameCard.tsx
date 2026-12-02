@@ -21,6 +21,7 @@ export interface GameItemProps {
   priority: Priority
   onCyclePriority: (id: string) => void
   onOpen: () => void // the dashboard dims an opened game until the next refresh
+  onShowDetails?: (id: string) => void // opens the game's detail panel (clicking its name)
   opponentSlowDays: number
   deadlineSoonHours: number
   note?: string
@@ -77,7 +78,7 @@ function CoverLink({ game, onOpen }: { game: Game; onOpen: () => void }) {
 // independent buttons, so a game can't end up both pinned and sunk at
 // once — a real contradiction (always-first and always-last) the old
 // pair of buttons allowed.
-function PriorityButton({ game, priority, onCyclePriority }: Pick<GameItemProps, 'game' | 'priority' | 'onCyclePriority'>) {
+export function PriorityButton({ game, priority, onCyclePriority }: Pick<GameItemProps, 'game' | 'priority' | 'onCyclePriority'>) {
   const label = priority === 'pinned' ? 'Pinned to the top — click to sink to the end instead'
     : priority === 'sunk' ? 'Sunk to the end — click to clear'
     : 'Pin to the top'
@@ -92,6 +93,25 @@ function PriorityButton({ game, priority, onCyclePriority }: Pick<GameItemProps,
       onClick={() => onCyclePriority(game.id)}
       className={`relative z-10 text-sm transition-colors ${color}`}>
       {glyph}
+    </button>
+  )
+}
+
+// The game's name. With a details handler it is a button above the card's cover
+// link, so clicking it opens the detail panel while the rest of the card still
+// opens the game itself, as before.
+function GameName({ game, onShowDetails, className = '' }: { game: Game; onShowDetails?: (id: string) => void; className?: string }) {
+  const base = `min-w-0 truncate text-[var(--text-primary)] ${className}`
+  if (!onShowDetails) return <span className={base}>{game.gameName}</span>
+  return (
+    <button
+      type="button"
+      onClick={() => onShowDetails(game.id)}
+      title="Show details"
+      aria-label={`Details of ${game.gameName}`}
+      className={`relative z-10 text-left cursor-pointer underline-offset-2 decoration-[var(--accent-border-hover)] hover:text-[var(--accent)] hover:underline ${base}`}
+    >
+      {game.gameName}
     </button>
   )
 }
@@ -197,9 +217,19 @@ function MoveCountBadge({ game, small }: { game: Game; small?: boolean }) {
 // Collapsed to "+N" past the first once a title is on more than one backlog
 // list — see GameTagBadge's own comment on why the rest is revealed via
 // HoldTooltip (hover/tap) rather than a plain title attribute.
-export function BacklogBadge({ lists, small }: { lists: BacklogList[]; small?: boolean }) {
+export function BacklogBadge({ lists, small, all }: { lists: BacklogList[]; small?: boolean; all?: boolean }) {
   if (lists.length === 0) return null
   const labels = lists.map(l => SHORT_LIST_LABELS[l])
+  // `all`: where there is room (the detail panel), every list is its own badge
+  if (all) {
+    return (
+      <>
+        {labels.map(l => (
+          <span key={l} className={`shrink-0 font-medium rounded-full bg-[var(--bg-muted)] text-[var(--text-secondary)] ${small ? 'text-[10px] px-1.5 py-px' : 'text-[11px] px-2 py-0.5'}`}>🔖 {l}</span>
+        ))}
+      </>
+    )
+  }
   const text = labels.length === 1 ? labels[0] : `${labels[0]} +${labels.length - 1}`
   const badge = (
     <span className={`shrink-0 font-medium rounded-full bg-[var(--bg-muted)] text-[var(--text-secondary)] ${small ? 'text-[10px] px-1.5 py-px' : 'text-[11px] px-2 py-0.5'}`}>
@@ -221,8 +251,19 @@ export function BacklogBadge({ lists, small }: { lists: BacklogList[]; small?: b
 // `title` attribute doesn't show on touch and (unlike HoldTooltip) can't
 // list the rest in a way a screen reader reads out, so hovering or tapping
 // the badge instead reveals the full list.
-export function GameTagBadge({ tags, small }: { tags: string[]; small?: boolean }) {
+export function GameTagBadge({ tags, small, all }: { tags: string[]; small?: boolean; all?: boolean }) {
   if (tags.length === 0) return null
+  // `all`: where there is room (the detail panel), every tag is its own badge —
+  // no hover needed, which also can't show above a panel scrolled to its top
+  if (all) {
+    return (
+      <>
+        {tags.map(t => (
+          <span key={t} className={`shrink-0 font-medium rounded-full bg-[var(--accent-tint)] text-[var(--accent)] ${small ? 'text-[10px] px-1.5 py-px' : 'text-[11px] px-2 py-0.5'}`}>🏷 {t}</span>
+        ))}
+      </>
+    )
+  }
   const text = tags.length === 1 ? tags[0] : `${tags[0]} +${tags.length - 1}`
   const badge = (
     <span className={`shrink-0 font-medium rounded-full bg-[var(--accent-tint)] text-[var(--accent)] ${small ? 'text-[10px] px-1.5 py-px' : 'text-[11px] px-2 py-0.5'}`}>
@@ -405,7 +446,7 @@ function DeleteNote({ game, onSaveNote }: { game: Game; onSaveNote: (id: string,
 // gentle accent tint as the priority layout's active compact cards — used
 // only for that layout's top strip; the classic grid never passes it, so
 // its cards look exactly as they did before.
-export default function GameCard({ game, priority, onCyclePriority, onOpen, opponentSlowDays, deadlineSoonHours, note, onSaveNote, tableLabel, onSaveTableLabel, now, opened, backlogLists, gameTags, tournament, highlight }: GameItemProps & { highlight?: boolean }) {
+export default function GameCard({ game, priority, onCyclePriority, onOpen, onShowDetails, opponentSlowDays, deadlineSoonHours, note, onSaveNote, tableLabel, onSaveTableLabel, now, opened, backlogLists, gameTags, tournament, highlight }: GameItemProps & { highlight?: boolean }) {
   const soon = deadlineSoon(game, now, deadlineSoonHours * 3600_000)
   const slow = isOpponentSlow(game, opponentSlowDays, now)
 
@@ -438,7 +479,7 @@ export default function GameCard({ game, priority, onCyclePriority, onOpen, oppo
       </div>
 
       <div className="flex items-center gap-1.5">
-        <div className="font-semibold text-[14px] text-[var(--text-primary)] truncate">{game.gameName}</div>
+        <GameName game={game} onShowDetails={onShowDetails} className="font-semibold text-[14px]" />
         {game.variant && <VariantTag variant={game.variant} />}
         <TableLabelEditor game={game} label={tableLabel} onSaveLabel={onSaveTableLabel} />
       </div>
@@ -469,7 +510,7 @@ export default function GameCard({ game, priority, onCyclePriority, onOpen, oppo
 // move) gets a gentle accent tint instead — the opposite of making the
 // inactive ones fade out, which competed with the real urgency/slow-
 // opponent indicators for attention.
-export function GameCardCompact({ game, priority, onCyclePriority, onOpen, opponentSlowDays, deadlineSoonHours, note, onSaveNote, tableLabel, onSaveTableLabel, now, opened, backlogLists, gameTags, tournament, rank, waiting }: GameItemProps & { rank: number; waiting?: boolean }) {
+export function GameCardCompact({ game, priority, onCyclePriority, onOpen, onShowDetails, opponentSlowDays, deadlineSoonHours, note, onSaveNote, tableLabel, onSaveTableLabel, now, opened, backlogLists, gameTags, tournament, rank, waiting }: GameItemProps & { rank: number; waiting?: boolean }) {
   const soon = deadlineSoon(game, now, deadlineSoonHours * 3600_000)
   const slow = isOpponentSlow(game, opponentSlowDays, now)
   const inactive = waiting || opened
@@ -516,7 +557,7 @@ export function GameCardCompact({ game, priority, onCyclePriority, onOpen, oppon
       </div>
 
       <div className="flex items-center gap-1 min-w-0">
-        <div className="font-medium text-xs text-[var(--text-primary)] truncate">{game.gameName}</div>
+        <GameName game={game} onShowDetails={onShowDetails} className="font-medium text-xs" />
         {game.variant && <VariantTag variant={game.variant} />}
         <TableLabelEditor game={game} label={tableLabel} onSaveLabel={onSaveTableLabel} compact />
       </div>
@@ -541,7 +582,7 @@ export function GameCardCompact({ game, priority, onCyclePriority, onOpen, oppon
 }
 
 // A game waiting for someone else: one compact row
-export function GameRow({ game, priority, onCyclePriority, onOpen, opponentSlowDays, note, onSaveNote, tableLabel, onSaveTableLabel, now, opened, backlogLists, gameTags, tournament }: GameItemProps) {
+export function GameRow({ game, priority, onCyclePriority, onOpen, onShowDetails, opponentSlowDays, note, onSaveNote, tableLabel, onSaveTableLabel, now, opened, backlogLists, gameTags, tournament }: GameItemProps) {
   // "Slow" (an overdue opponent) means nothing for a lobby that hasn't
   // started — there's no opponent mid-turn to be slow.
   const slow = !game.pending && isOpponentSlow(game, opponentSlowDays, now)
@@ -561,7 +602,7 @@ export function GameRow({ game, priority, onCyclePriority, onOpen, opponentSlowD
           on one line, as it did when it only had overflow-hidden */}
       <div className="min-w-[140px] flex-1 overflow-hidden">
         <div className="flex items-baseline gap-2">
-          <span className="text-sm text-[var(--text-primary)] truncate">{game.gameName}</span>
+          <GameName game={game} onShowDetails={onShowDetails} className="text-sm" />
           {game.variant && <VariantTag variant={game.variant} />}
           <TableLabelEditor game={game} label={tableLabel} onSaveLabel={onSaveTableLabel} compact />
           {/* Just the text here — its own edit/delete icons are the compact

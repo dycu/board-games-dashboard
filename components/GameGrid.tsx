@@ -15,6 +15,7 @@ import PlatformFilterChips from './PlatformFilterChips'
 import TagFilterChips from './TagFilterChips'
 import TopNav from './TopNav'
 import TodayMovesPopup from './TodayMovesPopup'
+import GameDetailPanel from './GameDetailPanel'
 import InviteAgainButton from './InviteAgainButton'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { todayKey } from '@/lib/moveCounts/track'
@@ -139,6 +140,9 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
   }, [data.fetchedAt])
   const totalMoveCountToday = visible.reduce((sum, g) => sum + (g.moveCountToday ?? 0), 0) + finishedTodayCount
   const [todayMovesOpen, setTodayMovesOpen] = useState(false)
+  // The game whose detail panel is open; it closes by itself once the game is gone
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const detailGame = detailId ? games.find(g => g.id === detailId) : undefined
   const todayMovesBtnRef = useRef<HTMLButtonElement>(null)
   const countByPlatform = Object.fromEntries(
     configuredPlatforms.map(p => [p, visible.filter(g => g.platform === p).length])
@@ -359,6 +363,7 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
       backlogLists: backlogListsOf(g),
       gameTags: gameTagsOfGame(g),
       tournament: tournamentOf(g),
+      onShowDetails: setDetailId,
     }
   }
 
@@ -646,6 +651,37 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
           </section>
         )}
       </div>
+
+      {detailGame && (() => {
+        const p = itemProps(detailGame)
+        const title = detailGame.gameType || detailGame.gameName
+        return (
+          <GameDetailPanel
+            game={detailGame}
+            onClose={() => setDetailId(null)}
+            onOpen={p.onOpen}
+            priority={p.priority}
+            onCyclePriority={p.onCyclePriority}
+            note={p.note}
+            onSaveNote={p.onSaveNote}
+            tableLabel={p.tableLabel}
+            onSaveTableLabel={p.onSaveTableLabel}
+            now={now}
+            opponentSlowDays={opponentSlowDays}
+            deadlineSoonHours={deadlineSoonHours}
+            tournament={p.tournament}
+            backlogLists={p.backlogLists}
+            onToggleBacklogList={list => backlog.toggleOrAdd({ platform: detailGame.platform, gameName: title, gameUrl: detailGame.gameUrl, list })}
+            backlogBusy={backlog.isAdding(detailGame.platform, title)}
+            gameTags={p.gameTags}
+            allTags={allTags}
+            onSaveTags={tags => gameTags.saveTags(detailGame.platform, title, tags)}
+            siblings={games.filter(g => g.id !== detailGame.id && !g.pending && g.platform === detailGame.platform && (g.gameType || g.gameName) === title)}
+            tableLabels={tableLabels}
+            onSelectGame={setDetailId}
+          />
+        )
+      })()}
     </div>
   )
 }

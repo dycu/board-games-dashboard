@@ -11,7 +11,7 @@ const ME_KEY = 'me'
 const OPPONENTS_KEY = 'opponents'
 
 type DayCounts = Record<string, number> // playerKey -> moves that day
-type GameDays = Record<string, DayCounts> // date (YYYY-MM-DD) -> DayCounts
+export type GameDays = Record<string, DayCounts> // date (YYYY-MM-DD) -> DayCounts
 
 const INK = '#1a1a1a'
 const MUTED = '#9b9b9b'
@@ -167,6 +167,68 @@ function StackedMovesChart({ days }: { days: GameDays }) {
   )
 }
 
+// A table's moves per day, fetched on demand
+export function useTableMoves(gameId: string): { days: GameDays | null; error: string | null } {
+  const [days, setDays] = useState<GameDays | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch(`/api/table-moves?id=${encodeURIComponent(gameId)}`)
+      .then(r => r.json())
+      .then(data => { if (!cancelled) setDays(data.days ?? {}) })
+      .catch(() => { if (!cancelled) setError('Could not load this table’s move history.') })
+    return () => { cancelled = true }
+  }, [gameId])
+
+  return { days, error }
+}
+
+export interface MovesSummary {
+  total: number
+  mine: number
+  others: number
+  activeDays: number
+  perActiveDay: number
+  busiest: { date: string; count: number }
+}
+
+// The totals behind the chart: how many moves, who made them, how busy a day gets
+export function summarizeMoves(days: GameDays | null): MovesSummary | null {
+  if (!days) return null
+  const dates = Object.keys(days).sort()
+  let total = 0, mine = 0
+  let busiest = { date: '', count: 0 }
+  for (const d of dates) {
+    const dayTotal = Object.values(days[d]).reduce((s, v) => s + v, 0)
+    total += dayTotal
+    mine += days[d][ME_KEY] ?? 0
+    if (dayTotal > busiest.count) busiest = { date: d, count: dayTotal }
+  }
+  if (total === 0) return null
+  return { total, mine, others: total - mine, activeDays: dates.length, perActiveDay: Math.round((total / dates.length) * 10) / 10, busiest }
+}
+
+export function TableMovesView({ days, error }: { days: GameDays | null; error: string | null }) {
+  const hasHistory = days !== null && Object.keys(days).length > 0
+  return (
+    <>
+      {error && <p className="text-xs text-red-500">{error}</p>}
+      {!error && days === null && <p className="text-xs text-[var(--text-tertiary)] py-6 text-center">Loading…</p>}
+      {!error && days !== null && !hasHistory && (
+        <p className="text-xs text-[var(--text-tertiary)] py-6 text-center">No moves recorded yet for this table.</p>
+      )}
+      {!error && hasHistory && <StackedMovesChart days={days} />}
+    </>
+  )
+}
+
+// The popup's body
+export function TableMovesChart({ gameId }: { gameId: string }) {
+  const moves = useTableMoves(gameId)
+  return <TableMovesView {...moves} />
+}
+
 // Opened from a card's move-count dots — same anchored-popover approach as
 // ProgressBar's own tap/hover tooltip (components/ProgressBar.tsx's
 // HoldTooltip), not a centered modal with a dimming backdrop: it belongs
@@ -176,22 +238,8 @@ function StackedMovesChart({ days }: { days: GameDays }) {
 // instead happens on Escape, a click anywhere outside it, or scrolling
 // (see useAnchoredPopover).
 export default function TableMovesPopup({ game, anchorRef, onClose }: { game: Game; anchorRef: RefObject<HTMLElement | null>; onClose: () => void }) {
-  const [days, setDays] = useState<GameDays | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const { panelRef, pos, width, margin } = useAnchoredPopover(anchorRef, onClose, { heightEstimate: 260 })
-
-  useEffect(() => {
-    let cancelled = false
-    fetch(`/api/table-moves?id=${encodeURIComponent(game.id)}`)
-      .then(r => r.json())
-      .then(data => { if (!cancelled) setDays(data.days ?? {}) })
-      .catch(() => { if (!cancelled) setError('Could not load this table’s move history.') })
-    return () => { cancelled = true }
-  }, [game.id])
-
   if (!pos) return null
-
-  const hasHistory = days !== null && Object.keys(days).length > 0
 
   return (
     <div
@@ -203,12 +251,7 @@ export default function TableMovesPopup({ game, anchorRef, onClose }: { game: Ga
         <h2 className="text-sm font-semibold text-[var(--text-primary)] truncate">{game.gameName}</h2>
         <button onClick={onClose} aria-label="Close" className="shrink-0 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] leading-none">✕</button>
       </div>
-      {error && <p className="text-xs text-red-500">{error}</p>}
-      {!error && days === null && <p className="text-xs text-[var(--text-tertiary)] py-6 text-center">Loading…</p>}
-      {!error && days !== null && !hasHistory && (
-        <p className="text-xs text-[var(--text-tertiary)] py-6 text-center">No moves recorded yet for this table.</p>
-      )}
-      {!error && hasHistory && <StackedMovesChart days={days} />}
+      <TableMovesChart gameId={game.id} />
     </div>
   )
 }
