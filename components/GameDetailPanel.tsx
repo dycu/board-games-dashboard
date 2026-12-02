@@ -1,11 +1,12 @@
 'use client'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Game, Tournament, PLATFORM_LABELS } from '@/lib/types'
 import { BacklogList } from '@/lib/backlog/list'
 import { formatDuration, formatTimeRemaining } from '@/lib/connectors/utils'
 import { sampleTier } from '@/lib/sampleConfidence'
 import { readFinishedGamesCache } from '@/hooks/useFinishedGamesData'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
+import { useSlidePanel } from '@/hooks/useSlidePanel'
 import { useRanking } from '@/hooks/useRanking'
 import { playedKey } from '@/lib/backlog/played'
 import { gamesOf, gameStats, gameHistoryHref } from '@/lib/gameStats'
@@ -289,14 +290,14 @@ function TournamentSection({ tournament }: { tournament: Tournament }) {
 
 export default function GameDetailPanel(props: GameDetailPanelProps) {
   const { game, onClose, onOpen, priority, onCyclePriority, note, onSaveNote, tableLabel, onSaveTableLabel, now, opponentSlowDays, deadlineSoonHours, tournament, backlogLists, onToggleBacklogList, backlogBusy, gameTags, allTags, onSaveTags, siblings = [], tableLabels = {}, onSelectGame } = props
-  const panelRef = useRef<HTMLDivElement>(null)
+  const { panelRef, requestClose, panelStyle, scrimStyle } = useSlidePanel(onClose)
 
   useEffect(() => {
-    panelRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    panelRef.current?.focus({ preventScroll: true })
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') requestClose() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [panelRef, requestClose])
 
   const remaining = game.deadlineAt ? Date.parse(game.deadlineAt) - now : null
   const urgent = remaining !== null && game.myTurn && remaining < deadlineSoonHours * 3600_000
@@ -308,16 +309,19 @@ export default function GameDetailPanel(props: GameDetailPanelProps) {
 
   return (
     <div className="fixed inset-0 z-40" data-testid="game-detail">
-      <div className="absolute inset-0 bg-black/35" onClick={onClose} aria-hidden="true" />
+      <div className="absolute inset-0 bg-black/35" style={scrimStyle} onClick={requestClose} aria-hidden="true" />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="game-detail-title"
         tabIndex={-1}
-        className="absolute inset-x-0 bottom-0 max-h-[88vh] overflow-y-auto rounded-t-2xl border-t border-[var(--border-default)] bg-[var(--bg-surface)] shadow-2xl outline-none sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[460px] sm:rounded-none sm:border-l sm:border-t-0"
+        style={panelStyle}
+        className="absolute inset-x-0 bottom-0 max-h-[88vh] overscroll-contain overflow-y-auto rounded-t-2xl border-t border-[var(--border-default)] bg-[var(--bg-surface)] shadow-2xl outline-none sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[460px] sm:rounded-none sm:border-l sm:border-t-0"
       >
         <div className="flex flex-col gap-5 p-4">
+          {/* the handle of the bottom sheet on a phone: drag it down to close */}
+          <div className="-mb-2 -mt-1 flex justify-center sm:hidden" aria-hidden="true"><span className="h-1 w-10 rounded-full bg-[var(--border-default)]" /></div>
           <header className="flex flex-col gap-3">
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
@@ -331,7 +335,7 @@ export default function GameDetailPanel(props: GameDetailPanelProps) {
                 </div>
                 <h2 id="game-detail-title" className="break-words text-lg font-semibold text-[var(--text-primary)]">{game.gameName}</h2>
               </div>
-              <button type="button" onClick={onClose} aria-label="Close details" className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]">✕</button>
+              <button type="button" onClick={requestClose} aria-label="Close details" className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]">✕</button>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <span className={`font-semibold ${game.myTurn && !game.pending ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'}`}>{status}</span>

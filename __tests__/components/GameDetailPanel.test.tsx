@@ -1,14 +1,24 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import GameGrid from '@/components/GameGrid'
 import GameDetailPanel, { GameDetailPanelProps } from '@/components/GameDetailPanel'
 import { GamesApiResponse, DEFAULT_PREFS, PLATFORM_URLS, Game, Tournament } from '@/lib/types'
+
+// The panel slides unless the viewer prefers reduced motion; most tests run with
+// reduced motion on, so it opens and closes instantly, and the sliding tests turn it off.
+function mockMedia({ reduced = true, sheet = false }: { reduced?: boolean; sheet?: boolean } = {}) {
+  window.matchMedia = ((q: string) => ({
+    matches: q.includes('prefers-reduced-motion') ? reduced : q.includes('max-width') ? sheet : false,
+    media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+}
 
 let playedGames: { platform: string; gameName: string; gameUrl: string; plays: number; playingNow: number; lastPlayedAt: Date | null }[] = []
 let rankingBody: { tiers: Record<string, string>; duels: { a: string; b: string; winner: string | null }[] } = { tiers: {}, duels: [] }
 jest.mock('@/hooks/usePlayedGames', () => ({ usePlayedGames: () => ({ games: playedGames, loading: false }) }))
 
 beforeEach(() => {
+  mockMedia()
   playedGames = []
   rankingBody = { tiers: {}, duels: [] }
   global.fetch = jest.fn(async (url: string) => {
@@ -222,5 +232,128 @@ describe('GameDetailPanel rank score', () => {
     playedGames = [played('Something Else')]
     render(<GameDetailPanel {...panelProps()} />)
     expect(await within(await screen.findByTestId('rank-score')).findByText('Finish a game of it to rank it')).toBeInTheDocument()
+  })
+})
+
+describe('GameDetailPanel sliding', () => {
+  const panel = () => screen.getByRole('dialog')
+  const scrim = () => screen.getByTestId('game-detail').firstElementChild as HTMLElement
+
+  // a touch as a bare event, since jsdom's TouchEvent won't take plain points
+  function touch(el: Element, type: 'touchstart' | 'touchmove' | 'touchend', x: number, y: number) {
+    const e = new Event(type, { bubbles: true, cancelable: true }) as Event & { touches: unknown[]; changedTouches: unknown[] }
+    const pt = { clientX: x, clientY: y }
+    e.touches = type === 'touchend' ? [] : [pt]
+    e.changedTouches = [pt]
+    act(() => { el.dispatchEvent(e) })
+  }
+  const swipe = (el: Element, from: [number, number], to: [number, number]) => {
+    touch(el, 'touchstart', ...from)
+    // a first nudge along the dominant axis passes the slop and locks it
+    const horizontal = Math.abs(to[0] - from[0]) >= Math.abs(to[1] - from[1])
+    touch(el, 'touchmove', horizontal ? from[0] + Math.sign(to[0] - from[0]) * 12 : from[0], horizontal ? from[1] : from[1] + Math.sign(to[1] - from[1]) * 12)
+    touch(el, 'touchmove', ...to)
+    touch(el, 'touchend', ...to)
+  }
+
+  beforeEach(() => { jest.useFakeTimers() })
+  afterEach(() => { jest.useRealTimers() })
+
+  it('slides in from the right on a wide screen, and from the bottom on a phone', () => {
+    mockMedia({ reduced: false })
+    const { unmount } = render(<GameDetailPanel {...panelProps()} />)
+    expect(panel().style.transform).toBe('translateX(100%)')
+    act(() => { jest.advanceTimersByTime(50) })
+    expect(panel().style.transform).toBe('translate(0, 0)')
+    unmount()
+
+    mockMedia({ reduced: false, sheet: true })
+    render(<GameDetailPanel {...panelProps()} />)
+    expect(panel().style.transform).toBe('translateY(100%)')
+  })
+
+  it('slides out before it closes, instead of vanishing', () => {
+    mockMedia({ reduced: false })
+    const onClose = jest.fn()
+    render(<GameDetailPanel {...panelProps({ onClose })} />)
+    act(() => { jest.advanceTimersByTime(50) })
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(panel().style.transform).toBe('translateX(100%)')
+    act(() => { jest.advanceTimersByTime(200) })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens and closes instantly with reduced motion, with no sliding style at all', () => {
+    const onClose = jest.fn()
+    render(<GameDetailPanel {...panelProps({ onClose })} />)
+    expect(panel().style.transform).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes when the bottom sheet is dragged down far enough', () => {
+    mockMedia({ reduced: false, sheet: true })
+    const onClose = jest.fn()
+    render(<GameDetailPanel {...panelProps({ onClose })} />)
+    act(() => { jest.advanceTimersByTime(50) })
+    swipe(panel(), [200, 100], [200, 300])
+    act(() => { jest.advanceTimersByTime(200) })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows the finger while dragging, fading the backdrop', () => {
+    mockMedia({ reduced: false, sheet: true })
+    render(<GameDetailPanel {...panelProps()} />)
+    act(() => { jest.advanceTimersByTime(50) })
+    touch(panel(), 'touchstart', 200, 100)
+    touch(panel(), 'touchmove', 200, 120)
+    touch(panel(), 'touchmove', 200, 200)
+    expect(panel().style.transform).toBe('translate(0px, 100px)')
+    expect(Number(scrim().style.opacity)).toBeLessThan(1)
+  })
+
+  it('springs back when the drag is too short', () => {
+    mockMedia({ reduced: false, sheet: true })
+    const onClose = jest.fn()
+    render(<GameDetailPanel {...panelProps({ onClose })} />)
+    act(() => { jest.advanceTimersByTime(50) })
+    swipe(panel(), [200, 100], [200, 130])
+    act(() => { jest.advanceTimersByTime(300) })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(panel().style.transform).toBe('translate(0, 0)')
+  })
+
+  it('closes a side panel dragged to the right on a wider touchscreen', () => {
+    mockMedia({ reduced: false, sheet: false })
+    const onClose = jest.fn()
+    render(<GameDetailPanel {...panelProps({ onClose })} />)
+    act(() => { jest.advanceTimersByTime(50) })
+    swipe(panel(), [100, 200], [300, 205])
+    act(() => { jest.advanceTimersByTime(200) })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a swipe in the wrong direction, so the sheet can still be scrolled', () => {
+    mockMedia({ reduced: false, sheet: true })
+    const onClose = jest.fn()
+    render(<GameDetailPanel {...panelProps({ onClose })} />)
+    act(() => { jest.advanceTimersByTime(50) })
+    swipe(panel(), [200, 300], [200, 100]) // upwards
+    act(() => { jest.advanceTimersByTime(300) })
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('leaves a horizontal swipe inside the scrolling moves chart to the chart', () => {
+    mockMedia({ reduced: false, sheet: false })
+    const onClose = jest.fn()
+    render(<GameDetailPanel {...panelProps({ onClose })} />)
+    act(() => { jest.advanceTimersByTime(50) })
+    const scroller = document.createElement('div')
+    scroller.className = 'overflow-x-auto'
+    panel().appendChild(scroller)
+    swipe(scroller, [100, 200], [320, 200])
+    act(() => { jest.advanceTimersByTime(300) })
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
