@@ -2,6 +2,7 @@ import { render, screen, within, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import GameGrid from '@/components/GameGrid'
 import GameDetailPanel, { GameDetailPanelProps } from '@/components/GameDetailPanel'
+import NotePromptPopup from '@/components/NotePromptPopup'
 import { GamesApiResponse, DEFAULT_PREFS, PLATFORM_URLS, Game, Tournament } from '@/lib/types'
 
 // The panel slides unless the viewer prefers reduced motion; most tests run with
@@ -241,6 +242,18 @@ describe('GameDetailPanel rank score', () => {
     playedGames = [played('Something Else')]
     render(<GameDetailPanel {...panelProps()} />)
     expect(await within(await screen.findByTestId('rank-score')).findByText('Finish a game of it to rank it')).toBeInTheDocument()
+  })
+})
+
+describe('GameDetailPanel layering', () => {
+  const z = (el: Element) => Number(/\bz-(\d+)\b/.exec(el.className)?.[1])
+
+  it('is above the collapsed note banner, which used to float over its header', () => {
+    render(<NotePromptPopup game={makeGame()} onSave={jest.fn()} />)
+    const banner = screen.getByRole('button', { name: 'Note for Toy Battle' }).closest('div[style]') as HTMLElement
+    render(<GameDetailPanel {...panelProps()} />)
+    expect(z(banner)).toBeGreaterThan(0)
+    expect(z(screen.getByTestId('game-detail'))).toBeGreaterThan(z(banner))
   })
 })
 
