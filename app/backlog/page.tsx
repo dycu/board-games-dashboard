@@ -10,7 +10,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS, DEFAULT_BACKLOG_PLATFORMS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { BacklogItem, BacklogList, BACKLOG_LISTS, LIST_LABELS, SHORT_LIST_LABELS, listsOf } from '@/lib/backlog/list'
-import { PlayedSort, aggregatePlayed, sortPlayed, playedNote } from '@/lib/backlog/played'
+import { PlayedGame, PlayedSort, aggregatePlayed, sortPlayed, playedNote } from '@/lib/backlog/played'
 import { playedFrom } from '@/hooks/usePlayedGames'
 import { useRankLookup, RankInfo } from '@/hooks/useRankLookup'
 import RankChip from '@/components/RankChip'
@@ -33,6 +33,7 @@ import Pagination, { usePagination } from '@/components/Pagination'
 import { gameTagsOf, allGameTags } from '@/lib/gameTags/match'
 import AchievementUnlockedBanner from '@/components/AchievementUnlockedBanner'
 import GoalsPanel, { GoalsSummary } from '@/components/GoalsPanel'
+import WildcardPicker from '@/components/WildcardPicker'
 
 type Backlog = ReturnType<typeof useBacklog>
 type FinishedGames = ReturnType<typeof useFinishedGamesData>
@@ -164,7 +165,7 @@ function readOrder(): ListOrder {
   try { return localStorage.getItem(ORDER_KEY) === 'score' ? 'score' : 'mine' } catch { return 'mine' }
 }
 
-function ListSection({ backlog, list, rankOf }: { backlog: Backlog; list: BacklogList; rankOf: (item: BacklogItem) => RankInfo | undefined }) {
+function ListSection({ backlog, list, rankOf, played }: { backlog: Backlog; list: BacklogList; rankOf: (item: BacklogItem) => RankInfo | undefined; played: PlayedGame[] }) {
   const items = (backlog.items ?? []).filter(i => listsOf(i).includes(list))
   // "By score" is only a view: the saved order (and its dragging) is untouched
   const [order, setOrder] = useState<ListOrder>(readOrder)
@@ -206,6 +207,7 @@ function ListSection({ backlog, list, rankOf }: { backlog: Backlog; list: Backlo
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       {/* One column: beside the Add games panel each card only gets half the
           page, and a second column inside that made the rows too cramped to read. */}
+      <WildcardPicker items={items} played={played} rankOf={rankOf} />
       <div className="mb-2 flex items-center gap-1.5 text-xs text-[var(--text-tertiary)]" role="group" aria-label="Order of this list">
         <span>Order</span>
         <button className={pill(order === 'mine')} aria-pressed={order === 'mine'} onClick={() => chooseOrder('mine')}>My order</button>
@@ -539,7 +541,7 @@ export default function BacklogPage() {
                   onDelete={removeGoal}
                 />
               ) : (
-                <ListSection backlog={backlog} list={activeList} rankOf={rankLookup} />
+                <ListSection backlog={backlog} list={activeList} rankOf={rankLookup} played={played} />
               )}
             </section>
           )}
