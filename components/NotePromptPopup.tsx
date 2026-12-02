@@ -207,9 +207,11 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
     return (
       <div
         style={{ top: topOffset }}
-        // z-30: above the cards (their buttons are z-10) but below the game detail
-        // panel (z-40), which it used to cover the top of
-        className="fixed left-0 right-0 z-30 bg-[var(--accent-tint)] border-b border-[var(--accent-border-hover)] shadow-sm"
+        // z-[35]: above the Active page's sticky toolbar (z-30, which sits right where this
+        // banner is and, being later in the page, hid it at the same level) and the cards
+        // (their buttons are z-10), but below the game detail panel (z-40), which an
+        // earlier z-50 used to cover the top of
+        className="fixed left-0 right-0 z-[35] bg-[var(--accent-tint)] border-b border-[var(--accent-border-hover)] shadow-sm"
       >
         <div className="flex items-center gap-3 px-3 sm:px-5 py-2">
           <button

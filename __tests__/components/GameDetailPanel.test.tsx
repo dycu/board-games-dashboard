@@ -266,7 +266,7 @@ describe('GameDetailPanel rank score', () => {
 })
 
 describe('GameDetailPanel layering', () => {
-  const z = (el: Element) => Number(/\bz-(\d+)\b/.exec(el.className)?.[1])
+  const z = (el: Element) => Number(/(?:^|\s)z-(?:\[(\d+)\]|(\d+))(?=\s|$)/.exec(el.className)?.slice(1).find(Boolean))
 
   it('is above the collapsed note banner, which used to float over its header', () => {
     render(<NotePromptPopup game={makeGame()} onSave={jest.fn()} />)
@@ -274,6 +274,12 @@ describe('GameDetailPanel layering', () => {
     render(<GameDetailPanel {...panelProps()} />)
     expect(z(banner)).toBeGreaterThan(0)
     expect(z(screen.getByTestId('game-detail'))).toBeGreaterThan(z(banner))
+  })
+
+  it('is above the Active page\'s sticky toolbar (z-30), which sits where the banner is and used to hide it', () => {
+    render(<NotePromptPopup game={makeGame()} onSave={jest.fn()} />)
+    const banner = screen.getByRole('button', { name: 'Note for Toy Battle' }).closest('div[style]') as HTMLElement
+    expect(z(banner)).toBeGreaterThan(30)
   })
 })
 
