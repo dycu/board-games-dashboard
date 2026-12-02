@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Duel, RatedGame, Tier, rate, withoutGame } from '@/lib/ranking/rating'
 import type { DismissedMap } from '@/lib/ranking/suggest'
 
-interface State { tiers: Record<string, Tier>; duels: Duel[]; reviewed: Record<string, Tier>; dismissed: DismissedMap }
+interface State { tiers: Record<string, Tier>; duels: Duel[]; dismissed: DismissedMap }
 
 async function post(body: object): Promise<void> {
   const res = await fetch('/api/ranking', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
@@ -18,7 +18,7 @@ export function useRanking(keys: string[]) {
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(() => fetch('/api/ranking')
-    .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? `Server error ${r.status}`); return { tiers: j.tiers ?? {}, duels: j.duels ?? [], reviewed: j.reviewed ?? {}, dismissed: j.dismissed ?? {} } as State })
+    .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? `Server error ${r.status}`); return { tiers: j.tiers ?? {}, duels: j.duels ?? [], dismissed: j.dismissed ?? {} } as State })
     .then(s => { setState(s); setError(null) })
     .catch(e => setError(e instanceof Error ? e.message : 'Failed to load ranking')), [])
 
@@ -35,13 +35,6 @@ export function useRanking(keys: string[]) {
     return { ...s, tiers }
   }, { action: 'tier', key, tier })
 
-  // Marks a game as looked at in a "split this tier" pass (null takes it back)
-  const markReviewed = (key: string, tier: Tier | null) => save(s => {
-    const reviewed = { ...s.reviewed }
-    if (tier) reviewed[key] = tier; else delete reviewed[key]
-    return { ...s, reviewed }
-  }, { action: 'reviewed', key, tier })
-
   const duel = (a: string, b: string, winner: string | null) =>
     save(s => ({ ...s, duels: [...s.duels, { a, b, winner }] }), { action: 'duel', a, b, winner })
 
@@ -50,11 +43,9 @@ export function useRanking(keys: string[]) {
   const resetGame = (key: string) => save(s => {
     const tiers = { ...s.tiers }
     delete tiers[key]
-    const reviewed = { ...s.reviewed }
-    delete reviewed[key]
     const dismissed = { ...s.dismissed }
     delete dismissed[key]
-    return { tiers, reviewed, dismissed, duels: withoutGame(s.duels, key) }
+    return { tiers, dismissed, duels: withoutGame(s.duels, key) }
   }, { action: 'reset', key })
 
   // "Not now" on a suggested move: raised again only after more duels (see suggest.ts)
@@ -73,5 +64,5 @@ export function useRanking(keys: string[]) {
   )
   const byKey = useMemo(() => new Map(rated.map(r => [r.key, r])), [rated])
 
-  return { state, error, rated, byKey, tiers: state?.tiers ?? {}, setTier, markReviewed, dismissSuggestion, duel, duels, undo, resetGame, reload: load }
+  return { state, error, rated, byKey, tiers: state?.tiers ?? {}, setTier, dismissSuggestion, duel, duels, undo, resetGame, reload: load }
 }

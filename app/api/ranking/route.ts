@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isReaction } from '@/lib/ranking/rating'
-import { getRanking, setReaction, setTier, setReviewed, setDismissed, addDuel, addDuels, undoDuels, resetGame, isTier } from '@/lib/ranking/store'
+import { getRanking, setReaction, setTier, setDismissed, addDuel, addDuels, undoDuels, resetGame, isTier } from '@/lib/ranking/store'
 
 export const dynamic = 'force-dynamic'
 
@@ -59,11 +59,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'ref, key and reaction (-|+|++|null) are required' }, { status: 400 })
       }
       return NextResponse.json({ ok: true, result: await setReaction(ref, key, reaction) })
-    } else if (body.action === 'reviewed') {
-      if (!isKey(body.key) || !(body.tier === null || isTier(body.tier))) {
-        return NextResponse.json({ error: 'key and tier (top|great|good|okay|null) are required' }, { status: 400 })
-      }
-      await setReviewed(body.key, body.tier)
     } else if (body.action === 'reset') {
       if (!isKey(body.key)) return NextResponse.json({ error: 'key is required' }, { status: 400 })
       await resetGame(body.key)

@@ -4,7 +4,7 @@ import RankPage from '@/app/rank/page'
 
 type Played = { platform: string; gameName: string; gameUrl: string; plays: number; playingNow: number; lastPlayedAt: Date | null }
 let played: Played[] = []
-let serverState: { tiers: Record<string, string>; duels: unknown[]; reviewed: Record<string, string>; dismissed?: Record<string, unknown> } = { tiers: {}, duels: [], reviewed: {} }
+let serverState: { tiers: Record<string, string>; duels: unknown[]; dismissed?: Record<string, unknown> } = { tiers: {}, duels: [] }
 let posts: Record<string, unknown>[] = []
 jest.mock('@/hooks/usePlayedGames', () => ({ usePlayedGames: () => ({ games: played, loading: false }) }))
 
@@ -13,7 +13,7 @@ const game = (gameName: string): Played => ({ platform: 'bga', gameName, gameUrl
 beforeEach(() => {
   localStorage.clear()
   played = [game('Alpha'), game('Bravo'), game('Charlie'), game('Delta')]
-  serverState = { tiers: { 'bga:alpha': 'great', 'bga:bravo': 'great', 'bga:charlie': 'good', 'bga:delta': 'okay' }, duels: [], reviewed: {} }
+  serverState = { tiers: { 'bga:alpha': 'great', 'bga:bravo': 'great', 'bga:charlie': 'good', 'bga:delta': 'okay' }, duels: [] }
   posts = []
   global.fetch = jest.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method === 'POST') { posts.push(JSON.parse(String(init.body))); return { ok: true, json: async () => ({ ok: true }) } }
@@ -56,65 +56,6 @@ describe('Rank page tiers in the table', () => {
   })
 })
 
-describe('Rank page: pick your top picks', () => {
-  async function openPass() {
-    render(<RankPage />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Pick your top picks' }))
-  }
-
-  it('goes through the tier one game at a time, best first, promoting or keeping each', async () => {
-    await openPass()
-    expect(screen.getByTestId('split-game')).toHaveTextContent('Alpha')
-    expect(screen.getByText('2 left in Great')).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: /Move to Top picks/ }))
-    expect(posts).toContainEqual({ action: 'tier', key: 'bga:alpha', tier: 'top' })
-    expect(screen.getByTestId('split-game')).toHaveTextContent('Bravo')
-
-    await userEvent.click(screen.getByRole('button', { name: 'Keep in Great' }))
-    expect(posts).toContainEqual({ action: 'reviewed', key: 'bga:bravo', tier: 'great' })
-    expect(screen.getByText(/Everything in Great has been looked at/)).toBeInTheDocument()
-  })
-
-  it('resumes where it left off: games already reviewed are not shown again', async () => {
-    serverState.reviewed = { 'bga:alpha': 'great' }
-    await openPass()
-    expect(screen.getByTestId('split-game')).toHaveTextContent('Bravo')
-  })
-
-  it('undoes the last decision and shows that game again', async () => {
-    await openPass()
-    await userEvent.click(screen.getByRole('button', { name: /Move to Top picks/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Undo last' }))
-    expect(posts).toContainEqual({ action: 'tier', key: 'bga:alpha', tier: 'great' })
-    expect(screen.getByTestId('split-game')).toHaveTextContent('Alpha')
-  })
-
-  it('works from the keyboard: up promotes, right keeps', async () => {
-    await openPass()
-    await userEvent.keyboard('{ArrowUp}')
-    expect(posts).toContainEqual({ action: 'tier', key: 'bga:alpha', tier: 'top' })
-    await userEvent.keyboard('{ArrowRight}')
-    expect(posts).toContainEqual({ action: 'reviewed', key: 'bga:bravo', tier: 'great' })
-  })
-
-  it('can go through a lower tier too, promoting a step up', async () => {
-    await openPass()
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Tier to go through' }), 'Good')
-    expect(screen.getByTestId('split-game')).toHaveTextContent('Charlie')
-    await userEvent.click(screen.getByRole('button', { name: /Move to Great/ }))
-    expect(posts).toContainEqual({ action: 'tier', key: 'bga:charlie', tier: 'great' })
-  })
-
-  it('offers every tier, Top picks first, for a game that has no tier yet', async () => {
-    serverState.tiers = {}
-    render(<RankPage />)
-    const box = await screen.findByTestId('tier-game')
-    expect(box).toBeInTheDocument()
-    expect(within(box.parentElement as HTMLElement).getAllByRole('button').map(b => b.textContent)).toEqual(['Top picks', 'Great', 'Good', 'Okay'])
-  })
-})
-
 describe('Rank page: focus, best of 4 and per-tier status', () => {
   const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel']
   const key = (n: string) => `bga:${n.toLowerCase()}`
@@ -123,7 +64,7 @@ describe('Rank page: focus, best of 4 and per-tier status', () => {
     played = names.map(game)
     serverState = {
       tiers: Object.fromEntries(names.map((n, i) => [key(n), i < 4 ? 'great' : 'good'])),
-      duels: [], reviewed: {},
+      duels: [],
     }
   })
 
@@ -142,6 +83,19 @@ describe('Rank page: focus, best of 4 and per-tier status', () => {
     expect(screen.queryByRole('button', { name: 'Work on Top picks' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Work on Good' }))
     expect(screen.getByRole('combobox', { name: 'Tier to work on' })).toHaveValue('good')
+  })
+
+  it('offers every tier, Top picks first, for a game that has no tier yet', async () => {
+    serverState.tiers = {}
+    render(<RankPage />)
+    const box = await screen.findByTestId('tier-game')
+    expect(within(box.parentElement as HTMLElement).getAllByRole('button').map(b => b.textContent)).toEqual(['Top picks', 'Great', 'Good', 'Okay'])
+  })
+
+  it('has no separate "Pick your top picks" mode any more', async () => {
+    render(<RankPage />)
+    await screen.findByTestId('tier-status')
+    expect(screen.queryByRole('button', { name: 'Pick your top picks' })).toBeNull()
   })
 
   it('shows which tier is being worked on, and brings the duels into view', async () => {
@@ -238,7 +192,7 @@ describe('Rank page: suggested moves', () => {
     // eight Great games in a strict order, every pair met three times
     const duels: { a: string; b: string; winner: string }[] = []
     for (let t = 0; t < 3; t++) for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) duels.push({ a: key(names[i]), b: key(names[j]), winner: key(names[i]) })
-    serverState = { tiers: Object.fromEntries(names.map(n => [key(n), 'great'])), duels, reviewed: {}, dismissed: {} } as typeof serverState
+    serverState = { tiers: Object.fromEntries(names.map(n => [key(n), 'great'])), duels, dismissed: {} } as typeof serverState
   })
 
   it('proposes the clear winner for Top picks and the clear loser for Good, with the reason', async () => {
@@ -291,7 +245,7 @@ describe('Rank page: boundary duels', () => {
     played = names.map(game)
     serverState = {
       tiers: Object.fromEntries(names.map((n, i) => [key(n), i < 2 ? 'top' : 'great'])),
-      duels: [], reviewed: {}, dismissed: {},
+      duels: [], dismissed: {},
     } as typeof serverState
   })
 

@@ -403,7 +403,10 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
         <span className="hidden sm:inline">Refresh</span>
       </button>
       {intervalSeconds > 0 && (
-        <span className="hidden sm:inline">{countdown}s</span>
+        {/* fixed width + equal-width digits: the countdown changes every second
+            and this group is right-aligned, so a width that follows the text
+            nudges everything to its left each time the number loses a digit */}
+        <span className="hidden sm:inline-block min-w-[4ch] text-right tabular-nums">{countdown}s</span>
       )}
       {/* The interval itself is a rarely-changed setting, not something
           that needs to compete for space with the actual games on a

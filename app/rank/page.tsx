@@ -3,7 +3,6 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { playedKey, PlayedGame } from '@/lib/backlog/played'
 import { Tier, TIERS, TIER_LABELS, tierAbove, nextPair, nextGroup, recheckWeight } from '@/lib/ranking/rating'
-import { splitQueue } from '@/lib/ranking/split'
 import { suggestMoves, boundaryPair, Suggestion } from '@/lib/ranking/suggest'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useRanking } from '@/hooks/useRanking'
@@ -12,8 +11,7 @@ import TopNav from '@/components/TopNav'
 import TierBadge from '@/components/TierBadge'
 import Pagination, { usePagination } from '@/components/Pagination'
 
-// New games are first placed in any tier, best first. Top picks can also be
-// reached later, by splitting a tier (see "Pick your top picks" below)
+// New games are first placed in any tier, best first
 const FIRST_TIERS: Tier[] = TIERS
 const CONFIDENCE_DOTS = { low: '●○○', medium: '●●○', high: '●●●' } as const
 const GROUP_SIZE = 4
@@ -66,16 +64,12 @@ export default function RankPage() {
   const [pairSeed, setPairSeed] = useState(0)
   const workRef = useRef<HTMLDivElement>(null) // the duel / first-sort column, brought into view by "Work on this"
   const [confirmReset, setConfirmReset] = useState<string | null>(null)
-  const [mode, setMode] = useState<'duels' | 'split'>('duels')
   const [focus, setFocus] = useState<Tier | 'all'>(() => readPrefs().focus)
   const [style, setStyle] = useState<DuelStyle>(() => readPrefs().style)
   const [boundary, setBoundary] = useState<Tier>(() => readPrefs().boundary)
   const [showAllSuggestions, setShowAllSuggestions] = useState(false)
   const groupMode = style === 'group'
   const [undoStack, setUndoStack] = useState<number[]>([]) // how many duels each answer recorded
-  const [splitTier, setSplitTier] = useState<Tier>('great')
-  const [lastSplit, setLastSplit] = useState<{ key: string; promotedFrom?: Tier } | null>(null)
-  const [pinned, setPinned] = useState<string | null>(null) // a game brought back by Undo, shown first again
   const [tierFilter, setTierFilter] = useState<Tier | 'all'>('all')
 
   useEffect(() => {
@@ -83,7 +77,6 @@ export default function RankPage() {
   }, [focus, style, boundary])
 
   const tiers = ranking.state?.tiers ?? {}
-  const reviewed = ranking.state?.reviewed ?? {}
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: ranking.rated.length }
     for (const r of ranking.rated) if (r.tier) c[r.tier] = (c[r.tier] ?? 0) + 1
@@ -117,7 +110,6 @@ export default function RankPage() {
   // boundary style ignores the tier focus, so it switches to pairs.
   const workOn = (t: Tier) => {
     setFocus(t)
-    setMode('duels')
     if (style === 'boundary') setStyle('pairs')
     setPairSeed(s => s + 1)
     workRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
@@ -174,50 +166,6 @@ export default function RankPage() {
     setUndoStack(s => s.slice(0, -1))
   }
 
-  // "Pick your top picks": go through one tier's games, promoting the ones that
-  // belong a step up. Reviewed games are remembered, so a pass can be resumed.
-  const orderedKeys = useMemo(() => ranking.rated.map(r => r.key), [ranking.rated])
-  const queue = useMemo(() => {
-    const q = splitQueue(splitTier, orderedKeys, tiers, reviewed)
-    return pinned && tiers[pinned] === splitTier ? [pinned, ...q.filter(k => k !== pinned)] : q
-  }, [splitTier, orderedKeys, tiers, reviewed, pinned])
-  const target = tierAbove(splitTier)
-  const current = queue[0]
-
-  const promote = () => {
-    if (!current || !target) return
-    ranking.setTier(current, target)
-    setLastSplit({ key: current, promotedFrom: splitTier })
-    setPinned(null)
-  }
-  const keepHere = () => {
-    if (!current) return
-    ranking.markReviewed(current, splitTier)
-    setLastSplit({ key: current })
-    setPinned(null)
-  }
-  const undoSplit = () => {
-    if (!lastSplit) return
-    if (lastSplit.promotedFrom) ranking.setTier(lastSplit.key, lastSplit.promotedFrom)
-    else ranking.markReviewed(lastSplit.key, null)
-    setPinned(lastSplit.key)
-    setLastSplit(null)
-  }
-
-  // Keys for working through a pass quickly: ↑ or P promotes, → or K keeps, Z undoes
-  useEffect(() => {
-    if (mode !== 'split') return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('input, select, textarea')) return
-      const k = e.key.toLowerCase()
-      if (k === 'arrowup' || k === 'p') { e.preventDefault(); promote() }
-      else if (k === 'arrowright' || k === 'k') { e.preventDefault(); keepHere() }
-      else if (k === 'z') { e.preventDefault(); undoSplit() }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  })
-
   const shown = useMemo(() => (tierFilter === 'all' ? ranking.rated : ranking.rated.filter(r => r.tier === tierFilter)), [ranking.rated, tierFilter])
   const paging = usePagination(shown, 50, tierFilter)
 
@@ -262,13 +210,7 @@ export default function RankPage() {
           </section>
               ) : (
             <section>
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <button className={chip(mode === 'duels')} onClick={() => setMode('duels')} aria-pressed={mode === 'duels'}>Duels</button>
-                <button className={chip(mode === 'split')} onClick={() => setMode('split')} aria-pressed={mode === 'split'}>Pick your top picks</button>
-              </div>
-
-              {mode === 'duels' ? (
-                <>
+              <>
                   <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--text-secondary)]">
                     {style === 'boundary' ? (
                       boundaryTier && (
@@ -376,40 +318,7 @@ export default function RankPage() {
                   ) : (
                     <p className="text-sm text-[var(--text-tertiary)]">Nothing to compare in {focus === 'all' ? 'the list' : TIER_LABELS[focus]} yet.</p>
                   )}
-                </>
-              ) : (
-                <div data-testid="split-pass">
-                  <div className="mb-1 flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-medium text-[var(--text-primary)]">Which of your</h2>
-                    <select
-                      value={splitTier}
-                      onChange={e => { setSplitTier(e.target.value as Tier); setPinned(null); setLastSplit(null) }}
-                      aria-label="Tier to go through"
-                      className="text-sm rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-[var(--text-primary)]"
-                    >
-                      {TIERS.filter(t => tierAbove(t)).map(t => <option key={t} value={t}>{TIER_LABELS[t]}</option>)}
-                    </select>
-                    <h2 className="text-sm font-medium text-[var(--text-primary)]">games belong in {target ? TIER_LABELS[target] : ''}?</h2>
-                  </div>
-                  <p className="text-xs text-[var(--text-tertiary)] mb-3">One tap per game, best first. You can do this in short bursts: reviewed games are remembered. Keys: ↑ promote · → keep · Z undo.</p>
-                  {current ? (
-                    <>
-                      <p className="text-xs text-[var(--text-tertiary)] mb-1">{queue.length} left in {TIER_LABELS[splitTier]}</p>
-                      <p className="text-lg text-[var(--text-primary)] mb-3" data-testid="split-game">{label(byKey.get(current)!)}</p>
-                      <div className="flex flex-wrap gap-2">
-                        <button className={btn} onClick={promote}>⬆ Move to {target ? TIER_LABELS[target] : ''}</button>
-                        <button className={btn} onClick={keepHere}>Keep in {TIER_LABELS[splitTier]}</button>
-                        <button className={`${btn} ml-auto`} disabled={!lastSplit} onClick={undoSplit}>Undo last</button>
-                      </div>
-                    </>
-                  ) : (
-                    <p className="text-sm text-[var(--text-tertiary)]">
-                      Everything in {TIER_LABELS[splitTier]} has been looked at. A game can still be moved any time from the ranking below.
-                      {lastSplit && <button className="ml-2 underline" onClick={undoSplit}>Undo last</button>}
-                    </p>
-                  )}
-                </div>
-              )}
+              </>
             </section>
               )}
             </div>
@@ -420,7 +329,7 @@ export default function RankPage() {
               <h2 className="text-sm font-medium text-[var(--text-primary)] mb-2">Where each tier stands</h2>
               <ul className="flex flex-col gap-1.5">
                 {TIERS.map(t => (
-                  <li key={t} className={`flex flex-wrap items-center gap-2 rounded-lg bg-[var(--bg-muted)] px-3 py-2 text-xs ${mode === 'duels' && focus === t && style !== 'boundary' ? 'ring-2 ring-[var(--accent)]' : ''}`}>
+                  <li key={t} className={`flex flex-wrap items-center gap-2 rounded-lg bg-[var(--bg-muted)] px-3 py-2 text-xs ${focus === t && style !== 'boundary' ? 'ring-2 ring-[var(--accent)]' : ''}`}>
                     <TierBadge tier={t} />
                     <span className="min-w-0 flex-1 text-[var(--text-secondary)]" data-testid={`status-${t}`}>{statusText(t)}</span>
                     {(counts[t] ?? 0) >= 3 && (
@@ -428,9 +337,9 @@ export default function RankPage() {
                         className="shrink-0 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-0.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
                         onClick={() => workOn(t)}
                         aria-label={`Work on ${TIER_LABELS[t]}`}
-                        aria-pressed={mode === 'duels' && focus === t && style !== 'boundary'}
+                        aria-pressed={focus === t && style !== 'boundary'}
                       >
-                        {mode === 'duels' && focus === t && style !== 'boundary' ? 'Working on this ✓' : 'Work on this'}
+                        {focus === t && style !== 'boundary' ? 'Working on this ✓' : 'Work on this'}
                       </button>
                     )}
                   </li>

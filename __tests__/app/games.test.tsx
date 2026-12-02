@@ -68,7 +68,7 @@ describe('GamesPage', () => {
     mockFetch()
     const base = global.fetch as jest.Mock
     global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/ranking') return { ok: true, json: async () => ({ tiers: { 'bga:gaia project': 'top', 'yucata:navegador': 'okay' }, duels: [], reviewed: {} }) }
+      if (url === '/api/ranking') return { ok: true, json: async () => ({ tiers: { 'bga:gaia project': 'top', 'yucata:navegador': 'okay' }, duels: [] }) }
       return base(url, init)
     }) as unknown as typeof fetch
     renderPage()

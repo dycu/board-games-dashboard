@@ -6,9 +6,6 @@ import type { DismissedMap, Dismissal } from './suggest'
 // (undo pops the last one); ratings are always recomputed from it.
 const TIERS_KEY = 'ranking:v1:tiers'
 const DUELS_KEY = 'ranking:v1:duels'
-// game key -> the tier it was last reviewed in during a "split this tier" pass,
-// so a pass can be stopped and resumed without showing the same games again
-const REVIEWED_KEY = 'ranking:v1:reviewed'
 // game key -> a suggested move that was waved away ("Not now"): the tier it was in
 // and how many duels it had, so it only comes back once there is real new evidence
 const DISMISSED_KEY = 'ranking:v1:dismissed'
@@ -19,7 +16,6 @@ const REACTIONS_KEY = 'ranking:v1:reactions'
 export interface RankingState {
   tiers: Record<string, Tier>
   duels: Duel[]
-  reviewed: Record<string, Tier>
   dismissed: DismissedMap
   reactions: Record<string, Reaction>
 }
@@ -29,24 +25,18 @@ export function isTier(v: unknown): v is Tier {
 }
 
 export async function getRanking(): Promise<RankingState> {
-  const [tiers, duels, reviewed, dismissed, reactions] = await Promise.all([
+  const [tiers, duels, dismissed, reactions] = await Promise.all([
     kv.hgetall<Record<string, Tier>>(TIERS_KEY),
     kv.lrange<Duel>(DUELS_KEY, 0, -1),
-    kv.hgetall<Record<string, Tier>>(REVIEWED_KEY),
     kv.hgetall<DismissedMap>(DISMISSED_KEY),
     kv.hgetall<Record<string, Reaction>>(REACTIONS_KEY),
   ])
-  return { tiers: tiers ?? {}, duels: duels ?? [], reviewed: reviewed ?? {}, dismissed: dismissed ?? {}, reactions: reactions ?? {} }
+  return { tiers: tiers ?? {}, duels: duels ?? [], dismissed: dismissed ?? {}, reactions: reactions ?? {} }
 }
 
 export async function setTier(key: string, tier: Tier | null): Promise<void> {
   if (tier === null) await kv.hdel(TIERS_KEY, key)
   else await kv.hset(TIERS_KEY, { [key]: tier })
-}
-
-export async function setReviewed(key: string, tier: Tier | null): Promise<void> {
-  if (tier === null) await kv.hdel(REVIEWED_KEY, key)
-  else await kv.hset(REVIEWED_KEY, { [key]: tier })
 }
 
 export async function setDismissed(key: string, value: Dismissal | null): Promise<void> {
@@ -62,7 +52,6 @@ export async function addDuel(duel: Duel): Promise<void> {
 // since a list can't delete from the middle)
 export async function resetGame(key: string): Promise<void> {
   await kv.hdel(TIERS_KEY, key)
-  await kv.hdel(REVIEWED_KEY, key)
   await kv.hdel(DISMISSED_KEY, key)
   const duels = await kv.lrange<Duel>(DUELS_KEY, 0, -1)
   const kept = withoutGame(duels ?? [], key)
