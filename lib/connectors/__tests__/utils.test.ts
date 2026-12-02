@@ -1,4 +1,4 @@
-import { choochooGameType, withTimeout, pendingLobbyText, isLobbyStatusText } from '../utils'
+import { choochooGameType, withTimeout, pendingLobbyText } from '../utils'
 
 describe('pendingLobbyText', () => {
   it('says "waiting for players" when the total seat count is unknown', () => {
@@ -15,16 +15,6 @@ describe('pendingLobbyText', () => {
 
   it('still says "waiting to start" if somehow over the known total', () => {
     expect(pendingLobbyText(5, 4)).toBe('5/4 joined — waiting to start')
-  })
-})
-
-describe('isLobbyStatusText', () => {
-  it.each([[1, undefined], [1, 4], [4, 4], [5, 4]])('matches pendingLobbyText(%s, %s)', (joined, needed) => {
-    expect(isLobbyStatusText(pendingLobbyText(joined, needed))).toBe(true)
-  })
-
-  it.each(['Alice', 'joined — waiting to start', 'Bob 1/4'])('does not match a real name: %s', name => {
-    expect(isLobbyStatusText(name)).toBe(false)
   })
 })
 

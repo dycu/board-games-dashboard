@@ -29,15 +29,6 @@ export function pendingLobbyText(joined: number, needed?: number): string {
     : `${joined}/${needed} joined — waiting for players`
 }
 
-// True for text pendingLobbyText produced — never a real player name.
-// Before attachOpponentTracking started skipping pending lobbies, that
-// status blurb got stored as an opponent entry (with response samples) in
-// the opponents KV hash; those stale entries are what showed up on the
-// Players page as "1/4 joined — waiting to start". Used to drop them on read.
-export function isLobbyStatusText(name: string): boolean {
-  return /^\d+(\/\d+)? joined — waiting (for players|to start)$/.test(name)
-}
-
 export function formatTimeAgo(date: Date): string {
   const ms = Date.now() - date.getTime()
   const mins = Math.floor(ms / 60000)
