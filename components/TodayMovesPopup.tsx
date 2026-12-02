@@ -3,11 +3,22 @@ import { type RefObject } from 'react'
 import { Game, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover'
+import { GameTagBadge } from './GameCard'
+import VariantTag from './VariantTag'
 
 // Opened from the nav's "🔥 N today" total — every game with a move today,
 // busiest first, so it reads as a quick "where did today's moves go"
-// instead of just the one aggregate number.
-export default function TodayMovesPopup({ games, finishedTodayCount = 0, anchorRef, onClose }: { games: Game[]; finishedTodayCount?: number; anchorRef: RefObject<HTMLElement | null>; onClose: () => void }) {
+// instead of just the one aggregate number. Each row carries the same table
+// label, map and title tags as its card on the dashboard, so several tables of
+// the same title can still be told apart here.
+export default function TodayMovesPopup({ games, finishedTodayCount = 0, tableLabels, tagsOf, anchorRef, onClose }: {
+  games: Game[]
+  finishedTodayCount?: number
+  tableLabels?: Record<string, string>
+  tagsOf?: (g: Game) => string[]
+  anchorRef: RefObject<HTMLElement | null>
+  onClose: () => void
+}) {
   const { panelRef, pos, width, margin } = useAnchoredPopover(anchorRef, onClose, { heightEstimate: 320 })
   if (!pos) return null
 
@@ -42,6 +53,13 @@ export default function TodayMovesPopup({ games, finishedTodayCount = 0, anchorR
                     {PLATFORM_SHORT_LABELS[g.platform]}
                   </span>
                   <span className="truncate text-[var(--text-primary)]">{g.gameName}</span>
+                  {tableLabels?.[g.id] && (
+                    <span title={tableLabels[g.id]} className="shrink-0 max-w-[80px] truncate text-[10px] font-semibold px-1 py-px rounded bg-[var(--accent)] text-white">
+                      {tableLabels[g.id]}
+                    </span>
+                  )}
+                  {g.variant && <VariantTag variant={g.variant} />}
+                  {tagsOf && <GameTagBadge tags={tagsOf(g)} small />}
                 </span>
                 <span className="shrink-0 font-semibold tabular-nums text-orange-600">{g.moveCountToday}</span>
               </a>

@@ -386,7 +386,7 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
             🔥 {totalMoveCountToday}{' '}today
           </button>
           {todayMovesOpen && (
-            <TodayMovesPopup games={visible} finishedTodayCount={finishedTodayCount} anchorRef={todayMovesBtnRef} onClose={() => setTodayMovesOpen(false)} />
+            <TodayMovesPopup games={visible} finishedTodayCount={finishedTodayCount} tableLabels={tableLabels} tagsOf={gameTagsOfGame} anchorRef={todayMovesBtnRef} onClose={() => setTodayMovesOpen(false)} />
           )}
         </>
       )}
