@@ -1,0 +1,44 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { getRanking, setTier, addDuel, undoDuel, isTier } from '@/lib/ranking/store'
+
+export const dynamic = 'force-dynamic'
+
+export async function GET() {
+  try {
+    return NextResponse.json(await getRanking())
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 })
+  }
+}
+
+const isKey = (v: unknown): v is string => typeof v === 'string' && v.length > 0
+
+export async function POST(req: NextRequest) {
+  let body: { action?: unknown; key?: unknown; tier?: unknown; a?: unknown; b?: unknown; winner?: unknown }
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
+  try {
+    if (body.action === 'tier') {
+      if (!isKey(body.key) || !(body.tier === null || isTier(body.tier))) {
+        return NextResponse.json({ error: 'key and tier (great|good|okay|null) are required' }, { status: 400 })
+      }
+      await setTier(body.key, body.tier)
+    } else if (body.action === 'duel') {
+      const { a, b, winner } = body
+      if (!isKey(a) || !isKey(b) || a === b || !(winner === null || winner === a || winner === b)) {
+        return NextResponse.json({ error: 'a, b (different) and winner (a, b or null for a tie) are required' }, { status: 400 })
+      }
+      await addDuel({ a, b, winner })
+    } else if (body.action === 'undo') {
+      await undoDuel()
+    } else {
+      return NextResponse.json({ error: 'unknown action' }, { status: 400 })
+    }
+    return NextResponse.json({ ok: true })
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 })
+  }
+}

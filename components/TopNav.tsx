@@ -10,6 +10,7 @@ const TABS = [
   { href: '/players', label: 'Players', shortLabel: 'Players' },
   { href: '/games', label: 'Games', shortLabel: 'Games' },
   { href: '/backlog', label: 'Backlog', shortLabel: 'Backlog' },
+  { href: '/rank', label: 'Rank', shortLabel: 'Rank' },
   { href: '/pace', label: 'Pace', shortLabel: 'Pace' },
   { href: '/search', label: 'Find a Game', shortLabel: 'Find' },
   { href: '/setup', label: 'Settings', shortLabel: 'Settings' },

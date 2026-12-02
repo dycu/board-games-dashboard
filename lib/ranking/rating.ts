@@ -1,0 +1,153 @@
+// Pairwise game ranking. Every answer is a logged duel ("A over B", or a tie);
+// ratings are always recomputed from the whole log (Bradley-Terry fit), so an
+// undo is just dropping the last entry and contradictions average out instead
+// of breaking anything. A tier (Great / Good / Okay) is only a soft prior —
+// one virtual duel against a neutral phantom — that gets a game roughly into
+// place before any real duel, and is outweighed as duels accumulate.
+
+export type Tier = 'great' | 'good' | 'okay'
+export const TIERS: Tier[] = ['great', 'good', 'okay']
+const TIER_VALUE: Record<Tier, number> = { great: 0, good: 1, okay: 2 }
+// Outcome of the virtual duel against the phantom (1 = the game wins). Kept
+// off 0/1 so a strength can never collapse to zero or infinity.
+const TIER_PRIOR: Record<Tier, number> = { great: 0.9, good: 0.5, okay: 0.1 }
+
+export interface Duel {
+  a: string
+  b: string
+  winner: string | null // null = tie
+}
+
+export type Confidence = 'low' | 'medium' | 'high'
+
+export interface RatedGame {
+  key: string
+  rating: number // log-strength, 0 = neutral
+  se: number // standard error of the rating; shrinks with more duels
+  duels: number
+  confidence: Confidence
+  rank: number // 1 = best
+  score: number // 1..10, spread by rank percentile
+}
+
+const ITERATIONS = 60
+const PHANTOM = 1 // strength of the neutral phantom opponent
+
+interface Fit {
+  strength: Map<string, number>
+  info: Map<string, number>
+  duels: Map<string, number>
+}
+
+function fit(keys: string[], duels: Duel[], tiers: Record<string, Tier>): Fit {
+  const set = new Set(keys)
+  const live = duels.filter(d => set.has(d.a) && set.has(d.b) && d.a !== d.b)
+  const wins = new Map<string, number>()
+  const nDuels = new Map<string, number>()
+  const pairs = new Map<string, Map<string, number>>() // i -> j -> times met
+  for (const k of keys) { wins.set(k, 0); nDuels.set(k, 0); pairs.set(k, new Map()) }
+
+  for (const d of live) {
+    const credit = (k: string, v: number) => wins.set(k, wins.get(k)! + v)
+    if (d.winner === d.a) credit(d.a, 1)
+    else if (d.winner === d.b) credit(d.b, 1)
+    else { credit(d.a, 0.5); credit(d.b, 0.5) }
+    for (const [x, y] of [[d.a, d.b], [d.b, d.a]]) {
+      nDuels.set(x, nDuels.get(x)! + 1)
+      pairs.get(x)!.set(y, (pairs.get(x)!.get(y) ?? 0) + 1)
+    }
+  }
+
+  // Virtual duel against the phantom: tier prior, or a neutral tie so a game
+  // with no duels yet still has a finite strength.
+  const phantomWins = new Map<string, number>()
+  for (const k of keys) {
+    const prior = tiers[k] ? TIER_PRIOR[tiers[k]] : 0.5
+    phantomWins.set(k, prior)
+    wins.set(k, wins.get(k)! + prior)
+  }
+
+  let p = new Map(keys.map(k => [k, 1]))
+  for (let it = 0; it < ITERATIONS; it++) {
+    const next = new Map<string, number>()
+    for (const k of keys) {
+      let denom = 1 / (p.get(k)! + PHANTOM)
+      for (const [j, n] of pairs.get(k)!) denom += n / (p.get(k)! + p.get(j)!)
+      next.set(k, wins.get(k)! / denom)
+    }
+    // keep the geometric mean at 1 so ratings stay centred on 0
+    const mean = Math.exp([...next.values()].reduce((s, v) => s + Math.log(v), 0) / Math.max(1, next.size))
+    p = new Map([...next].map(([k, v]) => [k, v / mean]))
+  }
+
+  const info = new Map<string, number>()
+  for (const k of keys) {
+    const pk = p.get(k)!
+    let i = (pk * PHANTOM) / (pk + PHANTOM) ** 2
+    for (const [j, n] of pairs.get(k)!) i += n * (pk * p.get(j)!) / (pk + p.get(j)!) ** 2
+    info.set(k, i)
+  }
+  return { strength: p, info, duels: nDuels }
+}
+
+function confidenceOf(duelCount: number): Confidence {
+  return duelCount >= 8 ? 'high' : duelCount >= 3 ? 'medium' : 'low'
+}
+
+// Ranked best-first. A game is only rated once it has a tier or a duel.
+export function rate(keys: string[], duels: Duel[], tiers: Record<string, Tier>): RatedGame[] {
+  const known = keys.filter(k => tiers[k] || duels.some(d => d.a === k || d.b === k))
+  if (known.length === 0) return []
+  const f = fit(known, duels, tiers)
+  const rated = known.map(key => ({
+    key,
+    rating: Math.log(f.strength.get(key)!),
+    se: 1 / Math.sqrt(f.info.get(key)!),
+    duels: f.duels.get(key)!,
+  }))
+  rated.sort((x, y) => y.rating - x.rating || x.key.localeCompare(y.key))
+  const n = rated.length
+  return rated.map((r, i) => ({
+    ...r,
+    confidence: confidenceOf(r.duels),
+    rank: i + 1,
+    score: n === 1 ? 5.5 : Math.round((1 + 9 * (1 - i / (n - 1))) * 10) / 10,
+  }))
+}
+
+const pairId = (a: string, b: string) => (a < b ? `${a}\n${b}` : `${b}\n${a}`)
+
+// The most informative next duel: similar ratings (a coin-flip teaches most)
+// between games whose position is still uncertain. Games never get compared
+// across more than one tier step (Great vs Okay is never in doubt). Pairs
+// already answered are skipped until every pair has been, then allowed again.
+export function nextPair(
+  keys: string[],
+  duels: Duel[],
+  tiers: Record<string, Tier>,
+  random: () => number = Math.random,
+): [string, string] | null {
+  if (keys.length < 2) return null
+  const f = fit(keys, duels, tiers)
+  const seen = new Set(duels.map(d => pairId(d.a, d.b)))
+  type Candidate = { pair: [string, string]; value: number }
+  let best: Candidate | null = null
+  let bestRepeat: Candidate | null = null
+  for (let i = 0; i < keys.length; i++) {
+    for (let j = i + 1; j < keys.length; j++) {
+      const a = keys[i], b = keys[j]
+      if (tiers[a] && tiers[b] && Math.abs(TIER_VALUE[tiers[a]] - TIER_VALUE[tiers[b]]) > 1) continue
+      const pa = f.strength.get(a)!, pb = f.strength.get(b)!
+      const pWin = pa / (pa + pb)
+      const uncertainty = 1 / f.info.get(a)! + 1 / f.info.get(b)!
+      const value = pWin * (1 - pWin) * uncertainty * (0.9 + 0.2 * random())
+      const target = seen.has(pairId(a, b)) ? 'repeat' : 'fresh'
+      if (target === 'fresh') { if (!best || value > best.value) best = { pair: [a, b], value } }
+      else if (!bestRepeat || value > bestRepeat.value) bestRepeat = { pair: [a, b], value }
+    }
+  }
+  const chosen = best ?? bestRepeat
+  if (!chosen) return null
+  // randomise which side is shown first so position doesn't bias answers
+  return random() < 0.5 ? chosen.pair : [chosen.pair[1], chosen.pair[0]]
+}

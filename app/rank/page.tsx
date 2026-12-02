@@ -1,0 +1,98 @@
+'use client'
+import { useMemo, useState } from 'react'
+import { PLATFORM_SHORT_LABELS } from '@/lib/types'
+import { playedKey, PlayedGame } from '@/lib/backlog/played'
+import { Tier, TIERS, nextPair } from '@/lib/ranking/rating'
+import { usePlayedGames } from '@/hooks/usePlayedGames'
+import { useRanking } from '@/hooks/useRanking'
+import TopNav from '@/components/TopNav'
+
+const TIER_LABELS: Record<Tier, string> = { great: 'Great', good: 'Good', okay: 'Okay' }
+const CONFIDENCE_DOTS = { low: '●○○', medium: '●●○', high: '●●●' } as const
+
+const btn = 'text-sm px-4 py-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)] transition-colors disabled:opacity-40'
+
+export default function RankPage() {
+  const { games, loading } = usePlayedGames()
+  const byKey = useMemo(() => new Map(games.map(g => [playedKey(g), g])), [games])
+  const keys = useMemo(() => games.map(playedKey), [games])
+  const keySig = keys.join('|')
+  const ranking = useRanking(keys)
+  const [pairSeed, setPairSeed] = useState(0)
+
+  const tiers = ranking.state?.tiers ?? {}
+  const untiered = games.filter(g => !tiers[playedKey(g)]).sort((a, b) => a.gameName.localeCompare(b.gameName))
+
+  // Duels start once every game has a tier. `pairSeed` re-picks after a skip
+  // without touching the log; the pair is otherwise a function of the log.
+  const pair = useMemo(
+    () => (ranking.state && untiered.length === 0 ? nextPair(keys, ranking.state.duels, ranking.state.tiers) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [keySig, ranking.state, untiered.length, pairSeed],
+  )
+  const duelCount = ranking.state?.duels.length ?? 0
+
+  const name = (k: string) => byKey.get(k)?.gameName ?? k
+  const label = (g: PlayedGame) => `${g.gameName} · ${PLATFORM_SHORT_LABELS[g.platform]}`
+
+  return (
+    <div className="flex flex-col h-screen overflow-hidden">
+      <TopNav right={<span className="hidden sm:inline">{games.length} played · {duelCount} duels</span>} />
+      <div className="flex-1 overflow-y-auto p-5 max-w-3xl mx-auto w-full">
+        {ranking.error && <p className="mb-3 text-xs bg-red-100 text-red-600 px-2 py-1 rounded-md">⚠ {ranking.error}</p>}
+        {(loading || !ranking.state) ? (
+          <p className="text-sm text-[var(--text-tertiary)] text-center py-8">Loading…</p>
+        ) : untiered.length > 0 ? (
+          <section className="mb-8">
+            <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">First, a rough sort ({untiered.length} left)</h2>
+            <p className="text-xs text-[var(--text-tertiary)] mb-3">How do you feel about it overall? This only gets games roughly into place; the duels sort out the rest.</p>
+            <p className="text-lg text-[var(--text-primary)] mb-3" data-testid="tier-game">{label(untiered[0])}</p>
+            <div className="flex gap-2">
+              {TIERS.map(t => (
+                <button key={t} className={btn} onClick={() => ranking.setTier(playedKey(untiered[0]), t)}>{TIER_LABELS[t]}</button>
+              ))}
+            </div>
+          </section>
+        ) : (
+          <section className="mb-8">
+            <h2 className="text-sm font-medium text-[var(--text-primary)] mb-3">Which do you prefer?</h2>
+            {pair ? (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  {pair.map(k => (
+                    <button key={k} className={`${btn} flex-1 py-6 text-base`} onClick={() => ranking.duel(pair[0], pair[1], k)}>
+                      {label(byKey.get(k)!)}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2 text-xs">
+                  <button className={btn} onClick={() => ranking.duel(pair[0], pair[1], null)}>Can&apos;t choose (tie)</button>
+                  <button className={btn} onClick={() => setPairSeed(s => s + 1)}>Skip</button>
+                  <button className={`${btn} ml-auto`} disabled={duelCount === 0} onClick={() => ranking.undo()}>Undo last</button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--text-tertiary)]">Nothing left to compare yet.</p>
+            )}
+          </section>
+        )}
+
+        {ranking.rated.length > 0 && (
+          <section>
+            <h2 className="text-sm font-medium text-[var(--text-primary)] mb-2">Ranking</h2>
+            <ol className="flex flex-col divide-y divide-[var(--border-subtle)]">
+              {ranking.rated.map(r => (
+                <li key={r.key} className="flex items-center gap-3 py-2 text-sm">
+                  <span className="w-7 text-right text-[var(--text-tertiary)]">{r.rank}</span>
+                  <span className="flex-1 truncate text-[var(--text-primary)]">{name(r.key)}</span>
+                  <span className="text-xs text-[var(--text-tertiary)]" title={`${r.duels} duels`}>{CONFIDENCE_DOTS[r.confidence]}</span>
+                  <span className="w-10 text-right font-medium text-[var(--text-primary)]">{r.score.toFixed(1)}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </div>
+    </div>
+  )
+}

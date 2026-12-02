@@ -7,6 +7,8 @@ import { useFinishedGamesData } from '@/hooks/useFinishedGamesData'
 import { useBgaPlayTotals, totalsOf } from '@/hooks/useBgaPlayTotals'
 import { readCache } from '@/hooks/useGamesData'
 import { aggregatePlayed, playedKey, playedNote, sortPlayed, PlayedGame, PlayedSort } from '@/lib/backlog/played'
+import { usePlayedGames } from '@/hooks/usePlayedGames'
+import { useRanking } from '@/hooks/useRanking'
 import { useGameTagsContext } from '@/components/GameTagsProvider'
 import { gameTagsOf, allGameTags } from '@/lib/gameTags/match'
 import TopNav from '@/components/TopNav'
@@ -17,7 +19,8 @@ import HistoryLink from '@/components/HistoryLink'
 
 const BADGE_FALLBACK = 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
 
-const SORTS: [PlayedSort, string][] = [['recent', 'Recent'], ['most', 'Most played'], ['least', 'Least played'], ['name', 'A–Z']]
+type GamesSort = PlayedSort | 'score'
+const SORTS: [GamesSort, string][] = [['recent', 'Recent'], ['most', 'Most played'], ['least', 'Least played'], ['name', 'A–Z'], ['score', 'Score']]
 
 const pill = (active: boolean) => `text-xs px-3 py-1 rounded-full font-medium transition-colors
   ${active ? 'bg-[var(--text-primary)] text-[var(--bg-surface)]' : 'bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-default)] hover:bg-[var(--bg-muted-hover)]'}`
@@ -56,27 +59,37 @@ export default function GamesPage() {
   const finished = useFinishedGamesData()
   const gameTags = useGameTagsContext()
   const games = useAllGames()
+  // Scores are ranked among played games only, the same set the Rank page uses
+  const rankedKeys = usePlayedGames().games.map(playedKey)
+  const ranking = useRanking(rankedKeys)
 
   const [search, setSearch] = useState('')
   const [platformFilter, setPlatformFilter] = useState<Platform[] | null>(null)
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [untaggedOnly, setUntaggedOnly] = useState(false)
-  const [sort, setSort] = useState<PlayedSort>('name')
+  const [sort, setSort] = useState<GamesSort>('name')
 
   const platformsPresent = Object.keys(PLATFORM_LABELS) as Platform[] // every site, fixed order
   const selectedPlatforms = platformFilter ?? platformsPresent
   const allTags = useMemo(() => allGameTags(gameTags.byPlatform), [gameTags.byPlatform])
 
   const q = search.trim().toLowerCase()
-  const visible = useMemo(() => sortPlayed(games
+  const scoreOf = (g: PlayedGame) => ranking.byKey.get(playedKey(g))?.score ?? null
+  const visible = useMemo(() => {
+    const filtered = games
     .filter(g => selectedPlatforms.includes(g.platform))
     .filter(g => !q || g.gameName.toLowerCase().includes(q))
     .filter(g => {
       const tags = gameTagsOf(gameTags.byPlatform, g.platform, g.gameName)
       if (untaggedOnly) return tags.length === 0
       return !tagFilter || tags.includes(tagFilter)
-    }), sort),
-  [games, selectedPlatforms, q, untaggedOnly, tagFilter, gameTags.byPlatform, sort])
+    })
+    if (sort !== 'score') return sortPlayed(filtered, sort)
+    // best score first; unscored games last, A–Z
+    return sortPlayed(filtered, 'name').sort((a, b) => (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1))
+  },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [games, selectedPlatforms, q, untaggedOnly, tagFilter, gameTags.byPlatform, sort, ranking.byKey])
 
   const loading = backlog.items === null && !finished.data && finished.isLoading
 
@@ -128,6 +141,11 @@ export default function GamesPage() {
                   <p className="text-sm text-[var(--text-primary)] truncate">{g.gameName}</p>
                   <p className="text-xs text-[var(--text-tertiary)]">{playedNote(g)}</p>
                 </div>
+                {scoreOf(g) !== null && (
+                  <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-[var(--bg-muted)] text-[var(--text-primary)] border border-[var(--border-default)]" title="Score from your pairwise ranking (Rank tab)">
+                    ★ {scoreOf(g)!.toFixed(1)}
+                  </span>
+                )}
                 <HistoryLink game={g} />
                 <TagEditor
                   tags={gameTagsOf(gameTags.byPlatform, g.platform, g.gameName)}
