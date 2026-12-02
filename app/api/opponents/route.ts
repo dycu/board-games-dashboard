@@ -4,7 +4,7 @@ import { getOpponents, setTags, setHidden } from '@/lib/opponents/store'
 
 export const dynamic = 'force-dynamic'
 
-const PLATFORMS: Platform[] = ['bga', 'eighteenxx', 'obg', 'yucata', 'choochoo', 'hansa', 'rally', 'oldkingscrown', 'boardgamers', 'boardtogether']
+const PLATFORMS: Platform[] = ['bga', 'eighteenxx', 'obg', 'yucata', 'choochoo', 'hansa', 'rally', 'oldkingscrown', 'boardgamers', 'boardtogether', 'tabletapas']
 
 export async function GET() {
   try {

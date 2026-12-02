@@ -9,6 +9,7 @@ export type Platform =
   | 'oldkingscrown'
   | 'boardgamers'
   | 'boardtogether'
+  | 'tabletapas'
 
 export interface Game {
   id: string              // e.g. "bga:12345"
@@ -241,6 +242,7 @@ export const PLATFORM_SHORT_LABELS: Record<Platform, string> = {
   oldkingscrown: 'OKC',
   boardgamers: 'BGS',
   boardtogether: 'BT',
+  tabletapas: 'TT',
 }
 
 export const PLATFORM_LABELS: Record<Platform, string> = {
@@ -254,6 +256,7 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   oldkingscrown: "The Old King's Crown",
   boardgamers: 'Boardgamers.space',
   boardtogether: 'Boardtogether.games',
+  tabletapas: 'TableTapas',
 }
 
 export const PLATFORM_URLS: Record<Platform, string> = {
@@ -267,4 +270,5 @@ export const PLATFORM_URLS: Record<Platform, string> = {
   oldkingscrown: 'https://oldkingscrown.fly.dev',
   boardgamers: 'https://boardgamers.space/?tab=mine',
   boardtogether: 'https://boardtogether.games/',
+  tabletapas: 'https://play.tabletapasgames.com/',
 }

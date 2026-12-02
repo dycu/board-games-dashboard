@@ -12,11 +12,12 @@ jest.mock('../rally')
 jest.mock('../oldkingscrown')
 jest.mock('../boardgamers')
 jest.mock('../boardtogether')
+jest.mock('../tabletapas')
 
-const ALL = ['bga', 'eighteenxx', 'obg', 'yucata', 'choochoo', 'hansa', 'rally', 'oldkingscrown', 'boardgamers', 'boardtogether']
+const ALL = ['bga', 'eighteenxx', 'obg', 'yucata', 'choochoo', 'hansa', 'rally', 'oldkingscrown', 'boardgamers', 'boardtogether', 'tabletapas']
 
 describe('makeConnectors', () => {
-  it('has a fetcher for all 10 platforms', () => {
+  it('has a fetcher for all 11 platforms', () => {
     expect(Object.keys(makeConnectors()).sort()).toEqual([...ALL].sort())
   })
 
@@ -35,6 +36,8 @@ describe('hasCreds', () => {
     delete process.env.BOARDGAMERS_PASSWORD
     delete process.env.BOARDTOGETHER_USERNAME
     delete process.env.BOARDTOGETHER_PASSWORD
+    delete process.env.TABLETAPAS_USERNAME
+    delete process.env.TABLETAPAS_PASSWORD
   })
 
   it('needs both username and password', () => {
@@ -49,6 +52,13 @@ describe('hasCreds', () => {
     expect(hasCreds('boardgamers')).toBe(false)
     process.env.BOARDGAMERS_PASSWORD = 'p'
     expect(hasCreds('boardgamers')).toBe(true)
+  })
+
+  it('needs both username and password for tabletapas too', () => {
+    process.env.TABLETAPAS_USERNAME = 'u'
+    expect(hasCreds('tabletapas')).toBe(false)
+    process.env.TABLETAPAS_PASSWORD = 'p'
+    expect(hasCreds('tabletapas')).toBe(true)
   })
 
   it('needs both username and password for boardtogether too', () => {

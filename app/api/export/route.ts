@@ -9,7 +9,7 @@ import { getPrefs } from '@/lib/prefs'
 
 export const dynamic = 'force-dynamic'
 
-const PLATFORMS: Platform[] = ['bga', 'eighteenxx', 'obg', 'yucata', 'choochoo', 'hansa', 'rally', 'oldkingscrown', 'boardgamers', 'boardtogether']
+const PLATFORMS: Platform[] = ['bga', 'eighteenxx', 'obg', 'yucata', 'choochoo', 'hansa', 'rally', 'oldkingscrown', 'boardgamers', 'boardtogether', 'tabletapas']
 
 // Everything this app itself stores (not the live game/history data every
 // connector re-fetches from its site) in one JSON snapshot — table notes

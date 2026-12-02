@@ -11,6 +11,7 @@ import { fetchRally, fetchFinishedRally } from './rally'
 import { fetchOldKingsCrown } from './oldkingscrown'
 import { fetchBoardgamers, fetchFinishedBoardgamers } from './boardgamers'
 import { fetchBoardtogether, fetchFinishedBoardtogether } from './boardtogether'
+import { fetchTabletapas, fetchFinishedTabletapas } from './tabletapas'
 import { savePrefs } from '../prefs'
 
 function env(key: string): string {
@@ -46,6 +47,7 @@ export function makeConnectors(prefs: Pick<UserPrefs, 'eighteenxxSessionCookie' 
     oldkingscrown: () => fetchOldKingsCrown(env('OLDKINGSCROWN_NICKNAME') || 'Dycu'),
     boardgamers: () => fetchBoardgamers(env('BOARDGAMERS_USERNAME'), env('BOARDGAMERS_PASSWORD')),
     boardtogether: () => fetchBoardtogether(env('BOARDTOGETHER_USERNAME'), env('BOARDTOGETHER_PASSWORD')),
+    tabletapas: () => fetchTabletapas(env('TABLETAPAS_USERNAME'), env('TABLETAPAS_PASSWORD')),
   }
 }
 
@@ -60,6 +62,7 @@ export function makeFinishedConnectors(prefs: Pick<UserPrefs, 'eighteenxxSession
     choochoo: () => viaProxy('/api/choochoo-finished'),
     boardgamers: () => fetchFinishedBoardgamers(env('BOARDGAMERS_USERNAME'), env('BOARDGAMERS_PASSWORD')),
     boardtogether: () => fetchFinishedBoardtogether(env('BOARDTOGETHER_USERNAME'), env('BOARDTOGETHER_PASSWORD')),
+    tabletapas: () => fetchFinishedTabletapas(env('TABLETAPAS_USERNAME'), env('TABLETAPAS_PASSWORD')),
   }
 }
 
