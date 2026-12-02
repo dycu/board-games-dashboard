@@ -36,6 +36,37 @@ describe('globalOpponents', () => {
     expect(bgaAlice.medianResponseSeconds).toBe(7200)
   })
 
+  describe('topGame', () => {
+    const opp = [{ name: 'Alice', rank: 2 }]
+    const g = (id: string, d: number, gameName: string, over: Partial<FinishedGame> = {}) =>
+      fg(id, 'yucata', d, { gameName, gameUrl: `https://x/${id}`, opponents: opp, ...over })
+
+    it('is the title played most with that person, linking to its newest table', () => {
+      const [alice] = globalOpponents([g('1', 1, 'Azul'), g('2', 2, 'Azul'), g('3', 9, 'Gaia')], {})
+      expect(alice.topGame).toEqual({ title: 'Azul', count: 2, url: 'https://x/2' })
+    })
+
+    it('breaks a tie toward the title played together most recently', () => {
+      const [alice] = globalOpponents([g('1', 1, 'Azul'), g('2', 9, 'Gaia')], {})
+      expect(alice.topGame?.title).toBe('Gaia')
+    })
+
+    it('groups table titles under their game type', () => {
+      const [alice] = globalOpponents([g('1', 1, 'Grave farm', { gameType: 'Antiquity' }), g('2', 2, 'Other table', { gameType: 'Antiquity' })], {})
+      expect(alice.topGame).toMatchObject({ title: 'Antiquity', count: 2 })
+    })
+
+    it('uses the BGA game panel for a BGA game', () => {
+      const [alice] = globalOpponents([fg('1', 'bga', 1, { gameName: 'Azul', gameUrl: 'https://boardgamearena.com/3/azul?table=5', opponents: opp })], {})
+      expect(alice.topGame?.url).toBe('https://boardgamearena.com/gamepanel?game=azul')
+    })
+
+    it('is absent for someone never played against', () => {
+      const [bob] = globalOpponents([], { bga: { Bob: { tags: ['x'], responseSamples: [] } as OpponentEntry } })
+      expect(bob.topGame).toBeUndefined()
+    })
+  })
+
   it('sorts by games played, most first', () => {
     const result = globalOpponents(games, {})
     expect(result[0].games).toBeGreaterThanOrEqual(result[1].games)

@@ -1,6 +1,7 @@
 import { FinishedGame, Platform } from '../types'
 import { OpponentEntry } from './store'
 import { gamesOf } from '../gameStats'
+import { bgaGamePanelUrl } from '../backlog/bgaSlug'
 
 // Mirrors lib/gameStats.ts's gameHistoryHref — the same "platform + name in
 // the query string" shape, so any page linking to a person can build this
@@ -22,6 +23,15 @@ export interface GlobalOpponent {
   avatarUrl?: string
   profileUrl?: string
   hidden: boolean
+  // The title played most often with this person, and where to open it (BGA's
+  // game panel, elsewhere the latest table) — to start that game with them again
+  topGame?: TopGame
+}
+
+export interface TopGame {
+  title: string
+  count: number
+  url: string
 }
 
 // Exported for the lightweight player hover-card (components/PlayerHoverCard),
@@ -56,10 +66,22 @@ export function externalProfileUrl(platform: Platform, name: string, storedUrl?:
 // same-named player on two different sites would wrongly merge into one.
 export function globalOpponents(games: FinishedGame[], entriesByPlatform: Partial<Record<Platform, Record<string, OpponentEntry>>>): GlobalOpponent[] {
   const byKey = new Map<string, GlobalOpponent>()
+  // per person: title -> plays together, with the newest game's link
+  const titles = new Map<string, Map<string, { count: number; latest: number; url: string }>>()
 
   for (const g of games) {
     for (const o of g.opponents ?? []) {
       const key = `${g.platform}:${o.name.toLowerCase()}`
+      const title = g.gameType || g.gameName
+      let perTitle = titles.get(key)
+      if (!perTitle) { perTitle = new Map(); titles.set(key, perTitle) }
+      const t = perTitle.get(title) ?? { count: 0, latest: -1, url: '' }
+      t.count++
+      if (g.completedAt.getTime() >= t.latest) {
+        t.latest = g.completedAt.getTime()
+        t.url = (g.platform === 'bga' && bgaGamePanelUrl(g.gameUrl)) || g.gameUrl
+      }
+      perTitle.set(title, t)
       let r = byKey.get(key)
       if (!r) {
         const entry = entriesByPlatform[g.platform]?.[o.name]
@@ -100,8 +122,14 @@ export function globalOpponents(games: FinishedGame[], entriesByPlatform: Partia
     }
   }
 
-  for (const r of byKey.values()) {
+  for (const [key, r] of byKey) {
     r.medianResponseSeconds = medianResponseSeconds(r.responseSamples)
+    // most played title; a tie goes to the one played together most recently
+    let top: (TopGame & { latest: number }) | undefined
+    for (const [title, t] of titles.get(key) ?? []) {
+      if (!top || t.count > top.count || (t.count === top.count && t.latest > top.latest)) top = { title, count: t.count, url: t.url, latest: t.latest }
+    }
+    if (top) r.topGame = { title: top.title, count: top.count, url: top.url }
   }
 
   return [...byKey.values()].sort((a, b) => b.games - a.games || a.name.localeCompare(b.name))

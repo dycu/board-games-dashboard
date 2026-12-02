@@ -363,6 +363,14 @@ function PlayersPageInner() {
               <span className="text-xs text-[var(--text-tertiary)] shrink-0">
                 {o.games > 0 ? `${o.games}× · ${o.iWon}–${o.theyWon}` : 'not played yet'}
               </span>
+              {o.topGame && (
+                <span className="inline-flex items-center gap-1.5 min-w-0 text-xs text-[var(--text-secondary)]" title={`Most played together: ${o.topGame.title} (${o.topGame.count}×)`}>
+                  <span aria-hidden="true">🎲</span>
+                  <span className="truncate max-w-[10rem]">{o.topGame.title}</span>
+                  <span className="shrink-0 text-[var(--text-tertiary)]">{o.topGame.count}×</span>
+                  <GameLink url={o.topGame.url} platform={o.platform} />
+                </span>
+              )}
               {o.medianResponseSeconds != null && (
                 <span className="text-xs text-[var(--text-tertiary)] shrink-0" title="Typical time to reply">
                   ~{formatDuration(o.medianResponseSeconds)}
