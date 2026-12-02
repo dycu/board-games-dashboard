@@ -173,11 +173,13 @@ describe('nextGroup (best of N)', () => {
 })
 
 describe('reactionOutcome', () => {
+  // inside "great", a > b > c; d is alone in "good"
   const tiers: Record<string, Tier> = { a: 'great', b: 'great', c: 'great', d: 'good' }
   const duels: Duel[] = [
     { a: 'a', b: 'b', winner: 'a' },
     { a: 'b', b: 'c', winner: 'b' },
   ]
+  const all = ['a', 'b', 'c', 'd']
 
   it('gives a game with no tier its first one', () => {
     expect(reactionOutcome('x', '-', [], {})).toEqual({ tier: 'okay' })
@@ -185,33 +187,33 @@ describe('reactionOutcome', () => {
     expect(reactionOutcome('x', '++', [], {})).toEqual({ tier: 'great' })
   })
 
-  it('never changes the tier of a game that has one, only adds a weighted duel inside it', () => {
-    const o = reactionOutcome('c', '++', duels, tiers, 'bga:1')
+  it('never changes the tier of a game that has one; it adds a weighted duel with a neighbour in the tier', () => {
+    const o = reactionOutcome('c', '+', duels, tiers, 'bga:1')
     expect(o.tier).toBeUndefined()
-    expect(o.duel).toEqual({ a: 'c', b: 'a', winner: 'c', w: 1, ref: 'bga:1' }) // its peers are a > b; the middle of two is the upper one
+    expect(o.duel).toEqual({ a: 'c', b: 'b', winner: 'c', w: 0.5, ref: 'bga:1' }) // b is just above c
   })
 
-  it('+ counts half a duel and − is a half-weight loss', () => {
-    expect(reactionOutcome('c', '+', duels, tiers).duel).toMatchObject({ winner: 'c', w: 0.5 })
-    const minus = reactionOutcome('a', '-', duels, tiers).duel!
-    expect(minus.winner).not.toBe('a')
-    expect(minus.w).toBe(0.5)
+  it('++ reaches two places up and counts fully; − loses to the game just below', () => {
+    expect(reactionOutcome('c', '++', duels, tiers).duel).toMatchObject({ b: 'a', winner: 'c', w: 1 })
+    expect(reactionOutcome('a', '-', duels, tiers).duel).toMatchObject({ b: 'b', winner: 'b', w: 0.5 })
   })
 
-  it('does nothing when its tier has no other game to meet', () => {
-    expect(reactionOutcome('d', '++', [], tiers)).toEqual({})
+  it('cannot move a game past the edge of its tier', () => {
+    expect(reactionOutcome('a', '++', duels, tiers)).toEqual({})
+    expect(reactionOutcome('c', '-', duels, tiers)).toEqual({})
+    expect(reactionOutcome('d', '+', duels, tiers)).toEqual({})
   })
 
-  it('moves a game up inside its tier without leaving it, and less for + than for ++', () => {
-    const base = rate(['a', 'b', 'c', 'd'], duels, tiers)
-    const rank = (r: ReturnType<typeof rate>, k: string) => r.find(g => g.key === k)!
+  it('moves a game up inside its tier, more for ++ than +, and never above a higher tier or out of its own', () => {
+    const rating = (r: ReturnType<typeof rate>, k: string) => r.find(g => g.key === k)!
+    const base = rate(all, duels, tiers)
     const plus = reactionOutcome('c', '+', duels, tiers).duel!
     const pp = reactionOutcome('c', '++', duels, tiers).duel!
-    const afterPlus = rate(['a', 'b', 'c', 'd'], [...duels, plus], tiers)
-    const afterPP = rate(['a', 'b', 'c', 'd'], [...duels, pp], tiers)
-    expect(rank(afterPlus, 'c').rating).toBeGreaterThan(rank(base, 'c').rating)
-    expect(rank(afterPP, 'c').rating).toBeGreaterThan(rank(afterPlus, 'c').rating)
-    expect(rank(afterPP, 'c').tier).toBe('great')
-    expect(rank(afterPP, 'd').rank).toBe(4) // a lower tier still ranks below
+    const afterPlus = rate(all, [...duels, plus], tiers)
+    const afterPP = rate(all, [...duels, pp], tiers)
+    expect(rating(afterPlus, 'c').rating).toBeGreaterThan(rating(base, 'c').rating)
+    expect(rating(afterPP, 'c').rating).toBeGreaterThan(rating(afterPlus, 'c').rating)
+    expect(rating(afterPP, 'c').tier).toBe('great')
+    expect(rating(afterPP, 'd').rank).toBe(4) // a lower tier still ranks below
   })
 })

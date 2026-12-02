@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { ReviewGame, reviewKey } from '@/lib/afterGame'
@@ -9,14 +9,92 @@ import { useNotes } from '@/hooks/useNotes'
 import { useOpponentsContext } from '@/components/OpponentsProvider'
 import BacklogListChips from '@/components/BacklogListChips'
 import TagEditor from '@/components/TagEditor'
+import { TableMovesView, useTableMoves, summarizeMoves } from '@/components/TableMovesPopup'
+import { readFinishedGamesCache } from '@/hooks/useFinishedGamesData'
+import { globalOpponents, medianResponseSeconds, playerHref } from '@/lib/opponents/stats'
+import { formatDuration } from '@/lib/connectors/utils'
+import Link from 'next/link'
 
-const REACTION_LABEL: Record<Reaction, string> = { '-': 'weak', '+': 'good', '++': 'great' }
+const REACTION_LABEL: Record<Reaction, string> = { '-': 'lower', '+': 'higher', '++': 'much higher' }
 const REACTION_SIGN: Record<Reaction, string> = { '-': '−', '+': '+', '++': '++' }
 
 interface Standing { rank: number; score: number; tier?: Tier }
 interface ReactionResult { tier?: Tier; before?: Standing; after?: Standing; total: number }
 
 const fmt = (n: number) => n.toFixed(1)
+
+// How long one opponent took to answer my moves, newest on the right, with the
+// typical wait as a line — the samples are the platform-tracked waits after each
+// of my moves (the last 30 at most)
+function WaitChart({ samples }: { samples: number[] }) {
+  const median = medianResponseSeconds(samples)
+  if (median === null || samples.length < 2) return null
+  const W = 220, H = 36
+  const max = Math.max(...samples, median)
+  const bw = W / samples.length
+  const y = (v: number) => H - (v / max) * (H - 2)
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[220px] h-9" role="img" aria-label={`Waits after your last ${samples.length} moves, typically ${formatDuration(median)}, longest ${formatDuration(max)}`}>
+      {samples.map((v, i) => (
+        <rect key={i} x={i * bw + 0.5} y={y(v)} width={Math.max(1, bw - 1.5)} height={H - y(v)} rx="1" style={{ fill: 'var(--border-dashed)' }} />
+      ))}
+      <line x1={0} x2={W} y1={y(median)} y2={y(median)} style={{ stroke: 'var(--accent)', strokeWidth: 1.5, strokeDasharray: '3 2' }} />
+    </svg>
+  )
+}
+
+function PlayerRow({ platform, name, stat, samples, tags, allTags, onSaveTags }: {
+  platform: ReviewGame['platform']
+  name: string
+  stat?: { games: number; iWon: number; theyWon: number; lastPlayedAt: Date | null }
+  samples: number[]
+  tags: string[]
+  allTags: string[]
+  onSaveTags: (tags: string[]) => void
+}) {
+  const median = medianResponseSeconds(samples)
+  return (
+    <div className="flex flex-col gap-1 py-2 first:pt-0 last:pb-0 border-t first:border-t-0 border-dashed border-[var(--border-default)]">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <Link href={playerHref(platform, name)} className="text-sm font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] hover:underline">{name}</Link>
+        <span className="text-xs text-[var(--text-secondary)]">
+          {stat
+            ? `${stat.games} ${stat.games === 1 ? 'game' : 'games'} together · you won ${stat.iWon}, they won ${stat.theyWon}`
+            : 'no finished games together in the loaded history'}
+        </span>
+      </div>
+      {median !== null ? (
+        <div className="flex flex-col gap-0.5">
+          <span className="text-xs text-[var(--text-secondary)]">
+            You usually wait <b className="text-[var(--text-primary)]">{formatDuration(median)}</b> for their move
+            <span className="text-[var(--text-tertiary)]"> · last {samples.length} moves</span>
+          </span>
+          <WaitChart samples={samples} />
+        </div>
+      ) : (
+        <span className="text-xs text-[var(--text-tertiary)]">No waiting times recorded for them yet.</span>
+      )}
+      <TagEditor tags={tags} suggestions={allTags} onSave={onSaveTags} />
+    </div>
+  )
+}
+
+// Moves per day at this table, who made them
+function TurnsSection({ gameId }: { gameId: string }) {
+  const moves = useTableMoves(gameId)
+  const summary = useMemo(() => summarizeMoves(moves.days), [moves.days])
+  if (moves.days !== null && !summary && !moves.error) return null // nothing was tracked for this table
+  return (
+    <div className="px-4 py-3 border-b border-[var(--border-default)] flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">Turns at this table</p>
+        {summary && <span className="text-xs text-[var(--text-secondary)]">{summary.total} moves · you {summary.mine}, others {summary.others}</span>}
+      </div>
+      {/* the chart draws in fixed light colours, so it keeps a light ground in both themes */}
+      <div className="rounded-md bg-white p-2 text-[#1a1a1a]"><TableMovesView {...moves} /></div>
+    </div>
+  )
+}
 
 // One panel for everything worth saying about a play that just ended: how it
 // felt (nudges the game's position inside its tier), which backlog lists the
@@ -40,16 +118,16 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<ReactionResult | null>(null)
 
-  // The rating belongs to the game, not to this play: whatever was said about
-  // the game before is what shows here, and saving replaces it
+  // A nudge is about the game, but each play can give its own: they add up over
+  // time. What was already said after THIS play shows here, and saving replaces it.
   useEffect(() => {
     let cancelled = false
     fetch('/api/ranking').then(r => r.json()).then(j => {
-      const prior = j?.reactions?.[key] as Reaction | undefined
+      const prior = j?.reactions?.[game.id] as Reaction | undefined
       if (!cancelled && prior && REACTIONS.includes(prior)) { setReaction(prior); setSaved(prior) }
     }).catch(() => {})
     return () => { cancelled = true }
-  }, [key])
+  }, [game.id])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -61,6 +139,12 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   const noteText = noteTouched ? note : existingNote
 
   const allTags = [...new Set(Object.values(opponents.byPlatform?.[game.platform] ?? {}).flatMap(e => e.tags))].sort()
+  // Records against each person, from the finished games already loaded on this device
+  const records = useMemo(
+    () => globalOpponents(readFinishedGamesCache()?.games ?? [], opponents.byPlatform ?? {}).filter(o => o.platform === game.platform),
+    [opponents.byPlatform, game.platform],
+  )
+  const statOf = (name: string) => records.find(o => o.name.toLowerCase() === name.toLowerCase())
   const tagsOf = (name: string) => opponents.byPlatform?.[game.platform]?.[name]?.tags ?? []
 
   const save = async () => {
@@ -71,7 +155,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
         const res = await fetch('/api/ranking', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'reaction', ref: key, key, reaction }),
+          body: JSON.stringify({ action: 'reaction', ref: game.id, key, reaction }),
         })
         const json = await res.json()
         if (!res.ok) throw new Error(json.error ?? `Server error ${res.status}`)
@@ -114,7 +198,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
         </div>
 
         <div className="px-4 py-3 border-b border-[var(--border-default)] flex flex-col gap-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">How was it?</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">Is it better than you thought?</p>
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Rating">
             {REACTIONS.map(r => (
               <button
@@ -130,7 +214,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
             ))}
           </div>
           <p className="text-xs text-[var(--text-tertiary)]">
-            Your rating of the game itself: rating it again after another play replaces it. It moves the game up or down within its tier, never to another one. A game with no tier yet gets its first from this.
+            A small nudge against the other games in its tier, not a verdict: each play can nudge again and they add up. It never moves the game to another tier. A game with no tier yet gets its first from this.
           </p>
           {result && (
             <div className="text-xs rounded-md bg-[var(--bg-muted)] px-3 py-2 text-[var(--text-secondary)]" aria-live="polite">
@@ -155,16 +239,24 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
         </div>
 
         {game.players.length > 0 && (
-          <div className="px-4 py-3 border-b border-[var(--border-default)] flex flex-col gap-2">
-            <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">Players</p>
+          <div className="px-4 py-3 border-b border-[var(--border-default)] flex flex-col">
+            <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)] mb-2">Players</p>
             {game.players.map(name => (
-              <div key={name} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="text-sm font-medium text-[var(--text-primary)] min-w-[56px]">{name}</span>
-                <TagEditor tags={tagsOf(name)} suggestions={allTags} onSave={tags => opponents.saveTags(game.platform, name, tags)} />
-              </div>
+              <PlayerRow
+                key={name}
+                platform={game.platform}
+                name={name}
+                stat={statOf(name)}
+                samples={opponents.byPlatform?.[game.platform]?.[name]?.responseSamples ?? []}
+                tags={tagsOf(name)}
+                allTags={allTags}
+                onSaveTags={tags => opponents.saveTags(game.platform, name, tags)}
+              />
             ))}
           </div>
         )}
+
+        <TurnsSection gameId={game.id} />
 
         <div className="px-4 py-3 flex flex-col gap-1.5">
           <label htmlFor="after-game-note" className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">Note</label>

@@ -239,41 +239,45 @@ export function nextGroup(
   return out
 }
 
-// A rating given after finishing a game: − / + / ++. It rates the game itself,
-// not that one play. It never moves a game to
-// another tier (one play is not that much evidence); it only nudges its
-// position inside its own tier.
+// A nudge given after finishing a play: − / + / ++. It says "this game seems
+// worse / better / much better than I thought", so it moves the game relative to
+// the other games of its own tier and never into another tier (one play is not
+// that much evidence). Each play can nudge again, so opinions add up over time.
 export type Reaction = '-' | '+' | '++'
 export const REACTIONS: Reaction[] = ['-', '+', '++']
 export function isReaction(v: unknown): v is Reaction {
   return v === '-' || v === '+' || v === '++'
 }
 
-// A game with no tier yet takes its first one from the reaction
+// A game with no tier yet takes its first one from the nudge
 const REACTION_TIER: Record<Reaction, Tier> = { '-': 'okay', '+': 'good', '++': 'great' }
-// How much of a full duel each reaction is worth
+// How much of a full duel each nudge is worth
 const REACTION_WEIGHT: Record<Reaction, number> = { '-': 0.5, '+': 0.5, '++': 1 }
 
 export interface ReactionOutcome {
   tier?: Tier // set when the game had no tier yet
-  duel?: Duel // a weighted duel against the middle game of its tier
+  duel?: Duel // a weighted duel against a neighbour in its tier
 }
 
-// What a reaction does: with no tier yet, it sets one; otherwise it adds a
-// weighted duel against the game in the middle of the same tier (+ / ++ = the
-// game wins, − = it loses), so a good play lifts the game within the tier and a
-// bad one lowers it. Nothing happens when the tier has no other game to meet.
-// `duels` must not contain this reaction's own earlier duel.
+// What a nudge does: with no tier yet, it sets one. Otherwise it adds a weighted
+// duel against a neighbour in the same tier: + wins against the game just above
+// it, ++ against the one two places above (and counts fully), − loses to the
+// game just below. A game already first in its tier can't move up, and one
+// already last can't move down, so nothing is added then. `duels` must not
+// contain this nudge's own earlier duel.
 export function reactionOutcome(key: string, reaction: Reaction, duels: Duel[], tiers: Record<string, Tier>, ref?: string): ReactionOutcome {
   const tier = tiers[key]
   if (!tier) return { tier: REACTION_TIER[reaction] }
   const keys = [...new Set([...Object.keys(tiers), ...duels.flatMap(d => [d.a, d.b]), key])]
-  const peers = rate(keys, duels, tiers)
-    .filter(g => g.key !== key && g.tier === tier)
-    .sort((x, y) => y.rating - x.rating)
-  if (peers.length === 0) return {}
-  const middle = peers[Math.floor((peers.length - 1) / 2)].key
+  const inTier = rate(keys, duels, tiers).filter(g => g.tier === tier).sort((x, y) => y.rating - x.rating)
+  const i = inTier.findIndex(g => g.key === key)
+  if (i < 0) return {}
   const w = REACTION_WEIGHT[reaction]
-  const winner = reaction === '-' ? middle : key
-  return { duel: { a: key, b: middle, winner, w, ...(ref && { ref }) } }
+  const refPart = ref ? { ref } : {}
+  if (reaction === '-') {
+    const below = inTier[i + 1]
+    return below ? { duel: { a: key, b: below.key, winner: below.key, w, ...refPart } } : {}
+  }
+  const above = inTier[Math.max(0, i - (reaction === '++' ? 2 : 1))]
+  return i > 0 && above ? { duel: { a: key, b: above.key, winner: key, w, ...refPart } } : {}
 }
