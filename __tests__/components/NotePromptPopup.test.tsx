@@ -23,6 +23,8 @@ async function expand() {
   await userEvent.click(screen.getByRole('button', { name: /Note for Navegador/ }))
 }
 
+beforeEach(() => localStorage.clear())
+
 describe('NotePromptPopup', () => {
   it('starts collapsed, as a chip naming the game', () => {
     render(<NotePromptPopup {...props()} />)
@@ -230,6 +232,35 @@ describe('NotePromptPopup', () => {
     const onSave = jest.fn()
     render(<NotePromptPopup {...props({ onSave, shownAt: Date.now() - 5 * 60_000 })} />)
     expect(onSave).toHaveBeenCalledWith('')
+  })
+
+  // The fetch that confirmed the move started shownAt ago, but the chip only appears when it
+  // finishes: a slow fetch used to leave it no time at all, so it just flashed
+  it('gives a chip that appears after a slow fetch its full time on screen', () => {
+    jest.useFakeTimers()
+    const onSave = jest.fn()
+    render(<NotePromptPopup {...props({ onSave, shownAt: Date.now() - 40_000 })} />)
+    expect(onSave).not.toHaveBeenCalled()
+    jest.advanceTimersByTime(19_000)
+    expect(onSave).not.toHaveBeenCalled()
+    jest.advanceTimersByTime(1_000)
+    expect(onSave).toHaveBeenCalledWith('')
+    jest.useRealTimers()
+  })
+
+  it('does not restart that clock when the page re-mounts (same-tab navigation and back)', () => {
+    jest.useFakeTimers()
+    const onSave = jest.fn()
+    const shownAt = Date.now() - 40_000
+    const first = render(<NotePromptPopup {...props({ onSave, shownAt })} />)
+    jest.advanceTimersByTime(12_000)
+    first.unmount()
+    render(<NotePromptPopup {...props({ onSave, shownAt })} />)
+    jest.advanceTimersByTime(7_000)
+    expect(onSave).not.toHaveBeenCalled()
+    jest.advanceTimersByTime(1_000)
+    expect(onSave).toHaveBeenCalledWith('')
+    jest.useRealTimers()
   })
 
   it('catches up the moment the tab regains visibility, instead of waiting for an unthrottled timer', () => {
