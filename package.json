@@ -1,6 +1,6 @@
 {
   "name": "board-games-dashboard",
-  "version": "1.118.0",
+  "version": "1.119.0",
   "private": true,
   "scripts": {
     "dev": "next dev",

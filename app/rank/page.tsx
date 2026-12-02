@@ -5,6 +5,7 @@ import { playedKey, PlayedGame } from '@/lib/backlog/played'
 import { Tier, TIERS, nextPair } from '@/lib/ranking/rating'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useRanking } from '@/hooks/useRanking'
+import { splitHalfReliability, reliabilityLabel, RELIABLE } from '@/lib/ranking/reliability'
 import TopNav from '@/components/TopNav'
 
 const TIER_LABELS: Record<Tier, string> = { great: 'Great', good: 'Good', okay: 'Okay' }
@@ -33,6 +34,13 @@ export default function RankPage() {
   )
   const duelCount = ranking.state?.duels.length ?? 0
 
+  // How settled the order is: do two random halves of my own duels agree?
+  const reliability = useMemo(
+    () => (ranking.state ? splitHalfReliability(keys, ranking.state.duels) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [keySig, ranking.state?.duels],
+  )
+
   const name = (k: string) => byKey.get(k)?.gameName ?? k
   const label = (g: PlayedGame) => `${g.gameName} · ${PLATFORM_SHORT_LABELS[g.platform]}`
 
@@ -41,6 +49,19 @@ export default function RankPage() {
       <TopNav right={<span className="hidden sm:inline">{games.length} played · {duelCount} duels</span>} />
       <div className="flex-1 overflow-y-auto p-5 max-w-3xl mx-auto w-full">
         {ranking.error && <p className="mb-3 text-xs bg-red-100 text-red-600 px-2 py-1 rounded-md">⚠ {ranking.error}</p>}
+        {ranking.state && (
+          <p
+            className="mb-4 text-xs text-[var(--text-secondary)]"
+            title="Two random halves of your duels are ranked separately and compared; the closer they agree, the less more duels will change"
+            data-testid="reliability"
+          >
+            {reliability === null
+              ? `Reliability shows up after 20 duels (${duelCount} so far).`
+              : reliability.value >= RELIABLE
+                ? `Reliability ${reliability.value.toFixed(2)} — ${reliabilityLabel(reliability.value)}. More duels won't change the order much.`
+                : `Reliability ${reliability.value.toFixed(2)} (${reliabilityLabel(reliability.value)}) · about ${Number.isFinite(reliability.duelsNeeded) ? reliability.duelsNeeded : 'many'} more duels to settle.`}
+          </p>
+        )}
         {(loading || !ranking.state) ? (
           <p className="text-sm text-[var(--text-tertiary)] text-center py-8">Loading…</p>
         ) : untiered.length > 0 ? (
