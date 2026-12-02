@@ -1,5 +1,5 @@
 import { kv } from '@vercel/kv'
-import { Duel, Tier, TIERS, withoutGame } from './rating'
+import { Duel, Tier, TIERS, Reaction, RatedGame, rate, reactionOutcome, withoutGame } from './rating'
 import type { DismissedMap, Dismissal } from './suggest'
 
 // Keys are playedKey() strings ("bga:arknova"). The duel list is append-only
@@ -12,12 +12,16 @@ const REVIEWED_KEY = 'ranking:v1:reviewed'
 // game key -> a suggested move that was waved away ("Not now"): the tier it was in
 // and how many duels it had, so it only comes back once there is real new evidence
 const DISMISSED_KEY = 'ranking:v1:dismissed'
+// finished game id -> the reaction (−, +, ++) given to that play, so the panel
+// can show what was already said and rating again replaces rather than adds
+const REACTIONS_KEY = 'ranking:v1:reactions'
 
 export interface RankingState {
   tiers: Record<string, Tier>
   duels: Duel[]
   reviewed: Record<string, Tier>
   dismissed: DismissedMap
+  reactions: Record<string, Reaction>
 }
 
 export function isTier(v: unknown): v is Tier {
@@ -25,13 +29,14 @@ export function isTier(v: unknown): v is Tier {
 }
 
 export async function getRanking(): Promise<RankingState> {
-  const [tiers, duels, reviewed, dismissed] = await Promise.all([
+  const [tiers, duels, reviewed, dismissed, reactions] = await Promise.all([
     kv.hgetall<Record<string, Tier>>(TIERS_KEY),
     kv.lrange<Duel>(DUELS_KEY, 0, -1),
     kv.hgetall<Record<string, Tier>>(REVIEWED_KEY),
     kv.hgetall<DismissedMap>(DISMISSED_KEY),
+    kv.hgetall<Record<string, Reaction>>(REACTIONS_KEY),
   ])
-  return { tiers: tiers ?? {}, duels: duels ?? [], reviewed: reviewed ?? {}, dismissed: dismissed ?? {} }
+  return { tiers: tiers ?? {}, duels: duels ?? [], reviewed: reviewed ?? {}, dismissed: dismissed ?? {}, reactions: reactions ?? {} }
 }
 
 export async function setTier(key: string, tier: Tier | null): Promise<void> {
@@ -73,4 +78,39 @@ export async function addDuels(duels: Duel[]): Promise<void> {
 // Takes back the last `count` duels (a best-of-4 answer is three)
 export async function undoDuels(count = 1): Promise<void> {
   await kv.rpop(DUELS_KEY, count)
+}
+
+export interface ReactionResult {
+  tier?: Tier
+  before?: Pick<RatedGame, 'rank' | 'score' | 'tier'>
+  after?: Pick<RatedGame, 'rank' | 'score' | 'tier'>
+  total: number
+}
+
+const standing = (g: RatedGame | undefined) => g && { rank: g.rank, score: g.score, tier: g.tier }
+const allKeys = (tiers: Record<string, Tier>, duels: Duel[], key: string) =>
+  [...new Set([...Object.keys(tiers), ...duels.flatMap(d => [d.a, d.b]), key])]
+
+// Saves the reaction to one finished play (null takes it back). Rating the same
+// play again replaces its earlier duel. Returns where the game stood before and
+// after, for the panel to show.
+export async function setReaction(ref: string, key: string, reaction: Reaction | null): Promise<ReactionResult> {
+  const [duels, tiers] = await Promise.all([
+    kv.lrange<Duel>(DUELS_KEY, 0, -1).then(d => d ?? []),
+    kv.hgetall<Record<string, Tier>>(TIERS_KEY).then(t => t ?? {}),
+  ])
+  const base = duels.filter(d => d.ref !== ref)
+  const before = standing(rate(allKeys(tiers, duels, key), duels, tiers).find(g => g.key === key))
+  const outcome = reaction ? reactionOutcome(key, reaction, base, tiers, ref) : {}
+  const nextTiers = outcome.tier ? { ...tiers, [key]: outcome.tier } : tiers
+  const next = outcome.duel ? [...base, outcome.duel] : base
+  if (outcome.tier) await setTier(key, outcome.tier)
+  if (next.length !== duels.length || outcome.duel) {
+    await kv.del(DUELS_KEY)
+    if (next.length > 0) await kv.rpush(DUELS_KEY, ...(next as [Duel, ...Duel[]]))
+  }
+  if (reaction) await kv.hset(REACTIONS_KEY, { [ref]: reaction })
+  else await kv.hdel(REACTIONS_KEY, ref)
+  const ratedAfter = rate(allKeys(nextTiers, next, key), next, nextTiers)
+  return { ...(outcome.tier && { tier: outcome.tier }), ...(before && { before }), after: standing(ratedAfter.find(g => g.key === key)), total: ratedAfter.length }
 }

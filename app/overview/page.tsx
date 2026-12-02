@@ -1,6 +1,6 @@
 'use client'
 import { useMemo, useState } from 'react'
-import { Platform, PLATFORM_LABELS } from '@/lib/types'
+import { FinishedGame, Platform, PLATFORM_LABELS } from '@/lib/types'
 import { useFinishedGamesData } from '@/hooks/useFinishedGamesData'
 import { usePrefs } from '@/hooks/usePrefs'
 import FinishedGameCard from '@/components/FinishedGameCard'
@@ -17,8 +17,10 @@ import { useBacklog } from '@/hooks/useBacklog'
 import { useBgaPlayTotals, totalsOf } from '@/hooks/useBgaPlayTotals'
 import { aggregatePlayed, playedKey, playedNote } from '@/lib/backlog/played'
 import { readCache } from '@/hooks/useGamesData'
-import GameLink, { playedGameUrl } from '@/components/GameLink'
+import GameLink, { playedGameUrl, SMALL_BUTTON } from '@/components/GameLink'
 import InviteAgainButton from '@/components/InviteAgainButton'
+import AfterGamePanel from '@/components/AfterGamePanel'
+import { ReviewGame } from '@/lib/afterGame'
 import PeriodSummary from '@/components/PeriodSummary'
 import PeriodPicker from '@/components/PeriodPicker'
 import Pagination, { usePagination } from '@/components/Pagination'
@@ -29,10 +31,19 @@ import AchievementUnlockedBanner from '@/components/AchievementUnlockedBanner'
 
 const PAGE_SIZE = 20
 
+function toReviewGame(g: FinishedGame): ReviewGame {
+  return {
+    id: g.id, platform: g.platform, gameName: g.gameName, gameUrl: g.gameUrl,
+    ...(g.gameType && { gameType: g.gameType }),
+    players: (g.opponents ?? []).map(o => o.name),
+  }
+}
+
 export default function OverviewPage() {
   const { data, isLoading, lastError, platformStatuses, refresh } = useFinishedGamesData()
   const { prefs, updatePrefs } = usePrefs()
   const backlog = useBacklog()
+  const [rating, setRating] = useState<ReviewGame | null>(null)
   const bgaTotals = useBgaPlayTotals()
   const [search, setSearch] = useState('')
   // Catches a goal crossed between visits here and the Achievements page —
@@ -143,6 +154,9 @@ export default function OverviewPage() {
   return (
     <div className="flex flex-col h-screen overflow-hidden">
       <TopNav right={navRight} />
+      {rating && (
+        <AfterGamePanel game={rating} onClose={() => setRating(null)} onDone={() => setRating(null)} />
+      )}
       <NotificationTray>
         {isLoading && <FetchProgress platformStatuses={platformStatuses} compact />}
         <NoticeToasts />
@@ -227,6 +241,7 @@ export default function OverviewPage() {
                         {/* elsewhere the game's page is this table, already linked by View */}
                         {gameUrl !== g.gameUrl && <GameLink url={gameUrl} platform={g.platform} />}
                         <InviteAgainButton platform={g.platform} gameName={g.gameType || g.gameName} url={gameUrl} />
+                        <button onClick={() => setRating(toReviewGame(g))} title="Rate it, add it to lists, tag the players" className={`shrink-0 ${SMALL_BUTTON}`}>Rate</button>
                         {backlog.items && (
                           <BacklogListChips
                             lists={backlog.listsFor(g.platform, g.gameType || g.gameName)}

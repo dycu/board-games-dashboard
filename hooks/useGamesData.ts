@@ -53,6 +53,8 @@ export interface DepartedGame {
   gameName: string
   platform: Platform
   gameUrl: string
+  gameType?: string // the game itself, when gameName is a table title
+  players?: string[] // the others at the table, for the after-game panel
 }
 
 export function computeDeparted(
@@ -64,7 +66,7 @@ export function computeDeparted(
   const errorPlatforms = new Set(errors.map(e => e.platform))
   return prev
     .filter(g => !nextIds.has(g.id) && !errorPlatforms.has(g.platform))
-    .map(g => ({ id: g.id, gameName: g.gameName, platform: g.platform, gameUrl: g.gameUrl }))
+    .map(g => ({ id: g.id, gameName: g.gameName, platform: g.platform, gameUrl: g.gameUrl, ...(g.gameType && { gameType: g.gameType }), ...(g.players?.length && { players: g.players }) }))
 }
 
 // Platforms occasionally omit a still-active game from one response without

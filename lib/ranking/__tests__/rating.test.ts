@@ -1,4 +1,4 @@
-import { rate, nextPair, nextGroup, withoutGame, tierAbove, TIERS, Duel, Tier } from '../rating'
+import { rate, nextPair, nextGroup, withoutGame, tierAbove, TIERS, Duel, Tier, reactionOutcome } from '../rating'
 
 const keys = ['a', 'b', 'c', 'd']
 
@@ -169,5 +169,49 @@ describe('nextGroup (best of N)', () => {
     for (let i = 0; i < 10; i++) for (const [x, y] of [['a', 'b'], ['b', 'c'], ['c', 'd'], ['a', 'd']]) duels.push({ a: x, b: y, winner: i % 2 ? x : y })
     const g = nextGroup(ks, duels, great(...ks), 4, fixed)!
     expect(g.includes('e') || g.includes('f')).toBe(true) // never duelled yet
+  })
+})
+
+describe('reactionOutcome', () => {
+  const tiers: Record<string, Tier> = { a: 'great', b: 'great', c: 'great', d: 'good' }
+  const duels: Duel[] = [
+    { a: 'a', b: 'b', winner: 'a' },
+    { a: 'b', b: 'c', winner: 'b' },
+  ]
+
+  it('gives a game with no tier its first one', () => {
+    expect(reactionOutcome('x', '-', [], {})).toEqual({ tier: 'okay' })
+    expect(reactionOutcome('x', '+', [], {})).toEqual({ tier: 'good' })
+    expect(reactionOutcome('x', '++', [], {})).toEqual({ tier: 'great' })
+  })
+
+  it('never changes the tier of a game that has one, only adds a weighted duel inside it', () => {
+    const o = reactionOutcome('c', '++', duels, tiers, 'bga:1')
+    expect(o.tier).toBeUndefined()
+    expect(o.duel).toEqual({ a: 'c', b: 'a', winner: 'c', w: 1, ref: 'bga:1' }) // its peers are a > b; the middle of two is the upper one
+  })
+
+  it('+ counts half a duel and − is a half-weight loss', () => {
+    expect(reactionOutcome('c', '+', duels, tiers).duel).toMatchObject({ winner: 'c', w: 0.5 })
+    const minus = reactionOutcome('a', '-', duels, tiers).duel!
+    expect(minus.winner).not.toBe('a')
+    expect(minus.w).toBe(0.5)
+  })
+
+  it('does nothing when its tier has no other game to meet', () => {
+    expect(reactionOutcome('d', '++', [], tiers)).toEqual({})
+  })
+
+  it('moves a game up inside its tier without leaving it, and less for + than for ++', () => {
+    const base = rate(['a', 'b', 'c', 'd'], duels, tiers)
+    const rank = (r: ReturnType<typeof rate>, k: string) => r.find(g => g.key === k)!
+    const plus = reactionOutcome('c', '+', duels, tiers).duel!
+    const pp = reactionOutcome('c', '++', duels, tiers).duel!
+    const afterPlus = rate(['a', 'b', 'c', 'd'], [...duels, plus], tiers)
+    const afterPP = rate(['a', 'b', 'c', 'd'], [...duels, pp], tiers)
+    expect(rank(afterPlus, 'c').rating).toBeGreaterThan(rank(base, 'c').rating)
+    expect(rank(afterPP, 'c').rating).toBeGreaterThan(rank(afterPlus, 'c').rating)
+    expect(rank(afterPP, 'c').tier).toBe('great')
+    expect(rank(afterPP, 'd').rank).toBe(4) // a lower tier still ranks below
   })
 })

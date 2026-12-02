@@ -34,6 +34,12 @@ export interface Duel {
   a: string
   b: string
   winner: string | null // null = tie
+  // How much this answer counts (default 1). A reaction after a single play is
+  // weaker evidence than a deliberate duel, so it carries a smaller weight.
+  w?: number
+  // The finished game a reaction came from, so rating it again replaces its
+  // duel instead of adding a second one
+  ref?: string
 }
 
 export type Confidence = 'low' | 'medium' | 'high'
@@ -67,13 +73,14 @@ function fit(keys: string[], duels: Duel[], tiers: Record<string, Tier>): Fit {
   for (const k of keys) { wins.set(k, 0); nDuels.set(k, 0); pairs.set(k, new Map()) }
 
   for (const d of live) {
-    const credit = (k: string, v: number) => wins.set(k, wins.get(k)! + v)
+    const w = d.w ?? 1
+    const credit = (k: string, v: number) => wins.set(k, wins.get(k)! + v * w)
     if (d.winner === d.a) credit(d.a, 1)
     else if (d.winner === d.b) credit(d.b, 1)
     else { credit(d.a, 0.5); credit(d.b, 0.5) }
     for (const [x, y] of [[d.a, d.b], [d.b, d.a]]) {
-      nDuels.set(x, nDuels.get(x)! + 1)
-      pairs.get(x)!.set(y, (pairs.get(x)!.get(y) ?? 0) + 1)
+      nDuels.set(x, nDuels.get(x)! + w)
+      pairs.get(x)!.set(y, (pairs.get(x)!.get(y) ?? 0) + w)
     }
   }
 
@@ -230,4 +237,42 @@ export function nextGroup(
     ;[out[i], out[j]] = [out[j], out[i]]
   }
   return out
+}
+
+// A reaction right after finishing a game: − / + / ++. It never moves a game to
+// another tier (one play is not that much evidence); it only nudges its
+// position inside its own tier.
+export type Reaction = '-' | '+' | '++'
+export const REACTIONS: Reaction[] = ['-', '+', '++']
+export function isReaction(v: unknown): v is Reaction {
+  return v === '-' || v === '+' || v === '++'
+}
+
+// A game with no tier yet takes its first one from the reaction
+const REACTION_TIER: Record<Reaction, Tier> = { '-': 'okay', '+': 'good', '++': 'great' }
+// How much of a full duel each reaction is worth
+const REACTION_WEIGHT: Record<Reaction, number> = { '-': 0.5, '+': 0.5, '++': 1 }
+
+export interface ReactionOutcome {
+  tier?: Tier // set when the game had no tier yet
+  duel?: Duel // a weighted duel against the middle game of its tier
+}
+
+// What a reaction does: with no tier yet, it sets one; otherwise it adds a
+// weighted duel against the game in the middle of the same tier (+ / ++ = the
+// game wins, − = it loses), so a good play lifts the game within the tier and a
+// bad one lowers it. Nothing happens when the tier has no other game to meet.
+// `duels` must not contain this reaction's own earlier duel.
+export function reactionOutcome(key: string, reaction: Reaction, duels: Duel[], tiers: Record<string, Tier>, ref?: string): ReactionOutcome {
+  const tier = tiers[key]
+  if (!tier) return { tier: REACTION_TIER[reaction] }
+  const keys = [...new Set([...Object.keys(tiers), ...duels.flatMap(d => [d.a, d.b]), key])]
+  const peers = rate(keys, duels, tiers)
+    .filter(g => g.key !== key && g.tier === tier)
+    .sort((x, y) => y.rating - x.rating)
+  if (peers.length === 0) return {}
+  const middle = peers[Math.floor((peers.length - 1) / 2)].key
+  const w = REACTION_WEIGHT[reaction]
+  const winner = reaction === '-' ? middle : key
+  return { duel: { a: key, b: middle, winner, w, ...(ref && { ref }) } }
 }
