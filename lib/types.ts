@@ -203,6 +203,14 @@ export interface FinishedGamesApiResponse {
 // itself — the dashboard cross-references the two client-side by
 // activeTableIds, the same way backlog list membership is cross-referenced
 // rather than stored on Game (see GameGrid's backlogListsOf).
+export interface TournamentMatch {
+  tableId?: string
+  status: string
+  opponents: string[]
+  result?: 'won' | 'lost' | 'draw'
+  tableUrl?: string
+}
+
 export interface Tournament {
   id: string                  // e.g. "bga:283997"
   platform: Platform
@@ -214,6 +222,9 @@ export interface Tournament {
   stage: number
   registeredPlayers?: number
   startDate?: string             // ISO; when the tournament itself starts/started
+  endDate?: string               // ISO; finished tournaments only
+  finalRank?: number             // my final placement, when the platform reports one
+  matches?: TournamentMatch[]    // my matches (finished tournaments carry the full list)
   progress: number | null       // 0..1, how far along the whole tournament is; null if unknown
   encountersTotal: number       // my matches across this tournament
   encountersPlayed: number

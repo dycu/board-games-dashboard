@@ -1,4 +1,6 @@
-import { Tournament } from '../types'
+import { Tournament, TournamentMatch } from '../types'
+import { getRememberedTournamentIds, rememberTournamentIds, getFinishedTournaments, putFinishedTournament } from '../tournaments/store'
+import { getAllHistoryRows } from '../pace/historyStore'
 import { withBgaSession, bgaApiHeaders, fetchBgaTables, fetchGameNames, BgaAuthOptions, BgaSession } from './bga'
 
 const BASE = 'https://boardgamearena.com'
@@ -126,6 +128,7 @@ export function toTournament(raw: any, detail?: any, nameMap?: Map<string, strin
     stage: raw.stage ?? 0,
     ...(raw.registered != null && { registeredPlayers: raw.registered }),
     ...(detail?.baseDate && { startDate: detail.baseDate }),
+    ...(detail?.endDate && { endDate: detail.endDate }),
     progress: typeof raw.progress === 'number' ? raw.progress : null,
     encountersTotal: raw.encounter_total ?? raw.encounters_total ?? 0,
     encountersPlayed: raw.encounter_played ?? raw.encounters_played ?? 0,
@@ -169,6 +172,55 @@ export function collectMatches(stages: unknown): OverviewMatch[] {
   return matches
 }
 
+function playerName(p: any): string {
+  return String(p?.name ?? p?.player_name ?? p?.fullname ?? p?.pseudo ?? p?.player_id ?? '?')
+}
+
+// All of my matches in a tournament, finished or not, with opponents and (when
+// the overview rows say so) the result. The overview's exact per-player fields
+// aren't confirmed, so result/rank are read defensively and simply omitted
+// when absent — see the /api/tournaments/debug route for the raw shape.
+export function collectMyMatches(stages: unknown, myId: number): TournamentMatch[] {
+  return collectMatches(stages)
+    .filter(m => m.players?.some(p => p.player_id === myId))
+    .map(m => {
+      const me: any = m.players!.find(p => p.player_id === myId)
+      const others = m.players!.filter(p => p.player_id !== myId)
+      const rank = Number(me?.rank ?? me?.ranking ?? me?.position)
+      const otherRanks = others.map((p: any) => Number(p?.rank ?? p?.ranking ?? p?.position)).filter(Number.isFinite)
+      const result = m.status === 'finished' && Number.isFinite(rank) && otherRanks.length > 0
+        ? (otherRanks.every(r => r === rank) ? 'draw' as const : otherRanks.every(r => rank < r) ? 'won' as const : 'lost' as const)
+        : undefined
+      return {
+        ...(m.tableId != null && { tableId: String(m.tableId), tableUrl: `${BASE}/table?table=${m.tableId}` }),
+        status: m.status,
+        opponents: others.map(playerName),
+        ...(result && { result }),
+      }
+    })
+}
+
+// My final placement: any object carrying my player_id plus a numeric
+// rank-like field, searched in the overview's standings-style sections.
+export function findMyFinalRank(overview: unknown, myId: number): number | undefined {
+  const seen = new Set<unknown>()
+  const walk = (node: any): number | undefined => {
+    if (!node || typeof node !== 'object' || seen.has(node)) return undefined
+    seen.add(node)
+    if (!Array.isArray(node) && Number(node.player_id) === myId) {
+      const r = Number(node.final_rank ?? node.finalRank ?? node.rank ?? node.ranking)
+      if (Number.isFinite(r) && r > 0) return r
+    }
+    for (const v of Object.values(node)) {
+      const found = walk(v)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+  const o: any = overview
+  return walk({ ranking: o?.ranking, standings: o?.standings, players: o?.players, finalRanking: o?.finalRanking })
+}
+
 // All my current open matches in this tournament — the table ids link
 // straight into the same bga: table ids the main games connector already
 // knows, so the dashboard can tag those Game cards instead of duplicating
@@ -204,6 +256,34 @@ async function attachActiveMatches(session: BgaSession, tournament: Tournament, 
   }
 }
 
+// Full card for a tournament that's no longer in BGA's lists: detail for the
+// metadata + overview for my matches and placement.
+async function buildHistoricalTournament(session: BgaSession, id: number, nameMap: Map<string, string>): Promise<Tournament | null> {
+  const detail = await fetchDetail(session, id)
+  if (!detail) return null
+  let overview: any = null
+  try { overview = await postJson(session, '/tournament/view/getOverview.html', `id=${id}`) } catch { /* card still useful without matches */ }
+  const base = toTournament(tournamentDetailToRawRow(detail, detail.gameName ?? detail.game_name ?? ''), detail, nameMap)
+  const myId = Number(session.myId)
+  const matches = overview ? collectMyMatches(overview.stages, myId) : []
+  const finalRank = overview ? findMyFinalRank(overview, myId) : undefined
+  return {
+    ...base,
+    ...(matches.length > 0 && { matches, encountersTotal: matches.length, encountersPlayed: matches.filter(m => m.status === 'finished').length, encountersWon: matches.filter(m => m.result === 'won').length }),
+    ...(finalRank !== undefined && { finalRank }),
+  }
+}
+
+const HISTORICAL_PER_REQUEST = 12
+
+// Tournament ids worth looking up beyond what BGA lists right now: every id
+// remembered from earlier runs, plus any a finished-game row itself carries.
+async function historicalIds(exclude: Set<number>): Promise<number[]> {
+  const [remembered, rows] = await Promise.all([getRememberedTournamentIds(), getAllHistoryRows()])
+  const fromRows = rows.map(r => Number((r as any).tournament_id)).filter(n => Number.isFinite(n) && n > 0)
+  return [...new Set([...remembered, ...fromRows])].filter(id => !exclude.has(id))
+}
+
 export async function fetchBgaTournaments(username: string, password: string, auth?: BgaAuthOptions): Promise<Tournament[]> {
   return withBgaSession(username, password, async session => {
     const [raw, tables] = await Promise.all([listMyTournaments(session), fetchBgaTables(session, 'play')])
@@ -231,6 +311,22 @@ export async function fetchBgaTournaments(username: string, password: string, au
     }))
 
     const [listed, active] = await Promise.all([fromList, fromActiveTables])
-    return [...listed, ...active.filter((t): t is Tournament => t !== null)]
+    const current = [...listed, ...active.filter((t): t is Tournament => t !== null)]
+
+    // Past tournaments: whole finished cards come from the store; anything
+    // remembered but not stored yet is fetched (a bounded batch per request,
+    // the rest catches up on later loads) and stored once seen finished.
+    const currentIds = new Set(current.map(t => Number(t.id.split(':')[1])))
+    await rememberTournamentIds([...currentIds])
+    const [stored, ids] = await Promise.all([getFinishedTournaments(), historicalIds(currentIds)])
+    for (const t of current) if (t.status === 'finished') await putFinishedTournament(t)
+    const storedHistorical = ids.map(id => stored[`bga:${id}`]).filter((t): t is Tournament => !!t)
+    const toFetch = ids.filter(id => !stored[`bga:${id}`]).slice(0, HISTORICAL_PER_REQUEST)
+    const fetched = (await Promise.all(toFetch.map(id => buildHistoricalTournament(session, id, nameMap).catch(() => null))))
+      .filter((t): t is Tournament => t !== null)
+    for (const t of fetched) {
+      if (t.status === 'finished') await putFinishedTournament(t)
+    }
+    return [...current, ...storedHistorical, ...fetched]
   }, auth)
 }

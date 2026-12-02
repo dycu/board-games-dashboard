@@ -62,8 +62,9 @@ function TournamentCard({ tournament: t }: { tournament: Tournament }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-secondary)]">
         <span>{t.typeLabel}</span>
         {t.startDate && (
-          <span>{new Date(t.startDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+          <span>{new Date(t.startDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}{t.endDate ? ` → ${new Date(t.endDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}` : ''}</span>
         )}
+        {t.finalRank != null && <span className="font-medium text-[var(--text-primary)]">Finished #{t.finalRank}</span>}
         {t.registeredPlayers != null && <span>{t.registeredPlayers} players</span>}
         {t.encountersPlayed > 0 && <span>{t.encountersWon}/{t.encountersPlayed} matches won</span>}
         {t.myStatus && <span className="capitalize">{t.myStatus}</span>}
@@ -76,6 +77,27 @@ function TournamentCard({ tournament: t }: { tournament: Tournament }) {
             style={{ width: `${Math.round(Math.min(1, Math.max(0, t.progress)) * 100)}%` }}
           />
         </div>
+      )}
+
+      {finished && (t.matches ?? []).length > 0 && (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+            My matches · {t.matches!.length}
+          </summary>
+          <ul className="mt-1.5 flex flex-col divide-y divide-[var(--border-subtle)]">
+            {t.matches!.map((m, i) => (
+              <li key={m.tableId ?? i} className="flex items-center gap-2 py-1">
+                <span className={`w-10 shrink-0 font-semibold ${m.result === 'won' ? 'text-green-600' : m.result === 'lost' ? 'text-red-500' : 'text-[var(--text-tertiary)]'}`}>
+                  {m.result === 'won' ? 'Won' : m.result === 'lost' ? 'Lost' : m.result === 'draw' ? 'Draw' : '—'}
+                </span>
+                <span className="flex-1 min-w-0 truncate text-[var(--text-secondary)]">vs {m.opponents.join(', ') || '—'}</span>
+                {m.tableUrl && (
+                  <a href={m.tableUrl} target="_self" rel="noopener noreferrer" className="shrink-0 text-[var(--text-secondary)] hover:underline">Table ↗</a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {(t.activeTableIds ?? []).length > 0 && (
