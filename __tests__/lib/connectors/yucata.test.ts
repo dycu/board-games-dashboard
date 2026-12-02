@@ -309,6 +309,21 @@ describe('fetchFinishedYucata', () => {
     })
     expect(games[0].completedAt.toISOString()).toBe('2026-09-22T12:14:54.503Z')
     expect(games[1].gameName).toBe('Bruges') // falls back to gameName when customGameName is empty
+    expect(games[1].gameType).toBe('Bruges')
+  })
+
+  it('keeps the real game as gameType when the table has a custom title', async () => {
+    setupLogin()
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: async () => "var UserID = '1';" })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        data: [{ gameId: 1, gameName: 'Oracle of Delphi', customGameName: 'Oracle of Delphi - 12 Zeus Tiles - Beginner Map', finishedOn: '2026-08-08T01:12:29.247Z', finalPosition: 1 }],
+      }) })
+
+    const { fetchFinishedYucata } = await import('@/lib/connectors/yucata')
+    const games = await fetchFinishedYucata('testuser', 'pass')
+    expect(games[0].gameName).toBe('Oracle of Delphi - 12 Zeus Tiles - Beginner Map')
+    expect(games[0].gameType).toBe('Oracle of Delphi')
   })
 
   it('throws when the lobby page has no user ID (not logged in)', async () => {

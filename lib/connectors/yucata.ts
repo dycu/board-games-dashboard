@@ -278,6 +278,10 @@ export async function fetchFinishedYucata(username: string, password: string): P
         id: `yucata:${g.gameId}`,
         platform: 'yucata',
         gameName: g.customGameName || g.gameName || 'Unknown',
+        // customGameName is the table's player-set title ("Oracle of Delphi - 12
+        // Zeus Tiles - Beginner Map"); the game itself is gameName. Without it
+        // every variant of one game is grouped and ranked as a separate game.
+        ...(g.gameName && { gameType: String(g.gameName) }),
         completedAt,
         completedAgo: formatTimeAgo(completedAt),
         gameUrl: `${BASE}/en/game/${g.gameId}`,
