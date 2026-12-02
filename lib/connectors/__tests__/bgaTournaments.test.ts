@@ -1,4 +1,4 @@
-import { toTournament, collectMatches, findActiveTableIds, collectMyMatches, findMyFinalRank, activeTournamentLinks, tournamentDetailToRawRow } from '../bgaTournaments'
+import { toTournament, collectMatches, findActiveTableIds, collectMyMatches, findMyFinalRank, overviewPlayerNames, activeTournamentLinks, tournamentDetailToRawRow } from '../bgaTournaments'
 
 describe('toTournament', () => {
   const raw = {
@@ -127,18 +127,53 @@ describe('tournamentDetailToRawRow', () => {
   })
 })
 
-describe('collectMatches', () => {
-  it('flattens stages -> groups -> steps -> matches', () => {
-    const stages = {
-      1: {
-        groups: [
-          { steps: [{ matches: [{ id: 1, status: 'finished', tableId: 111 }] }] },
-          { steps: [{ matches: [{ id: 2, status: 'active', tableId: 222 }] }, { matches: [{ id: 3, status: 'active', tableId: null }] }] },
+// Shapes below mirror live getOverview.html (ids/names scrubbed): matches carry
+// player ids only, result 1 = won / 2 = lost, status is 'finished' or 'future'
+// (a running match is 'future' with a tableId); names and the final placement
+// (displayRank; `rank` is an Elo rating) live in the groups' `players`.
+const ME = 1001
+const overview = {
+  players: { 1001: { id: 1001, rank: 1486.38, result: 0, name: 'me' }, 1002: { id: 1002, rank: 1700.12, result: 0, name: 'Opp A' } },
+  stages: {
+    1: {
+      status: 'finished',
+      groups: [{
+        id: 5000,
+        index: 1,
+        players: [
+          { id: 1002, rank: 1776.51, name: 'Opp A', points: 24, played: 13, wins: 12, draws: 0, losses: 1, displayRank: 1 },
+          { id: 1001, rank: 1486.38, name: 'me', points: 6, played: 8, wins: 3, draws: 0, losses: 5, displayRank: 8 },
+          { id: 1003, rank: 1500, name: 'Opp B', points: 4, played: 8, wins: 2, draws: 0, losses: 6, displayRank: 9 },
         ],
-      },
-    }
-    const matches = collectMatches(stages)
-    expect(matches.map(m => m.id)).toEqual([1, 2, 3])
+        steps: [{ id: 1, matches: [
+          { id: 1, position: 2, status: 'finished', tableId: 111, tableStatus: 'finished', endgameReason: 'normal_end', players: [
+            { player_id: 1002, position: 2, result: 1, points: null, tie: 0, present: 1, ontime: 0, status: 'active' },
+            { player_id: 1001, position: 1, result: 2, points: null, tie: 0, present: 1, ontime: 0, status: 'active' }] },
+          { id: 2, position: 3, status: 'finished', tableId: 222, tableStatus: 'archive', endgameReason: 'normal_end', players: [
+            { player_id: 1001, position: 2, result: 1, points: null, tie: 0, present: 1, ontime: 0, status: 'active' },
+            { player_id: 1003, position: 1, result: 2, points: null, tie: 0, present: 1, ontime: 0, status: 'active' }] },
+          { id: 3, position: 4, status: 'future', tableId: 333, tableStatus: 'asyncplay', players: [
+            { player_id: 1001, position: 1, result: null, points: null, tie: null, present: 1, ontime: 0, status: 'active' },
+            { player_id: 1003, position: 2, result: null, points: null, tie: null, present: 1, ontime: 0, status: 'active' }] },
+          { id: 4, position: 5, status: 'future', tableId: null, players: [
+            { player_id: 1001, position: 1, result: null, tie: null, status: 'active' },
+            { player_id: 1002, position: 2, result: null, tie: null, status: 'active' }] },
+          { id: 5, position: 6, status: 'finished', tableId: 555, tableStatus: 'finished', players: [
+            { player_id: 1002, position: 1, result: 1, tie: 0, status: 'active' },
+            { player_id: 1003, position: 2, result: 2, tie: 0, status: 'active' }] },
+          { id: 6, position: 7, status: 'finished', tableId: 666, tableStatus: 'finished', players: [
+            { player_id: 1001, position: 1, result: 1, tie: 1, status: 'active' },
+            { player_id: 1003, position: 2, result: 1, tie: 1, status: 'active' }] },
+        ] }],
+      }],
+    },
+    2: { status: 'config', progress: 0, players: [], steps: [] },
+  },
+}
+
+describe('collectMatches', () => {
+  it('flattens stages -> groups -> steps -> matches, tolerating a stage with no groups', () => {
+    expect(collectMatches(overview.stages).map(m => m.id)).toEqual([1, 2, 3, 4, 5, 6])
   })
 
   it('returns an empty array for missing/empty stages', () => {
@@ -148,75 +183,50 @@ describe('collectMatches', () => {
 })
 
 describe('findActiveTableIds', () => {
-  const stages = {
-    1: {
-      groups: [{
-        steps: [{
-          matches: [
-            { id: 1, status: 'finished', tableId: 111, players: [{ player_id: 42 }, { player_id: 7 }] },
-            { id: 2, status: 'active', tableId: 222, players: [{ player_id: 42 }, { player_id: 9 }] },
-            { id: 3, status: 'active', tableId: 333, players: [{ player_id: 5 }, { player_id: 9 }] },
-          ],
-        }],
-      }],
-    },
-  }
-
-  it('finds my current open match by player id, skipping finished ones', () => {
-    expect(findActiveTableIds(stages, 42)).toEqual(['222'])
+  it('finds my open matches (status "future" with a table), skipping finished and table-less ones', () => {
+    expect(findActiveTableIds(overview.stages, ME)).toEqual(['333'])
   })
 
-  it('returns every open match of mine when several are running at once', () => {
-    const many = {
-      1: { groups: [{ steps: [{ matches: [
-        { id: 1, status: 'active', tableId: 1, players: [{ player_id: 42 }] },
-        { id: 2, status: 'active', tableId: 2, players: [{ player_id: 42 }] },
-        { id: 3, status: 'active', tableId: 3, players: [{ player_id: 9 }] },
-      ] }] }] },
-    }
-    expect(findActiveTableIds(many, 42)).toEqual(['1', '2'])
+  it('returns none when I have no match at all', () => {
+    expect(findActiveTableIds(overview.stages, 999)).toEqual([])
   })
+})
 
-  it('returns none when none of my matches are open', () => {
-    expect(findActiveTableIds(stages, 7)).toEqual([])
-  })
-
-  it('returns undefined when I have no match at all', () => {
-    expect(findActiveTableIds(stages, 999)).toEqual([])
-  })
-
-  it('skips a match with no table id yet (not yet paired/started)', () => {
-    const pending = {
-      1: { groups: [{ steps: [{ matches: [{ id: 1, status: 'active', tableId: null, players: [{ player_id: 42 }] }] }] }] },
-    }
-    expect(findActiveTableIds(pending, 42)).toEqual([])
+describe('overviewPlayerNames', () => {
+  it('maps player ids to names from the top level and the group standings', () => {
+    const names = overviewPlayerNames(overview)
+    expect(names.get(1002)).toBe('Opp A')
+    expect(names.get(1003)).toBe('Opp B')
   })
 })
 
 describe('collectMyMatches', () => {
-  const stages = {
-    1: { groups: [{ steps: [{ matches: [
-      { id: 1, status: 'finished', tableId: 111, players: [{ player_id: 42, rank: 1 }, { player_id: 7, name: 'Bob', rank: 2 }] },
-      { id: 2, status: 'finished', tableId: 222, players: [{ player_id: 42, rank: 2 }, { player_id: 9, name: 'Cy', rank: 1 }] },
-      { id: 3, status: 'active', tableId: 333, players: [{ player_id: 42 }, { player_id: 5, name: 'Di' }] },
-      { id: 4, status: 'finished', tableId: 444, players: [{ player_id: 8 }, { player_id: 9 }] },
-    ] }] }] },
-  }
-
-  it('lists only my matches with opponents and results', () => {
-    const m = collectMyMatches(stages, 42)
-    expect(m.map(x => [x.tableId, x.opponents, x.result])).toEqual([
-      ['111', ['Bob'], 'won'], ['222', ['Cy'], 'lost'], ['333', ['Di'], undefined],
+  it('lists only my matches with opponent names and results (result 1 = won, 2 = lost, tie = draw)', () => {
+    const m = collectMyMatches(overview.stages, ME, overviewPlayerNames(overview))
+    expect(m.map(x => [x.tableId, x.opponents, x.status, x.result])).toEqual([
+      ['111', ['Opp A'], 'finished', 'lost'],
+      ['222', ['Opp B'], 'finished', 'won'],
+      ['333', ['Opp B'], 'future', undefined],
+      [undefined, ['Opp A'], 'future', undefined],
+      ['666', ['Opp B'], 'finished', 'draw'],
     ])
     expect(m[0].tableUrl).toBe('https://boardgamearena.com/table?table=111')
+  })
+
+  it('falls back to the player id when no name is known', () => {
+    expect(collectMyMatches(overview.stages, ME)[0].opponents).toEqual(['1002'])
   })
 })
 
 describe('findMyFinalRank', () => {
-  it('finds my rank in a standings-style list', () => {
-    expect(findMyFinalRank({ ranking: [{ player_id: 9, rank: 1 }, { player_id: 42, rank: 3 }] }, 42)).toBe(3)
+  it('reads displayRank from my row in the group standings, not the Elo-valued rank', () => {
+    expect(findMyFinalRank(overview, ME)).toBe(8)
   })
   it('returns undefined when I am not listed', () => {
-    expect(findMyFinalRank({ ranking: [{ player_id: 9, rank: 1 }] }, 42)).toBeUndefined()
+    expect(findMyFinalRank(overview, 999)).toBeUndefined()
+  })
+  it('uses the last stage I appear in', () => {
+    const two = { stages: { 1: { groups: [{ players: [{ id: ME, displayRank: 5 }] }] }, 2: { groups: [{ players: [{ id: ME, displayRank: 2 }] }] } } }
+    expect(findMyFinalRank(two, ME)).toBe(2)
   })
 })
