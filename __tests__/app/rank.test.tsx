@@ -287,6 +287,36 @@ describe('Rank page: suggested moves', () => {
     expect(screen.queryByTestId('testing-game')).toBeNull()
   })
 
+  it('keeps the tested game on the left and says where it stands, then offers the move once there is enough', async () => {
+    serverState.duels = [...ladderDuels(), { a: key('Alpha'), b: key('Top1'), winner: key('Alpha') }, { a: key('Alpha'), b: key('Top2'), winner: key('Alpha') }]
+    render(<RankPage />)
+    await screen.findByTestId('worth-testing')
+    await userEvent.click(screen.getByRole('button', { name: 'Test Alpha in boundary duels' }))
+    const status = await screen.findByTestId('testing-status')
+    expect(status).toHaveTextContent('2 for the move, 0 against')
+    expect(status).toHaveTextContent('2 more wins in a row would do it')
+    for (let i = 0; i < 4; i++) { // the tested game is first whichever way round the pair is drawn
+      const pair = within(screen.getByTestId('boundary-duel')).getAllByRole('button').filter(b => /· BGA/.test(b.textContent ?? ''))
+      expect(pair[0].textContent).toContain('Alpha')
+      expect(pair[0].textContent).toContain('testing')
+    }
+  })
+
+  it('offers "Move to" on the tested game as soon as its results are enough', async () => {
+    const cross = ['Top1', 'Top2', 'Top1', 'Top2'].map(t => ({ a: key('Alpha'), b: key(t), winner: key('Alpha') }))
+    serverState.duels = [...ladderDuels(), ...cross.slice(0, 3)]
+    render(<RankPage />)
+    await screen.findByTestId('worth-testing')
+    await userEvent.click(screen.getByRole('button', { name: 'Test Alpha in boundary duels' }))
+    expect(screen.queryByRole('button', { name: 'Move Alpha to Top picks' })).toBeNull()
+    // the fourth win arrives while testing
+    const firstPair = within(screen.getByTestId('boundary-duel')).getAllByRole('button').filter(b => /· BGA/.test(b.textContent ?? ''))
+    serverState.duels = [...ladderDuels(), ...cross]
+    await userEvent.click(firstPair[0])
+    const box = await screen.findByTestId('testing-status')
+    await waitFor(() => expect(within(box).getByRole('button', { name: 'Move Alpha to Top picks' })).toBeInTheDocument())
+  })
+
   it('pages "Worth testing" five at a time', async () => {
     // four tiers of eight games in a strict order: six games stand out at a tier's top or bottom
     const tierNames = ['top', 'great', 'good', 'okay'] as const

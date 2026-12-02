@@ -3,7 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { playedKey, PlayedGame } from '@/lib/backlog/played'
 import { Tier, TIERS, TIER_LABELS, tierAbove, tierBelow, nextPair, nextGroup, recheckWeight } from '@/lib/ranking/rating'
-import { suggestMoves, testCandidates, boundaryPair, Suggestion } from '@/lib/ranking/suggest'
+import { suggestMoves, testCandidates, moveStatus, boundaryPair, Suggestion } from '@/lib/ranking/suggest'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useRanking } from '@/hooks/useRanking'
 import { tierReliability, reliabilityLabel, TIER_TARGET } from '@/lib/ranking/reliability'
@@ -157,6 +157,12 @@ export default function RankPage() {
   )
   const candidateKeys = useMemo(() => new Set(candidates.map(c => c.key)), [candidates])
   const candidatePaging = usePagination(candidates, 5)
+  // Where the game under test stands: still collecting, now suggested, or why not
+  const testStatus = useMemo(
+    () => (testGame && deferredDuels ? moveStatus(testGame.key, testGame.kind, keys, deferredDuels, tiers, ranking.state?.dismissed) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [testGame, keySig, tiers, deferredDuels, ranking.state?.dismissed],
+  )
 
   const bPair = useMemo(() => {
     if (!ready || style !== 'boundary' || !boundaryTier) return null
@@ -167,7 +173,9 @@ export default function RankPage() {
       const upperTier = tierAbove(lowerTier)!
       const lower = test.kind === 'promote' ? [test.key] : keys.filter(k => tiers[k] === lowerTier)
       const upper = test.kind === 'promote' ? keys.filter(k => tiers[k] === upperTier) : [test.key]
-      return boundaryPair(lower, upper, ranking.state!.duels, Math.random, candidateKeys)
+      const pair = boundaryPair(lower, upper, ranking.state!.duels, Math.random, candidateKeys)
+      // the game under test always on the left, so only its opponent changes between duels
+      return pair && [test.key, pair.find(k => k !== test.key)!] as [string, string]
     }
     return boundaryPair(keys.filter(k => tiers[k] === boundaryTier), keys.filter(k => tiers[k] === above), ranking.state!.duels, Math.random, candidateKeys)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -277,10 +285,38 @@ export default function RankPage() {
 
                   <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">{groupMode ? 'Which is your favourite?' : 'Which do you prefer?'}</h2>
                   {testGame && style === 'boundary' && (
-                    <p className="mb-3 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]" data-testid="testing-game">
-                      Testing {name(testGame.key)} against {TIER_LABELS[testGame.kind === 'promote' ? tierAbove(testGame.from)! : tierBelow(testGame.from)!]}
-                      <button className="underline" onClick={() => setTestGame(null)}>Stop</button>
-                    </p>
+                    <div className="mb-3 flex flex-col gap-1 rounded-lg bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--text-secondary)]" data-testid="testing-game">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>Testing <b className="text-[var(--text-primary)]">{name(testGame.key)}</b> against {TIER_LABELS[testGame.kind === 'promote' ? tierAbove(testGame.from)! : tierBelow(testGame.from)!]}</span>
+                        <button className="ml-auto underline" onClick={() => setTestGame(null)}>Stop</button>
+                      </div>
+                      {testStatus && (
+                        <div className="flex flex-wrap items-center gap-2" data-testid="testing-status">
+                          <span>{testStatus.evidence.surprising} for the move, {testStatus.evidence.expected} against</span>
+                          {testStatus.state === 'collecting' && (
+                            <span className="text-[var(--text-tertiary)]">needs {Math.round(testStatus.evidence.ratio * 100)}%{testStatus.evidence.surprising + testStatus.evidence.expected < testStatus.evidence.needed ? ` of at least ${testStatus.evidence.needed} results` : ''}: {testStatus.evidence.winsToGo} more {testStatus.evidence.winsToGo === 1 ? 'win' : 'wins'} in a row would do it</span>
+                          )}
+                          {testStatus.state === 'suggested' && (
+                            <>
+                              <span className="font-medium text-[var(--text-primary)]">enough results</span>
+                              <button
+                                className="rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-0.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
+                                aria-label={`Move ${name(testGame.key)} to ${TIER_LABELS[testStatus.suggestion.to]}`}
+                                onClick={() => { ranking.setTier(testGame.key, testStatus.suggestion.to); setTestGame(null) }}
+                              >
+                                Move to {TIER_LABELS[testStatus.suggestion.to]}
+                              </button>
+                            </>
+                          )}
+                          {testStatus.state === 'conflict' && (
+                            <span className="text-[var(--text-tertiary)]">it also loses clearly to the other tier, so no move is suggested</span>
+                          )}
+                          {testStatus.state === 'dismissed' && (
+                            <span className="text-[var(--text-tertiary)]">you dismissed this suggestion earlier; it comes back after more results</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   )}
 
                   {style === 'boundary' ? (
@@ -292,7 +328,7 @@ export default function RankPage() {
                           {bPair.map(k => (
                             <button key={k} className={`${btn} flex-1 py-6 text-base`} onClick={() => answerPair(bPair[0], bPair[1], k)}>
                               <span className="block">{label(byKey.get(k)!)}</span>
-                              <span className="mt-1 block text-[11px] text-[var(--text-tertiary)]">{TIER_LABELS[tiers[k]]}</span>
+                              <span className="mt-1 block text-[11px] text-[var(--text-tertiary)]">{TIER_LABELS[tiers[k]]}{testGame?.key === k ? ' · testing' : ''}</span>
                             </button>
                           ))}
                         </div>

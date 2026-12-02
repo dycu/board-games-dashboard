@@ -1,4 +1,4 @@
-import { suggestMoves, testCandidates, boundaryPair } from '../suggest'
+import { suggestMoves, testCandidates, moveStatus, boundaryPair } from '../suggest'
 import { Duel, Tier, tierBelow, tierAbove } from '../rating'
 
 const fixed = () => 0.5
@@ -165,21 +165,11 @@ describe('suggestMoves across a boundary', () => {
     expect(suggestMoves(Object.keys(tiers), duels, tiers).find(x => x.key === 'm')).toBeUndefined()
   })
 
-  describe('a tier at its share takes nobody more', () => {
-    const others = (n: number, tier: Tier, prefix: string) => Array.from({ length: n }, (_, i) => `${prefix}${i}`).reduce<Record<string, Tier>>((m, k) => ({ ...m, [k]: tier }), {})
-    const promoted: Duel[] = ['u0', 'u1', 'u0', 'u1'].map(u => ({ a: 'c', b: u, winner: 'c' }))
-
-    it('does not propose into Top once it holds 10% of the ranked games', () => {
-      const tiers: Record<string, Tier> = { ...others(2, 'top', 'u'), ...others(18, 'good', 'g'), c: 'great' } // 2 of 21 ≈ 9.5%: room
-      expect(suggestMoves(Object.keys(tiers), promoted, tiers).map(s => s.key)).toContain('c')
-      const full: Record<string, Tier> = { ...others(3, 'top', 'u'), ...others(17, 'good', 'g'), c: 'great' } // 3 of 21 ≈ 14%: full
-      expect(suggestMoves(Object.keys(full), promoted, full)).toEqual([])
-    })
-
-    it('still lets a full tier lose games, and ignores the limit for a handful of games', () => {
-      const small: Record<string, Tier> = { u0: 'top', u1: 'top', c: 'great' }
-      expect(suggestMoves(Object.keys(small), promoted, small).map(s => s.key)).toContain('c')
-    })
+  it('has no size limit: a game with convincing evidence is proposed whatever the size of the tier above', () => {
+    const many = Array.from({ length: 30 }, (_, i) => `u${i}`)
+    const tiers: Record<string, Tier> = { ...tiersOf(many, 'top'), c: 'great' }
+    const results = wins('c', ['u0', 'u1', 'u0', 'u1'])
+    expect(suggestMoves(Object.keys(tiers), results, tiers).map(s => s.key)).toContain('c')
   })
 
   it('merges inside-tier and boundary evidence for the same move', () => {
@@ -190,6 +180,29 @@ describe('suggestMoves across a boundary', () => {
     const p = suggestMoves([...keys, ...ups], [...duels, ...cross], all).find(x => x.key === 'g0')!
     expect(p.within).toBeDefined()
     expect(p.boundary?.for).toEqual(['u1', 'u2', 'u1', 'u2'])
+  })
+})
+
+describe('moveStatus', () => {
+  const tiers: Record<string, Tier> = { u1: 'top', u2: 'top', c: 'great', l1: 'good', l2: 'good' }
+  const keys = Object.keys(tiers)
+  const status = (duels: Duel[], dismissed = {}) => moveStatus('c', 'promote', keys, duels, tiers, dismissed)
+
+  it('is collecting while there are too few results, with what is still missing', () => {
+    expect(status(wins('c', ['u1', 'u2']))).toMatchObject({ state: 'collecting', evidence: { surprising: 2, expected: 0, winsToGo: 2 } })
+  })
+  it('is a suggestion once the results are convincing, and says so', () => {
+    expect(status(wins('c', ['u1', 'u2', 'u1', 'u2']))).toMatchObject({ state: 'suggested', suggestion: { key: 'c', to: 'top' } })
+  })
+  it('says when a suggestion was dismissed earlier', () => {
+    expect(status(wins('c', ['u1', 'u2', 'u1', 'u2']), { c: { tier: 'great', duels: 4 } })).toMatchObject({ state: 'dismissed' })
+  })
+  it('says when the evidence disagrees with itself, instead of going silent', () => {
+    const both = [...wins('c', ['u1', 'u2', 'u1', 'u2']), ...['l1', 'l2', 'l1', 'l2'].map(l => ({ a: 'c', b: l, winner: l }))]
+    expect(status(both)).toMatchObject({ state: 'conflict' })
+  })
+  it('has nothing for a game with no tier above', () => {
+    expect(moveStatus('u1', 'promote', keys, [], tiers)).toBeNull()
   })
 })
 

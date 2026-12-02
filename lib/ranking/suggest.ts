@@ -11,8 +11,6 @@ import { tierReliability } from './reliability'
 // games upward without end. It marks a game as worth testing instead (see
 // testCandidates), and a boundary duel then supplies the real evidence.
 //
-// Top picks and Great also have a size limit (TIER_CAP): nothing is proposed into
-// a tier that is already at its share of the ranked games.
 
 export interface Suggestion {
   key: string
@@ -38,10 +36,6 @@ export interface Evidence {
 export interface Dismissal { tier: Tier; duels: number }
 export type DismissedMap = Record<string, Dismissal>
 
-// How large a share of the ranked games a tier may reach before nothing more is
-// proposed into it (the lower tiers have no limit)
-export const TIER_CAP: Partial<Record<Tier, number>> = { top: 0.1, great: 0.35 }
-const MIN_GAMES_FOR_CAP = 20 // a share of a handful of games means nothing
 const MIN_TIER_GAMES = 6 // a smaller tier has no meaningful "top" or "bottom"
 export const MIN_TIER_RELIABILITY = 0.35 // below this the order inside the tier is mostly noise
 const MIN_WITHIN_DUELS = 5
@@ -60,6 +54,7 @@ interface Analysis {
   duelCount: Map<string, number>
   within: Map<string, Suggestion> // strong inside its own tier (win rate at the top / bottom of it)
   boundary: Map<string, Suggestion> // backed by duels across a tier boundary
+  conflict: Set<string> // strong evidence both ways (beats the tier above AND loses to the tier below): nothing is proposed
 }
 
 function analyse(keys: string[], duels: Duel[], tiers: Record<string, Tier>): Analysis {
@@ -129,6 +124,7 @@ function analyse(keys: string[], duels: Duel[], tiers: Record<string, Tier>): An
   const strong = (e: { for: string[]; against: string[] }) =>
     e.for.length >= MIN_BOUNDARY_RESULTS && e.for.length / (e.for.length + e.against.length) >= BOUNDARY_RATIO
   const boundary = new Map<string, Suggestion>()
+  const conflict = new Set<string>()
   const addBoundary = (k: string, kind: Suggestion['kind'], e: { for: string[]; against: string[] }) => {
     const b = base(k, kind)
     if (!b) return
@@ -138,23 +134,20 @@ function analyse(keys: string[], duels: Duel[], tiers: Record<string, Tier>): An
   for (const [k, e] of lowerSide) if (strong(e)) addBoundary(k, 'promote', e)
   for (const [k, e] of upperSide) if (strong(e)) {
     // the evidence disagrees with itself: say nothing
-    if (boundary.has(k)) boundary.delete(k)
+    if (boundary.has(k)) { boundary.delete(k); conflict.add(k) }
     else addBoundary(k, 'demote', e)
   }
-  return { duelCount, within, boundary }
+  return { duelCount, within, boundary, conflict }
+}
+
+const isDismissed = (s: Suggestion, dismissed: DismissedMap): boolean => {
+  const d = dismissed[s.key]
+  return !!d && d.tier === s.from && s.duels < d.duels + REASK_AFTER
 }
 
 export function suggestMoves(keys: string[], duels: Duel[], tiers: Record<string, Tier>, dismissed: DismissedMap = {}): Suggestion[] {
   const { boundary } = analyse(keys, duels, tiers)
-  const ranked = keys.filter(k => tiers[k])
-  const size = (t: Tier) => ranked.filter(k => tiers[k] === t).length
-  const list = [...boundary.values()].filter(s => {
-    // a tier already at its share takes nobody more
-    const cap = TIER_CAP[s.to]
-    if (s.kind === 'promote' && cap !== undefined && ranked.length >= MIN_GAMES_FOR_CAP && size(s.to) / ranked.length >= cap) return false
-    const d = dismissed[s.key]
-    return !d || d.tier !== s.from || s.duels >= d.duels + REASK_AFTER
-  })
+  const list = [...boundary.values()].filter(s => !isDismissed(s, dismissed))
   const weight = (s: Suggestion) => (s.within?.total ?? 0) + (s.boundary ? s.boundary.for.length * 3 : 0)
   return list.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'promote' ? -1 : 1) || weight(y) - weight(x) || x.key.localeCompare(y.key))
 }
@@ -220,4 +213,24 @@ export function boundaryPair(lower: string[], upper: string[], duels: Duel[], ra
   }
   if (!best) return null
   return random() < 0.5 ? best.pair : [best.pair[1], best.pair[0]]
+}
+
+// Where one game stands towards a move across its boundary: still collecting
+// results, a suggestion, or why there is none despite enough results.
+export type MoveStatus =
+  | { state: 'collecting'; evidence: Evidence }
+  | { state: 'suggested'; evidence: Evidence; suggestion: Suggestion }
+  | { state: 'conflict'; evidence: Evidence }
+  | { state: 'dismissed'; evidence: Evidence }
+
+export function moveStatus(key: string, kind: Suggestion['kind'], keys: string[], duels: Duel[], tiers: Record<string, Tier>, dismissed: DismissedMap = {}): MoveStatus | null {
+  const from = tiers[key]
+  const to = from && (kind === 'promote' ? tierAbove(from) : tierBelow(from))
+  if (!from || !to) return null
+  const evidence = evidenceFor({ key, from, to, kind, duels: 0 }, duels, tiers)
+  const { boundary, conflict } = analyse(keys, duels, tiers)
+  const suggestion = boundary.get(key)
+  if (suggestion && suggestion.kind === kind) return isDismissed(suggestion, dismissed) ? { state: 'dismissed', evidence } : { state: 'suggested', evidence, suggestion }
+  if (conflict.has(key)) return { state: 'conflict', evidence }
+  return { state: 'collecting', evidence }
 }
