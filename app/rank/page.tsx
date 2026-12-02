@@ -371,8 +371,18 @@ export default function RankPage() {
                       <span className="basis-full text-[11px] text-[var(--text-tertiary)]" data-testid={`evidence-${c.key}`}>
                         {c.evidence.surprising + c.evidence.expected === 0
                           ? `no duels against ${TIER_LABELS[c.to]} yet`
-                          : `${c.evidence.surprising + c.evidence.expected} of ${c.evidence.needed} results so far: ${c.evidence.surprising} for the move, ${c.evidence.expected} against`}
+                          : c.evidence.surprising + c.evidence.expected < c.evidence.needed
+                            ? `${c.evidence.surprising + c.evidence.expected} of ${c.evidence.needed} results so far: ${c.evidence.surprising} for the move, ${c.evidence.expected} against`
+                            : `${c.evidence.surprising + c.evidence.expected} results: ${c.evidence.surprising} for the move, ${c.evidence.expected} against · needs ${Math.round(c.evidence.ratio * 100)}% for the move, ${c.evidence.winsToGo} more ${c.evidence.winsToGo === 1 ? 'win' : 'wins'} in a row would do it`}
                       </span>
+                      <button
+                        className="shrink-0 rounded-md border border-[var(--border-default)] bg-[var(--bg-muted)] px-2 py-0.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
+                        aria-label={`Move ${name(c.key)} to ${TIER_LABELS[c.to]} anyway`}
+                        title="Your call: move it now, without waiting for more results"
+                        onClick={() => ranking.setTier(c.key, c.to)}
+                      >
+                        Move to {TIER_LABELS[c.to]}
+                      </button>
                     </li>
                   ))}
                 </ul>

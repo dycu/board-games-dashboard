@@ -79,6 +79,32 @@ describe('testCandidates inside a tier', () => {
     expect(testCandidates([...keys, ...ups], [...duels, ...some], all).find(c => c.key === 'g0')!.evidence).toMatchObject({ surprising: 2, expected: 1 })
   })
 
+  it('says how many more wins in a row would make it a suggestion', () => {
+    const { keys, duels } = ladder('g', 8, 3)
+    const ups = ['u1', 'u2']
+    const all = { ...tiersOf(keys, 'great'), ...tiersOf(ups, 'top') }
+    const results = (w: number, l: number): Duel[] => [
+      ...Array.from({ length: w }, (_, i) => ({ a: 'g0', b: ups[i % 2], winner: 'g0' })),
+      ...Array.from({ length: l }, (_, i) => ({ a: 'g0', b: ups[i % 2], winner: ups[i % 2] })),
+    ]
+    const ev = (w: number, l: number) => testCandidates([...keys, ...ups], [...duels, ...results(w, l)], all).find(c => c.key === 'g0')?.evidence
+    expect(ev(5, 3)).toMatchObject({ surprising: 5, expected: 3, winsToGo: 4 }) // 9 of 12 = 75%
+    expect(ev(1, 0)).toMatchObject({ winsToGo: 3 }) // four results are needed first
+    expect(ev(3, 0)).toMatchObject({ winsToGo: 1 })
+  })
+
+  it('stops listing a game that has been tested enough and stays: fewer than half of its results for the move', () => {
+    const { keys, duels } = ladder('g', 8, 3)
+    const ups = ['u1', 'u2']
+    const all = { ...tiersOf(keys, 'great'), ...tiersOf(ups, 'top') }
+    const mostlyLost: Duel[] = [
+      { a: 'g0', b: 'u1', winner: 'g0' }, { a: 'g0', b: 'u2', winner: 'u2' }, { a: 'g0', b: 'u1', winner: 'u1' }, { a: 'g0', b: 'u2', winner: 'u2' },
+    ]
+    expect(testCandidates([...keys, ...ups], [...duels, ...mostlyLost], all).map(c => c.key)).not.toContain('g0')
+    const fewResults = mostlyLost.slice(0, 3) // not enough results to call it
+    expect(testCandidates([...keys, ...ups], [...duels, ...fewResults], all).map(c => c.key)).toContain('g0')
+  })
+
   it('leaves out a game already proposed on boundary evidence', () => {
     const { keys, duels } = ladder('g', 8, 3)
     const ups = ['u1', 'u2']

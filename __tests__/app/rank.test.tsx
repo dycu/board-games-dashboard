@@ -265,6 +265,14 @@ describe('Rank page: suggested moves', () => {
     expect(await screen.findByTestId(`evidence-${key('Alpha')}`)).toHaveTextContent('2 of 4 results so far: 1 for the move, 1 against')
   })
 
+  it('lets you move a game yourself without waiting for more results', async () => {
+    serverState.duels = ladderDuels()
+    render(<RankPage />)
+    await screen.findByTestId('worth-testing')
+    await userEvent.click(screen.getByRole('button', { name: 'Move Alpha to Top picks anyway' }))
+    expect(posts).toContainEqual({ action: 'tier', key: key('Alpha'), tier: 'top' })
+  })
+
   it('"Test them in boundary duels" switches to the boundary style', async () => {
     serverState.duels = ladderDuels()
     render(<RankPage />)

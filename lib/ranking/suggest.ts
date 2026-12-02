@@ -32,6 +32,7 @@ export interface Evidence {
   expected: number
   needed: number // results required in all (MIN_BOUNDARY_RESULTS)
   ratio: number // share of them that must be surprising (BOUNDARY_RATIO)
+  winsToGo: number // further results for the move, with none against, that would make it a suggestion
 }
 
 export interface Dismissal { tier: Tier; duels: number }
@@ -52,6 +53,7 @@ const TOP_SHARE = 0.1 // the top (bottom) tenth of a tier is the candidate pool
 // on simulated duels, four results at three quarters settles within a round or two.
 const MIN_BOUNDARY_RESULTS = 4
 const BOUNDARY_RATIO = 3 / 4
+const STAYS_BELOW = 0.5 // with enough results, fewer than half for the move means it stays where it is
 const REASK_AFTER = 8 // a dismissed suggestion is only raised again after this many more duels
 
 interface Analysis {
@@ -167,7 +169,9 @@ function evidenceFor(s: Suggestion, duels: Duel[], tiers: Record<string, Tier>):
     if (won === (s.kind === 'promote')) surprising++
     else expected++
   }
-  return { surprising, expected, needed: MIN_BOUNDARY_RESULTS, ratio: BOUNDARY_RATIO }
+  const n = surprising + expected
+  const byRatio = Math.ceil((BOUNDARY_RATIO * n - surprising) / (1 - BOUNDARY_RATIO) - 1e-9)
+  return { surprising, expected, needed: MIN_BOUNDARY_RESULTS, ratio: BOUNDARY_RATIO, winsToGo: Math.max(0, byRatio, MIN_BOUNDARY_RESULTS - n) }
 }
 
 // Games that look strong (or weak) inside their own tier but have no boundary
@@ -178,6 +182,11 @@ export function testCandidates(keys: string[], duels: Duel[], tiers: Record<stri
   return [...within.values()]
     .filter(s => !boundary.has(s.key))
     .map(s => ({ ...s, evidence: evidenceFor(s, duels, tiers) }))
+    // tested enough, and the results say it stays: no longer worth testing
+    .filter(s => {
+      const n = s.evidence.surprising + s.evidence.expected
+      return n < s.evidence.needed || s.evidence.surprising / n >= STAYS_BELOW
+    })
     .sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'promote' ? -1 : 1) || (y.within?.total ?? 0) - (x.within?.total ?? 0) || x.key.localeCompare(y.key))
 }
 
