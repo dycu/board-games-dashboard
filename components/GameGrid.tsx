@@ -5,6 +5,8 @@ import { sortAndFilter } from '@/lib/sort-filter'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import GameCard, { GameCardCompact, GameRow, GameItemProps, Priority, isOpponentSlow, openTarget } from './GameCard'
 import { useBacklog } from '@/hooks/useBacklog'
+import { useWildcardSuggestion } from '@/hooks/useWildcardSuggestion'
+import { WILDCARD_HINTS, WILDCARD_LABELS, WildcardMode } from '@/lib/backlog/wildcard'
 import { useTableLabels } from '@/hooks/useTableLabels'
 import { useTournaments } from '@/hooks/useTournaments'
 import { BacklogItem, BacklogList, backlogId, listsOf } from '@/lib/backlog/list'
@@ -256,6 +258,14 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
   const suggestion = (backlog.items ?? []).find(item => listsOf(item).includes('play')
     && !unavailablePlatforms.has(item.platform)
     && !games.some(g => backlogId(g.platform, g.gameType || g.gameName) === item.id))
+  // When the latest games were nearly all top-tier, a game from the Play list
+  // picked another way (random, from the bottom, ...) — see lib/backlog/wildcard
+  const wildcard = useWildcardSuggestion(
+    (backlog.items ?? []).filter(item => listsOf(item).includes('play')
+      && !unavailablePlatforms.has(item.platform)
+      && !games.some(g => backlogId(g.platform, g.gameType || g.gameName) === item.id)),
+    suggestion?.id,
+  )
   // Every favorite title with no active game of its own — not just the one
   // overall, since a favorite having a running game shouldn't hide the nudge
   // for a *different* favorite that doesn't
@@ -610,6 +620,10 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
           </div>
         )}
 
+        {wildcard.item && wildcard.mode && (
+          <WildcardSuggestion item={wildcard.item} mode={wildcard.mode} onDismiss={wildcard.dismiss} />
+        )}
+
         {suggestion && (
           <BacklogSuggestion item={suggestion} activeCount={games.length} className="mb-7" onRemove={() => backlog.remove(suggestion.id)} />
         )}
@@ -739,6 +753,36 @@ function GmSuggestion({ item, running }: { item: BacklogItem; running: number })
         className="shrink-0 text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">
         Start another ↗
       </a>
+    </div>
+  )
+}
+
+function WildcardSuggestion({ item, mode, onDismiss }: { item: BacklogItem; mode: WildcardMode; onDismiss: () => void }) {
+  return (
+    <div data-testid="wildcard-suggestion" className="mb-3 flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-[var(--accent)] bg-[var(--accent-tint)]">
+      <span className="text-xs font-medium text-[var(--accent-hover)]" title={WILDCARD_HINTS[mode]}>
+        🎲 Lately mostly top picks. Wildcard · {WILDCARD_LABELS[mode]}:
+      </span>
+      <span title={PLATFORM_LABELS[item.platform]} className={`shrink-0 text-[10px] font-bold uppercase tracking-wide px-1.5 py-px rounded-full ${BADGE_COLORS[item.platform] ?? 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'}`}>
+        {PLATFORM_SHORT_LABELS[item.platform]}
+      </span>
+      <span className="text-sm font-medium text-[var(--text-primary)] truncate flex-1 min-w-0">{item.gameName}</span>
+      <InviteAgainButton platform={item.platform} gameName={item.gameName} url={item.playUrl} />
+      <a
+        href={item.playUrl}
+        target={item.platform === 'bga' ? '_self' : '_blank'}
+        rel="noopener noreferrer"
+        className="shrink-0 text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">
+        Play ↗
+      </a>
+      <button
+        onClick={onDismiss}
+        title="Not today"
+        aria-label="Dismiss the wildcard for today"
+        className="shrink-0 text-xs text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] px-1"
+      >
+        ✕
+      </button>
     </div>
   )
 }

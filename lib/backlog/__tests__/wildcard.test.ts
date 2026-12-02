@@ -1,6 +1,6 @@
 import { BacklogItem } from '../list'
 import { PlayedGame } from '../played'
-import { pickWildcard } from '../wildcard'
+import { pickWildcard, seededRng, wildcardDue, wildcardModeForDay } from '../wildcard'
 
 const item = (name: string): BacklogItem => ({
   id: `bga:${name.toLowerCase()}`, platform: 'bga', gameName: name, playUrl: 'x', addedAt: '2026-01-01T00:00:00Z',
@@ -58,5 +58,34 @@ describe('pickWildcard', () => {
     expect(pickWildcard('rare', { ...input, rng: first })?.id).toBe(A.id)
     expect(pickWildcard('rare', { ...input, rng: () => 0.5 })?.id).toBe(B.id)
     expect(pickWildcard('rare', { ...input, rng: last })?.id).toBe(B.id)
+  })
+})
+
+describe('wildcardDue', () => {
+  it('needs a full window of recent games', () => {
+    expect(wildcardDue(['top', 'top', 'great', 'top'])).toBe(false)
+  })
+  it('is due when the latest games are nearly all top-tier', () => {
+    expect(wildcardDue(['top', 'great', 'top', 'good', 'great'])).toBe(true)
+  })
+  it('is not due with enough variety, and unranked games count as variety', () => {
+    expect(wildcardDue(['top', 'great', 'good', 'okay', 'top'])).toBe(false)
+    expect(wildcardDue(['top', 'great', undefined, 'top', 'great'])).toBe(true)
+    expect(wildcardDue(['top', undefined, undefined, 'top', 'great'])).toBe(false)
+  })
+  it('only looks at the newest five', () => {
+    expect(wildcardDue(['good', 'okay', 'good', 'okay', 'good', 'top', 'top', 'top', 'top', 'top'])).toBe(false)
+  })
+})
+
+describe('seededRng / wildcardModeForDay', () => {
+  it('is stable for a seed and in [0, 1)', () => {
+    const a = seededRng('x'), b = seededRng('x')
+    const va = [a(), a(), a()], vb = [b(), b(), b()]
+    expect(va).toEqual(vb)
+    va.forEach(v => { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThan(1) })
+  })
+  it('gives the same mode for a day', () => {
+    expect(wildcardModeForDay('2026-12-02')).toBe(wildcardModeForDay('2026-12-02'))
   })
 })

@@ -375,6 +375,41 @@ describe('GameGrid favorite suggestions', () => {
     expect(screen.queryByText('Gaia Project')).toBeNull()
   })
 
+  describe('wildcard suggestion', () => {
+    const backlogItems = ['Alpha', 'Beta', 'Gamma'].map(n => ({ id: `bga:${n.toLowerCase()}`, platform: 'bga', gameName: n, playUrl: `https://x/${n}`, addedAt: '', lists: ['play'] }))
+    const finishedNames = ['One', 'Two', 'Three', 'Four', 'Five']
+    const seedFinished = () => localStorage.setItem('finished-games-cache', JSON.stringify({
+      errors: [], fetchedAt: '',
+      games: finishedNames.map((n, i) => ({ id: `bga:${i}`, platform: 'bga', gameName: n, completedAt: new Date(Date.UTC(2026, 11, 1, 12 - i)).toISOString(), completedAgo: '', gameUrl: 'x' })),
+    }))
+    const mockFetch = (tiers: Record<string, string>) => {
+      global.fetch = jest.fn(async (url) => ({
+        ok: true,
+        json: async () => (url === '/api/ranking' ? { tiers, duels: [], dismissed: {} } : { notes: {}, items: backlogItems }),
+      })) as unknown as typeof fetch
+    }
+    const tiersOf = (list: string[]) => Object.fromEntries(finishedNames.map((n, i) => [`bga:${n.toLowerCase()}`, list[i]]))
+    beforeEach(() => localStorage.clear())
+    afterAll(() => localStorage.clear())
+
+    it('shows after a run of top-tier games, and can be dismissed for the day', async () => {
+      seedFinished()
+      mockFetch(tiersOf(['top', 'top', 'great', 'top', 'great']))
+      renderGrid([])
+      expect(await screen.findByTestId('wildcard-suggestion')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: /Dismiss the wildcard/i }))
+      expect(screen.queryByTestId('wildcard-suggestion')).toBeNull()
+    })
+
+    it('stays away when the recent games were varied', async () => {
+      seedFinished()
+      mockFetch(tiersOf(['top', 'good', 'great', 'okay', 'great']))
+      renderGrid([])
+      expect(await screen.findAllByText('Alpha')).not.toHaveLength(0)
+      expect(screen.queryByTestId('wildcard-suggestion')).toBeNull()
+    })
+  })
+
   it('dismissing a favorite suggestion leaves it in its other lists, if any', async () => {
     const items = [{ id: 'bga:gaia', platform: 'bga', gameName: 'Gaia Project', playUrl: 'https://x/1', addedAt: '', lists: ['favorite', 'play'] }]
     const afterToggle = [{ ...items[0], lists: ['play'] }]

@@ -94,3 +94,46 @@ export function pickWildcard(mode: WildcardMode, input: WildcardInput): BacklogI
     }
   }
 }
+
+// --- When to suggest one -------------------------------------------------
+
+// Look at this many of the latest finished games...
+export const RECENT_WINDOW = 5
+// ...and suggest a wildcard once this many of them were top-tier picks.
+// Games without a tier count as not top, so playing unranked games also
+// counts as variety.
+export const TOP_HEAVY_AT = 4
+
+type TierName = 'top' | 'great' | 'good' | 'okay'
+const TOP_TIERS: TierName[] = ['top', 'great']
+
+// `recentTiers`: the tier of each finished game, newest first (undefined = unranked)
+export function wildcardDue(recentTiers: (TierName | undefined)[]): boolean {
+  const recent = recentTiers.slice(0, RECENT_WINDOW)
+  if (recent.length < RECENT_WINDOW) return false
+  return recent.filter(t => t && TOP_TIERS.includes(t)).length >= TOP_HEAVY_AT
+}
+
+function hash(s: string): number {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return h >>> 0
+}
+
+// A seeded [0, 1) generator, so the suggestion shown today stays the same on
+// every render and reload instead of re-rolling each time
+export function seededRng(seed: string): () => number {
+  let a = hash(seed)
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// The mode of the day rotates, so the nudge doesn't become one repeating habit
+export function wildcardModeForDay(day: string): WildcardMode {
+  return WILDCARD_MODES[hash(day) % WILDCARD_MODES.length]
+}
