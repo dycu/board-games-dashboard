@@ -36,8 +36,18 @@ describe('AfterGamePanel', () => {
 
     await waitFor(() => expect(screen.getByText(/7\.9/)).toBeInTheDocument())
     const reaction = posts.find(p => p.url === '/api/ranking')!
-    expect(reaction.body).toEqual({ action: 'reaction', ref: 'yucata:77', key: 'yucata:oracle of delphi', reaction: '++' })
+    expect(reaction.body).toEqual({ action: 'reaction', ref: 'yucata:oracle of delphi', key: 'yucata:oracle of delphi', reaction: '++' })
     expect(screen.getByText(/#34 → #27 of 296/)).toBeInTheDocument()
+  })
+
+  it('shows the rating already given to the game, whichever play it was given after', async () => {
+    const base = global.fetch as jest.Mock
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/ranking' && !init?.method) return { ok: true, json: async () => ({ reactions: { 'yucata:oracle of delphi': '+' } }) }
+      return base(url, init)
+    }) as unknown as typeof fetch
+    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /^\+ good/ })).toHaveAttribute('aria-pressed', 'true'))
   })
 
   it('Skip closes it without saving a rating', async () => {

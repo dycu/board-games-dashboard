@@ -37,8 +37,8 @@ export interface Duel {
   // How much this answer counts (default 1). A reaction after a single play is
   // weaker evidence than a deliberate duel, so it carries a smaller weight.
   w?: number
-  // The finished game a reaction came from, so rating it again replaces its
-  // duel instead of adding a second one
+  // The game a reaction rates (its ranking key): rating the game again
+  // replaces this duel instead of adding a second one
   ref?: string
 }
 
@@ -239,7 +239,8 @@ export function nextGroup(
   return out
 }
 
-// A reaction right after finishing a game: − / + / ++. It never moves a game to
+// A rating given after finishing a game: − / + / ++. It rates the game itself,
+// not that one play. It never moves a game to
 // another tier (one play is not that much evidence); it only nudges its
 // position inside its own tier.
 export type Reaction = '-' | '+' | '++'

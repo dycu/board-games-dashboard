@@ -12,8 +12,8 @@ const REVIEWED_KEY = 'ranking:v1:reviewed'
 // game key -> a suggested move that was waved away ("Not now"): the tier it was in
 // and how many duels it had, so it only comes back once there is real new evidence
 const DISMISSED_KEY = 'ranking:v1:dismissed'
-// finished game id -> the reaction (−, +, ++) given to that play, so the panel
-// can show what was already said and rating again replaces rather than adds
+// game key -> its rating (−, +, ++), so the panel can show what was already
+// said and rating the game again replaces it rather than adds another
 const REACTIONS_KEY = 'ranking:v1:reactions'
 
 export interface RankingState {
@@ -91,8 +91,8 @@ const standing = (g: RatedGame | undefined) => g && { rank: g.rank, score: g.sco
 const allKeys = (tiers: Record<string, Tier>, duels: Duel[], key: string) =>
   [...new Set([...Object.keys(tiers), ...duels.flatMap(d => [d.a, d.b]), key])]
 
-// Saves the reaction to one finished play (null takes it back). Rating the same
-// play again replaces its earlier duel. Returns where the game stood before and
+// Saves a game's rating (null takes it back). Rating the same game again, after
+// any later play, replaces its earlier duel. Returns where the game stood before and
 // after, for the panel to show.
 export async function setReaction(ref: string, key: string, reaction: Reaction | null): Promise<ReactionResult> {
   const [duels, tiers] = await Promise.all([

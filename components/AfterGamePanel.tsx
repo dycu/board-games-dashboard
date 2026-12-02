@@ -40,15 +40,16 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<ReactionResult | null>(null)
 
-  // What was already said about this play, if it's being rated again
+  // The rating belongs to the game, not to this play: whatever was said about
+  // the game before is what shows here, and saving replaces it
   useEffect(() => {
     let cancelled = false
     fetch('/api/ranking').then(r => r.json()).then(j => {
-      const prior = j?.reactions?.[game.id] as Reaction | undefined
+      const prior = j?.reactions?.[key] as Reaction | undefined
       if (!cancelled && prior && REACTIONS.includes(prior)) { setReaction(prior); setSaved(prior) }
     }).catch(() => {})
     return () => { cancelled = true }
-  }, [game.id])
+  }, [key])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -70,7 +71,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
         const res = await fetch('/api/ranking', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'reaction', ref: game.id, key, reaction }),
+          body: JSON.stringify({ action: 'reaction', ref: key, key, reaction }),
         })
         const json = await res.json()
         if (!res.ok) throw new Error(json.error ?? `Server error ${res.status}`)
@@ -129,7 +130,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
             ))}
           </div>
           <p className="text-xs text-[var(--text-tertiary)]">
-            Moves the game up or down within its tier, never to another one. A game with no tier yet gets its first from this.
+            Your rating of the game itself: rating it again after another play replaces it. It moves the game up or down within its tier, never to another one. A game with no tier yet gets its first from this.
           </p>
           {result && (
             <div className="text-xs rounded-md bg-[var(--bg-muted)] px-3 py-2 text-[var(--text-secondary)]" aria-live="polite">
