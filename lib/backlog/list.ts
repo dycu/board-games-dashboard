@@ -29,6 +29,33 @@ export function listsOf(item: BacklogItem): BacklogList[] {
   return [item.list ?? 'play']
 }
 
+// choochoo.games is one game on many maps. Items saved before that (one per map)
+// are merged into a single "Choo Choo" item: lists are unioned, the highest
+// parallel target kept, and it sits where the first map item was.
+export function mergeChoochooItems(items: BacklogItem[], gameName: string): BacklogItem[] {
+  const id = backlogId('choochoo', gameName)
+  const maps = items.filter(i => i.platform === 'choochoo')
+  if (maps.length === 0 || (maps.length === 1 && maps[0].id === id)) return items
+  const first = maps[0]
+  const targets = maps.map(m => m.parallelTarget ?? 0)
+  const parallelTarget = Math.max(...targets)
+  const merged: BacklogItem = {
+    id,
+    platform: 'choochoo',
+    gameName,
+    playUrl: 'https://www.choochoo.games/app/games/create',
+    addedAt: maps.map(m => m.addedAt).sort()[0] ?? first.addedAt,
+    lists: Array.from(new Set(maps.flatMap(listsOf))),
+    ...(parallelTarget > 1 && { parallelTarget }),
+  }
+  const out: BacklogItem[] = []
+  for (const i of items) {
+    if (i.platform !== 'choochoo') out.push(i)
+    else if (i === first) out.push(merged)
+  }
+  return out
+}
+
 export function backlogId(platform: Platform, gameName: string): string {
   return `${platform}:${gameName.toLowerCase().replace(/[^a-z0-9]/g, '')}`
 }

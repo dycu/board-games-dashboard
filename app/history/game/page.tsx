@@ -18,6 +18,7 @@ import InviteAgainButton from '@/components/InviteAgainButton'
 import TagEditor from '@/components/TagEditor'
 import { useGameTagsContext } from '@/components/GameTagsProvider'
 import { gameTagsOf, allGameTags } from '@/lib/gameTags/match'
+import VariantTag from '@/components/VariantTag'
 
 const RESULT_STYLE = {
   won: 'bg-green-50 text-green-700',
@@ -244,6 +245,7 @@ function GameHistory() {
                 <a key={g.id} href={g.gameUrl} target={platform === 'bga' ? '_self' : '_blank'} rel="noopener noreferrer"
                   className="flex items-center gap-2 px-3 py-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-border-hover)] text-sm">
                   <span className="truncate text-[var(--text-primary)]">{g.gameName}</span>
+                  {g.variant && <VariantTag variant={g.variant} />}
                   <span className="text-xs text-[var(--text-tertiary)]">{g.myTurn ? 'your turn' : `waiting for ${g.currentPlayer ?? 'others'}`} · {g.lastMoveAgo}</span>
                   {notes[g.id] && <span className="text-xs italic text-[var(--text-secondary)] truncate">✎ {notes[g.id]}</span>}
                 </a>

@@ -10,6 +10,7 @@ import HoldTooltip from './HoldTooltip'
 import PlayerHoverCard from './PlayerHoverCard'
 import ProgressBar from './ProgressBar'
 import TableMovesPopup from './TableMovesPopup'
+import VariantTag from './VariantTag'
 
 // Pin (always first in its section) and sink (always last) are opposite
 // ends of one priority scale, not two independent flags — null is neither.
@@ -438,6 +439,7 @@ export default function GameCard({ game, priority, onCyclePriority, onOpen, oppo
 
       <div className="flex items-center gap-1.5">
         <div className="font-semibold text-[14px] text-[var(--text-primary)] truncate">{game.gameName}</div>
+        {game.variant && <VariantTag variant={game.variant} />}
         <TableLabelEditor game={game} label={tableLabel} onSaveLabel={onSaveTableLabel} />
       </div>
 
@@ -515,6 +517,7 @@ export function GameCardCompact({ game, priority, onCyclePriority, onOpen, oppon
 
       <div className="flex items-center gap-1 min-w-0">
         <div className="font-medium text-xs text-[var(--text-primary)] truncate">{game.gameName}</div>
+        {game.variant && <VariantTag variant={game.variant} />}
         <TableLabelEditor game={game} label={tableLabel} onSaveLabel={onSaveTableLabel} compact />
       </div>
 
@@ -559,6 +562,7 @@ export function GameRow({ game, priority, onCyclePriority, onOpen, opponentSlowD
       <div className="min-w-[140px] flex-1 overflow-hidden">
         <div className="flex items-baseline gap-2">
           <span className="text-sm text-[var(--text-primary)] truncate">{game.gameName}</span>
+          {game.variant && <VariantTag variant={game.variant} />}
           <TableLabelEditor game={game} label={tableLabel} onSaveLabel={onSaveTableLabel} compact />
           {/* Just the text here — its own edit/delete icons are the compact
               NoteEditor below, shown at every width, not only md:inline */}

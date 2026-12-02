@@ -7,6 +7,7 @@ import { gameHistoryHref } from '@/lib/gameStats'
 import PlayerHoverCard from './PlayerHoverCard'
 import { GameTagBadge } from './GameCard'
 import { SMALL_BUTTON } from './GameLink'
+import VariantTag from './VariantTag'
 
 const RESULT_STYLE = {
   won: 'bg-green-50 text-green-700',
@@ -55,6 +56,7 @@ export default function FinishedGameCard({ game, action, details, tags }: Props)
               room) costs a little vertical space instead. */}
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <Link href={gameHistoryHref(game)} title="All your games of it" className="text-sm font-medium text-[var(--text-primary)] hover:text-[var(--accent)] hover:underline">{game.gameName}</Link>
+            {game.variant && <VariantTag variant={game.variant} />}
             <Result game={game} />
             {tags && <GameTagBadge tags={tags} small />}
           </div>

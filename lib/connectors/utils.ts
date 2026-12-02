@@ -69,6 +69,11 @@ export function formatTimeRemaining(sec: number): string {
   return `${m}m left`
 }
 
+// Every choochoo.games table is the same game on a different map, so plays,
+// history, tags, goals and the backlog all group under this one title; the map
+// itself travels as `variant` and is only shown on the cards.
+export const CHOOCHOO_GAME = 'Choo Choo'
+
 // choochoo.games map keys ("rust-belt", "SwedenRecycling") as a display name
 export function choochooGameType(key: string): string {
   return key

@@ -1,10 +1,11 @@
 import { kv } from '@vercel/kv'
-import { BacklogItem } from './list'
+import { BacklogItem, mergeChoochooItems } from './list'
+import { CHOOCHOO_GAME } from '../connectors/utils'
 
 const KEY = 'backlog:v1'
 
 export async function getBacklog(): Promise<BacklogItem[]> {
-  return (await kv.get<BacklogItem[]>(KEY)) ?? []
+  return mergeChoochooItems((await kv.get<BacklogItem[]>(KEY)) ?? [], CHOOCHOO_GAME)
 }
 
 export async function updateBacklog(fn: (list: BacklogItem[]) => BacklogItem[]): Promise<BacklogItem[]> {

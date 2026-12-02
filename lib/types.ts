@@ -16,6 +16,7 @@ export interface Game {
   platform: Platform
   gameName: string
   gameType?: string       // the game itself, when gameName is a player-set table title
+  variant?: string        // the map/scenario of a game that is one title across many (choochoo.games), shown on the card
   myTurn: boolean
   currentPlayer?: string  // whose turn when myTurn is false; omit if unavailable
   // True for a table I've created/joined that hasn't started yet — still
@@ -176,6 +177,7 @@ export interface FinishedGame {
   platform: Platform
   gameName: string
   gameType?: string    // the game itself, when gameName is a player-set table title
+  variant?: string     // the map/scenario of a game that is one title across many (choochoo.games), shown on the card
   completedAt: Date
   completedAgo: string // pre-formatted: "3h ago", "2 days ago"
   gameUrl: string

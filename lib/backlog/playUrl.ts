@@ -28,6 +28,9 @@ export async function resolvePlayUrl(
     if (panel) return panel
   }
 
+  // choochoo.games is one game; the map is chosen on its create page
+  if (input.platform === 'choochoo') return `${PLATFORM_URLS.choochoo}app/games/create`
+
   if ((CATALOG_PLATFORMS as Platform[]).includes(input.platform)) {
     try {
       const [best] = matchCatalog(input.gameName, await getCatalog(input.platform as CatalogPlatform))

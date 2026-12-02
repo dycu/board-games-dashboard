@@ -1,6 +1,6 @@
 import { request as httpsRequest } from 'https'
 import type { Game } from '@/lib/types'
-import { formatTimeAgo, choochooGameType, pendingLobbyText } from '@/lib/connectors/utils'
+import { formatTimeAgo, choochooGameType, pendingLobbyText, CHOOCHOO_GAME } from '@/lib/connectors/utils'
 
 export const dynamic = 'force-dynamic'
 
@@ -106,7 +106,8 @@ export async function GET() {
       id: `choochoo:${gameId}`,
       platform: 'choochoo',
       gameName: g.name ?? g.gameKey ?? 'Unknown',
-      gameType: g.gameKey ? choochooGameType(g.gameKey) : undefined,
+      gameType: CHOOCHOO_GAME,
+      ...(g.gameKey && { variant: choochooGameType(g.gameKey) }),
       myTurn: isMyTurn,
       lastMoveAt,
       lastMoveAgo: formatTimeAgo(lastMoveAt),
@@ -127,7 +128,8 @@ export async function GET() {
       id: `choochoo:${gameId}`,
       platform: 'choochoo',
       gameName: g.name ?? g.gameKey ?? 'Unknown',
-      gameType: g.gameKey ? choochooGameType(g.gameKey) : undefined,
+      gameType: CHOOCHOO_GAME,
+      ...(g.gameKey && { variant: choochooGameType(g.gameKey) }),
       myTurn: false,
       pending: true,
       currentPlayer: pendingLobbyText(joined, needed),

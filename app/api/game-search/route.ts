@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { CATALOG_PLATFORMS, getCatalog } from '@/lib/catalogs/cache'
 import { matchCatalog } from '@/lib/catalogs/match'
+import { CHOOCHOO_GAME } from '@/lib/connectors/utils'
 
 export async function GET(request: NextRequest) {
   const q = request.nextUrl.searchParams.get('q')?.trim() ?? ''
@@ -10,7 +11,10 @@ export async function GET(request: NextRequest) {
 
   const settled = await Promise.allSettled(
     CATALOG_PLATFORMS.map(async platform => {
-      const catalog = await getCatalog(platform)
+      // every choochoo map is the same game; the map is picked on its create page
+      const catalog = platform === 'choochoo'
+        ? [{ name: CHOOCHOO_GAME, url: 'https://www.choochoo.games/app/games/create' }]
+        : await getCatalog(platform)
       return matchCatalog(q, catalog).map(({ name, url }) => ({ name, url }))
     })
   )

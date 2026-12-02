@@ -20,6 +20,12 @@ describe('bgaSlugFromTableUrl', () => {
 describe('resolvePlayUrl', () => {
   beforeEach(() => catalog.mockReset())
 
+  it('sends choochoo to its create page, where the map is picked', async () => {
+    const url = await resolvePlayUrl({ platform: 'choochoo', gameName: 'Choo Choo' }, catalog)
+    expect(url).toBe('https://www.choochoo.games/app/games/create')
+    expect(catalog).not.toHaveBeenCalled()
+  })
+
   it('keeps a URL the client gave', async () => {
     const url = await resolvePlayUrl({ platform: 'yucata', gameName: 'X', playUrl: 'https://www.yucata.de/en/GameInfo/X' }, catalog)
     expect(url).toBe('https://www.yucata.de/en/GameInfo/X')

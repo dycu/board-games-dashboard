@@ -1,6 +1,6 @@
 import { request as httpsRequest } from 'https'
 import type { FinishedGame } from '@/lib/types'
-import { formatTimeAgo, choochooGameType } from '@/lib/connectors/utils'
+import { formatTimeAgo, choochooGameType, CHOOCHOO_GAME } from '@/lib/connectors/utils'
 import { resolveEndedTimes } from '@/lib/choochoo/endedAt'
 
 export const dynamic = 'force-dynamic'
@@ -101,7 +101,8 @@ export async function GET() {
       id: `choochoo:${gameId}`,
       platform: 'choochoo',
       gameName: g.name ?? g.gameKey ?? 'Unknown',
-      gameType: g.gameKey ? choochooGameType(g.gameKey) : undefined,
+      gameType: CHOOCHOO_GAME,
+      ...(g.gameKey && { variant: choochooGameType(g.gameKey) }),
       completedAt,
       completedAgo: completedAt.getTime() === 0 ? 'unknown' : formatTimeAgo(completedAt),
       gameUrl: `${BASE_URL}/app/games/${gameId}`,

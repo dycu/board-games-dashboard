@@ -1,4 +1,4 @@
-import { addItem, removeItem, reorderItems, backlogId, BacklogItem, listsOf, toggleList, setParallelTarget, BACKLOG_LISTS } from '../list'
+import { addItem, removeItem, reorderItems, backlogId, BacklogItem, listsOf, toggleList, setParallelTarget, BACKLOG_LISTS, mergeChoochooItems } from '../list'
 
 const item = (platform: BacklogItem['platform'], gameName: string): BacklogItem => ({
   id: backlogId(platform, gameName),
@@ -136,5 +136,33 @@ describe('setParallelTarget', () => {
     const list = [item('bga', 'A'), item('bga', 'B')]
     const result = setParallelTarget(list, list[0].id, 2)
     expect(result[1]).toBe(list[1])
+  })
+})
+
+describe('mergeChoochooItems', () => {
+  const item = (id: string, platform: 'choochoo' | 'bga', gameName: string, extra: object = {}): BacklogItem =>
+    ({ id, platform, gameName, playUrl: 'https://x', addedAt: '2026-01-01T00:00:00Z', ...extra })
+
+  it('merges per-map choochoo items into one Choo Choo item, unioning lists', () => {
+    const items = [
+      item('bga:arknova', 'bga', 'Ark Nova'),
+      item('choochoo:rustbelt', 'choochoo', 'Rust Belt', { lists: ['play'], addedAt: '2026-02-01T00:00:00Z' }),
+      item('choochoo:swedenrecycling', 'choochoo', 'Sweden Recycling', { lists: ['solo', 'play'], parallelTarget: 3, addedAt: '2026-01-05T00:00:00Z' }),
+    ]
+    const out = mergeChoochooItems(items, 'Choo Choo')
+    expect(out.map(i => i.id)).toEqual(['bga:arknova', 'choochoo:choochoo'])
+    const merged = out[1]
+    expect(merged.gameName).toBe('Choo Choo')
+    expect([...listsOf(merged)].sort()).toEqual(['play', 'solo'])
+    expect(merged.parallelTarget).toBe(3)
+    expect(merged.addedAt).toBe('2026-01-05T00:00:00Z')
+    expect(merged.playUrl).toBe('https://www.choochoo.games/app/games/create')
+  })
+
+  it('leaves the list untouched when there is no choochoo item, or it is already merged', () => {
+    const plain = [item('bga:arknova', 'bga', 'Ark Nova')]
+    expect(mergeChoochooItems(plain, 'Choo Choo')).toBe(plain)
+    const done = [item('choochoo:choochoo', 'choochoo', 'Choo Choo')]
+    expect(mergeChoochooItems(done, 'Choo Choo')).toBe(done)
   })
 })
