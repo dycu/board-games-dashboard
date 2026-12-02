@@ -9,7 +9,24 @@ import { addMySample } from '../responseTime/store'
 // several people is holding things up — so it's left unresolved rather than
 // guessed, and that game simply isn't counted toward anyone's response time.
 export function resolveOpponent(game: Pick<Game, 'currentPlayer' | 'players'>): string | undefined {
-  return game.currentPlayer ?? (game.players.length === 1 ? game.players[0] : undefined)
+  const waiting = waitingOn(game)
+  return waiting.length === 1 ? waiting[0] : undefined
+}
+
+// Who a waiting game is on. Games where several people act at once (Boardgamers.space,
+// BoardTogether) report currentPlayer as one joined text, "Ann, Bob, Cy": that is
+// several people, not one person called that. Told apart by every part being a
+// player of the table.
+export function waitingOn(game: Pick<Game, 'currentPlayer' | 'players'>): string[] {
+  return namesIn(game.currentPlayer, game.players) ?? (game.players.length === 1 ? [game.players[0]] : [])
+}
+
+// The player names in a currentPlayer-style text, or undefined when there is none
+export function namesIn(text: string | undefined, players: string[]): string[] | undefined {
+  if (!text) return undefined
+  if (players.includes(text)) return [text]
+  const parts = text.split(', ')
+  return parts.length > 1 && parts.every(p => players.includes(p)) ? parts : [text]
 }
 
 // Compares this fetch's myTurn against what was last observed, the same

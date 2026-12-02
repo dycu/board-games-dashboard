@@ -1,7 +1,7 @@
 jest.mock('@vercel/kv', () => ({ kv: { hgetall: jest.fn(), hset: jest.fn(), hdel: jest.fn(), get: jest.fn(), set: jest.fn() } }))
 
 import { kv } from '@vercel/kv'
-import { attachOpponentTracking } from '../track'
+import { attachOpponentTracking, resolveOpponent, waitingOn, namesIn } from '../track'
 import { Game } from '../../types'
 
 const watchStore = new Map<string, Record<string, unknown>>()
@@ -165,5 +165,34 @@ describe('attachOpponentTracking', () => {
       game('obg:1', false, { pending: true, currentPlayer: '1/2 joined — waiting for players', players: [] }),
     ])
     expect(watchStore.size).toBe(0)
+  })
+})
+
+describe('who a waiting game is on', () => {
+  const players = ['Ann', 'Bob', 'Cy']
+
+  it('is the one named player', () => {
+    expect(resolveOpponent({ currentPlayer: 'Bob', players })).toBe('Bob')
+    expect(waitingOn({ currentPlayer: 'Bob', players })).toEqual(['Bob'])
+  })
+
+  it('is nobody in particular when several act at once, never a joined name', () => {
+    expect(resolveOpponent({ currentPlayer: 'Ann, Bob', players })).toBeUndefined()
+    expect(waitingOn({ currentPlayer: 'Ann, Bob', players })).toEqual(['Ann', 'Bob'])
+  })
+
+  it('keeps a single name that happens to contain a comma', () => {
+    expect(resolveOpponent({ currentPlayer: 'Ann, the Great', players: ['Ann, the Great', 'Bob'] })).toBe('Ann, the Great')
+  })
+
+  it('falls back to the sole other player of a two-player game', () => {
+    expect(resolveOpponent({ currentPlayer: undefined, players: ['Ann'] })).toBe('Ann')
+    expect(resolveOpponent({ currentPlayer: undefined, players })).toBeUndefined()
+  })
+
+  it('namesIn splits only a text made of the table\'s own players', () => {
+    expect(namesIn('Ann, Cy', players)).toEqual(['Ann', 'Cy'])
+    expect(namesIn('Ann, Zed', players)).toEqual(['Ann, Zed'])
+    expect(namesIn(undefined, players)).toBeUndefined()
   })
 })

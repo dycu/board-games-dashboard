@@ -127,4 +127,40 @@ describe('attachPerPlayerMoveCounts', () => {
     expect(watchStore.get('pptrack-watch:v1:obg')).toEqual({ 'obg:1': { myTurn: false, opponentName: 'alice' } })
     expect(daysStore.size).toBe(0) // first time seen as an active game — nothing credited yet, same as any other
   })
+
+  describe('several people acting at once', () => {
+    const players = ['Ann', 'Bob', 'Cy']
+    const day = () => (daysStore.get('pptrack-days:v1:obg') as Record<string, Record<string, Record<string, number>>>)?.['obg:1']?.[TODAY]
+
+    it('does not take "Ann, Bob, Cy" for one person: it is tracked as a list', async () => {
+      await attachPerPlayerMoveCounts('obg', [game('obg:1', false, { players, currentPlayer: 'Ann, Bob, Cy' })])
+      expect(watchStore.get('pptrack-watch:v1:obg')).toEqual({ 'obg:1': { myTurn: false, opponentName: undefined, waiting: ['Ann', 'Bob', 'Cy'] } })
+      expect(daysStore.size).toBe(0)
+    })
+
+    it('credits whoever drops off the list, one by one, and never a joined name', async () => {
+      watchStore.set('pptrack-watch:v1:obg', { 'obg:1': { myTurn: false, waiting: ['Ann', 'Bob', 'Cy'] } })
+      await attachPerPlayerMoveCounts('obg', [game('obg:1', false, { players, currentPlayer: 'Ann, Cy' })])
+      expect(day()).toEqual({ Bob: 1 })
+      expect(watchStore.get('pptrack-watch:v1:obg')).toEqual({ 'obg:1': { myTurn: false, opponentName: undefined, waiting: ['Ann', 'Cy'] } })
+    })
+
+    it('credits everyone left on the list once it is my turn again', async () => {
+      watchStore.set('pptrack-watch:v1:obg', { 'obg:1': { myTurn: false, waiting: ['Ann', 'Cy'] } })
+      await attachPerPlayerMoveCounts('obg', [game('obg:1', true, { players })])
+      expect(day()).toEqual({ Ann: 1, Cy: 1 })
+    })
+
+    it('reads an entry stored before lists existed, whose opponentName is the joined text', async () => {
+      watchStore.set('pptrack-watch:v1:obg', { 'obg:1': { myTurn: false, opponentName: 'Ann, Bob, Cy' } })
+      await attachPerPlayerMoveCounts('obg', [game('obg:1', false, { players, currentPlayer: 'Cy' })])
+      expect(day()).toEqual({ Ann: 1, Bob: 1 })
+    })
+
+    it('adding someone to the list credits nobody', async () => {
+      watchStore.set('pptrack-watch:v1:obg', { 'obg:1': { myTurn: false, opponentName: 'Ann' } })
+      await attachPerPlayerMoveCounts('obg', [game('obg:1', false, { players, currentPlayer: 'Ann, Bob' })])
+      expect(daysStore.size).toBe(0)
+    })
+  })
 })

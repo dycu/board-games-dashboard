@@ -1,6 +1,6 @@
 import { Game, Platform } from '../types'
 import { todayKey } from '../moveCounts/track'
-import { resolveOpponent } from '../opponents/track'
+import { resolveOpponent, waitingOn, namesIn } from '../opponents/track'
 import { PerPlayerWatchEntry, GameDayCounts, getWatch, putWatch, deleteWatch, getGameDays, putDays, deleteDays } from './store'
 
 // Fallback credits for a 3+ player game with no reported currentPlayer —
@@ -18,6 +18,8 @@ export const OPPONENTS_KEY = 'opponents'
 // opponent changing mid-wait without myTurn flipping at all, in a 3+
 // player game that does report who's up) credit whichever opponent was
 // being waited on, or OPPONENTS_KEY when that was never resolved.
+const sameNames = (a: string[], b: string[]) => a.length === b.length && a.every(n => b.includes(n))
+
 function reconcile(prevWatch: Record<string, PerPlayerWatchEntry>, games: Game[]): {
   all: Record<string, PerPlayerWatchEntry>
   changed: Record<string, PerPlayerWatchEntry>
@@ -35,9 +37,15 @@ function reconcile(prevWatch: Record<string, PerPlayerWatchEntry>, games: Game[]
   for (const g of games) {
     const prev = prevWatch[g.id]
     const opponentName = resolveOpponent(g)
+    const waiting = waitingOn(g)
+    // several people at once is stored as a list; one person (or nobody known) keeps the old shape
+    const entryFor = (myTurn: boolean): PerPlayerWatchEntry => ({ myTurn, opponentName, ...(waiting.length > 1 && { waiting }) })
+    // who the previous fetch was waiting on, including entries stored before lists existed
+    // (whose opponentName may be a joined "Ann, Bob" text)
+    const prevWaiting = prev ? (prev.waiting ?? namesIn(prev.opponentName, g.players) ?? []) : []
 
     if (!prev) {
-      const fresh: PerPlayerWatchEntry = { myTurn: g.myTurn, opponentName }
+      const fresh = entryFor(g.myTurn)
       all[g.id] = fresh
       changed[g.id] = fresh
       // The very first time this tracker sees a table, lib/moveCounts/
@@ -52,12 +60,14 @@ function reconcile(prevWatch: Record<string, PerPlayerWatchEntry>, games: Game[]
     }
 
     if (prev.myTurn === g.myTurn) {
-      // Mid-wait handoff: the previous opponent's move just completed even
-      // though myTurn itself never flipped (a 3+ player game that reports
-      // currentPlayer, moving on to someone else without coming back to me).
-      if (!prev.myTurn && opponentName !== undefined && opponentName !== prev.opponentName) {
-        credit(g.id, prev.opponentName ?? OPPONENTS_KEY)
-        const next: PerPlayerWatchEntry = { myTurn: prev.myTurn, opponentName }
+      // Mid-wait handoff: someone on the previous list is no longer on it, so their
+      // move just completed even though myTurn itself never flipped (a 3+ player
+      // game that reports who is up, or several acting at once and finishing one by one).
+      if (!prev.myTurn && waiting.length > 0 && !sameNames(prevWaiting, waiting)) {
+        const left = prevWaiting.filter(n => !waiting.includes(n))
+        if (prevWaiting.length === 0) credit(g.id, OPPONENTS_KEY)
+        else for (const n of left) credit(g.id, n)
+        const next = entryFor(prev.myTurn)
         all[g.id] = next
         changed[g.id] = next
       } else {
@@ -66,8 +76,11 @@ function reconcile(prevWatch: Record<string, PerPlayerWatchEntry>, games: Game[]
       continue
     }
 
-    credit(g.id, prev.myTurn ? ME_KEY : (prev.opponentName ?? OPPONENTS_KEY))
-    const next: PerPlayerWatchEntry = { myTurn: g.myTurn, opponentName }
+    if (prev.myTurn) credit(g.id, ME_KEY)
+    // it is my turn again: everyone who was being waited on has moved
+    else if (prevWaiting.length > 0) for (const n of prevWaiting) credit(g.id, n)
+    else credit(g.id, OPPONENTS_KEY)
+    const next = entryFor(g.myTurn)
     all[g.id] = next
     changed[g.id] = next
   }

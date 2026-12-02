@@ -209,7 +209,23 @@ export function summarizeMoves(days: GameDays | null): MovesSummary | null {
   return { total, mine, others: total - mine, activeDays: dates.length, perActiveDay: Math.round((total / dates.length) * 10) / 10, busiest }
 }
 
-export function TableMovesView({ days, error }: { days: GameDays | null; error: string | null }) {
+// Moves recorded before several people acting at once was understood were credited
+// to a joined name ("Ann, Bob, Cy"): not a person, so they count as unresolved.
+export function mergeCombinedKeys(days: GameDays): GameDays {
+  const out: GameDays = {}
+  for (const [date, counts] of Object.entries(days)) {
+    const merged: DayCounts = {}
+    for (const [key, n] of Object.entries(counts)) {
+      const k = key.includes(', ') ? OPPONENTS_KEY : key
+      merged[k] = (merged[k] ?? 0) + n
+    }
+    out[date] = merged
+  }
+  return out
+}
+
+export function TableMovesView({ days: rawDays, error }: { days: GameDays | null; error: string | null }) {
+  const days = rawDays && mergeCombinedKeys(rawDays)
   const hasHistory = days !== null && Object.keys(days).length > 0
   return (
     <>

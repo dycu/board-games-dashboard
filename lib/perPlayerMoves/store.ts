@@ -8,6 +8,9 @@ import { Platform } from '../types'
 export interface PerPlayerWatchEntry {
   myTurn: boolean
   opponentName?: string
+  // Set only when several people are being waited on at once (see waitingOn): who
+  // is left to move, so each one who drops off the list can be credited
+  waiting?: string[]
 }
 
 // date (YYYY-MM-DD, same 5am-5am Europe/Warsaw day as the rest of

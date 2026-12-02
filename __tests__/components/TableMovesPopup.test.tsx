@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import TableMovesPopup from '@/components/TableMovesPopup'
+import TableMovesPopup, { mergeCombinedKeys } from '@/components/TableMovesPopup'
 import { Game } from '@/lib/types'
 
 const game: Game = {
@@ -86,5 +86,16 @@ describe('TableMovesPopup', () => {
     await waitFor(() => expect(screen.getByText(/No moves recorded yet/)).toBeInTheDocument())
     fireEvent.scroll(window)
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('mergeCombinedKeys', () => {
+  it('counts moves credited to a joined name ("Ann, Bob") as unresolved, not as a person', () => {
+    const merged = mergeCombinedKeys({
+      '2026-11-23': { me: 3, Ann: 2, 'Ann, Bob': 1, 'Ann, Bob, Cy': 2 },
+      '2026-11-24': { me: 1, Bob: 1 },
+    })
+    expect(merged['2026-11-23']).toEqual({ me: 3, Ann: 2, opponents: 3 })
+    expect(merged['2026-11-24']).toEqual({ me: 1, Bob: 1 })
   })
 })
