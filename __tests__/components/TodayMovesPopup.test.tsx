@@ -13,12 +13,12 @@ function game(id: string, overrides: Partial<Game> = {}): Game {
   }
 }
 
-function Harness({ games, onClose }: { games: Game[]; onClose: () => void }) {
+function Harness({ games, finishedTodayCount, onClose }: { games: Game[]; finishedTodayCount?: number; onClose: () => void }) {
   const anchorRef = useRef<HTMLButtonElement>(null)
   return (
     <div>
       <button ref={anchorRef}>trigger</button>
-      <TodayMovesPopup games={games} anchorRef={anchorRef} onClose={onClose} />
+      <TodayMovesPopup games={games} finishedTodayCount={finishedTodayCount} anchorRef={anchorRef} onClose={onClose} />
     </div>
   )
 }
@@ -56,5 +56,16 @@ describe('TodayMovesPopup', () => {
     render(<Harness games={[game('1', { moveCountToday: 3 })]} onClose={onClose} />)
     await userEvent.click(screen.getByRole('button', { name: /close/i }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows games finished today separately from each active game's own count", () => {
+    render(<Harness games={[game('1', { gameName: 'Still Going', moveCountToday: 2 })]} finishedTodayCount={5} onClose={() => {}} />)
+    expect(screen.getByText('Games finished today')).toBeInTheDocument()
+    expect(screen.getByText('5')).toBeInTheDocument()
+  })
+
+  it('does not say "no moves" when only finished games moved today', () => {
+    render(<Harness games={[]} finishedTodayCount={3} onClose={() => {}} />)
+    expect(screen.queryByText(/No moves yet today/)).not.toBeInTheDocument()
   })
 })

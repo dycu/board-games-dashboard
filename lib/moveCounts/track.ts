@@ -83,7 +83,20 @@ export async function attachMoveCounts(platform: Platform, games: Game[]): Promi
     const { all, changed, closedDays } = reconcile(prev, relevant, today)
 
     const vanished = Object.keys(prev).filter(id => !(id in all))
-    await Promise.all([putMoveCounts(platform, changed), deleteMoveCounts(platform, vanished), addToMoveCountHistory(closedDays)])
+    // A game almost never finishes exactly on the 5am boundary, so most
+    // finished games drop out of the live list mid-day, while their final
+    // entry still sits on today's date — closedDays above only catches a
+    // day *rolling over* while the game is still tracked, so a vanished
+    // game's moves were simply discarded here, never reaching history and
+    // vanishing from the live "moves today" sum the instant the game ended.
+    const finishedToday = vanished
+      .map(id => prev[id])
+      .map(entry => ({ date: entry.todayDate, count: entry.todayCount }))
+    await Promise.all([
+      putMoveCounts(platform, changed),
+      deleteMoveCounts(platform, vanished),
+      addToMoveCountHistory([...closedDays, ...finishedToday]),
+    ])
 
     return games.map(g => {
       if (g.platform !== platform) return g

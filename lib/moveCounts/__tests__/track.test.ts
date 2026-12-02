@@ -139,6 +139,27 @@ describe('attachMoveCounts', () => {
     expect(tracked.get('movecounts:v1:obg')).toEqual({})
   })
 
+  it("credits today's history with a game's final count when it finishes mid-day, not just on a date rollover", async () => {
+    tracked.set('movecounts:v1:obg', { 'obg:1': { myTurn: true, todayDate: TODAY, todayCount: 3 } })
+    await attachMoveCounts('obg', [])
+    expect(tracked.get('movecounts-history:v1')).toEqual({ [TODAY]: 3 })
+  })
+
+  it('does not credit history for a finished game that never had any moves today', async () => {
+    tracked.set('movecounts:v1:obg', { 'obg:1': { myTurn: true, todayDate: TODAY, todayCount: 0 } })
+    await attachMoveCounts('obg', [])
+    expect(tracked.get('movecounts-history:v1')).toBeUndefined()
+  })
+
+  it('sums a rolled-over day and a same-day finish into one history credit', async () => {
+    tracked.set('movecounts:v1:obg', {
+      'obg:1': { myTurn: false, todayDate: YESTERDAY, todayCount: 3 },
+      'obg:2': { myTurn: true, todayDate: TODAY, todayCount: 4 },
+    })
+    await attachMoveCounts('obg', [game('obg:1', false)])
+    expect(tracked.get('movecounts-history:v1')).toEqual({ [YESTERDAY]: 3, [TODAY]: 4 })
+  })
+
   it('leaves other platforms\' games untouched', async () => {
     const other = game('bga:1', true, { platform: 'bga' })
     const result = await attachMoveCounts('obg', [other])

@@ -17,6 +17,7 @@ import TopNav from './TopNav'
 import TodayMovesPopup from './TodayMovesPopup'
 import InviteAgainButton from './InviteAgainButton'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
+import { todayKey } from '@/lib/moveCounts/track'
 import { storeOpenedNow } from '@/lib/dismissal'
 import { useAutoAnimate } from '@formkit/auto-animate/react'
 
@@ -122,7 +123,19 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
   // (see GameCard) — a whole-card wash competed with the deadline/slow-
   // opponent border and background for attention, for a signal that
   // matters less than either.
-  const totalMoveCountToday = visible.reduce((sum, g) => sum + (g.moveCountToday ?? 0), 0)
+  // A game that already finished today no longer has a moveCountToday of
+  // its own to sum above (lib/moveCounts/track.ts stops tracking it the
+  // moment it drops out of the live list) — its final count is credited
+  // server-side to today's history entry instead, so it's added in here
+  // rather than being silently missing from "today" until the game ends.
+  const [finishedTodayCount, setFinishedTodayCount] = useState(0)
+  useEffect(() => {
+    fetch('/api/move-count-history')
+      .then(r => r.json())
+      .then(json => setFinishedTodayCount(json.history?.[todayKey()] ?? 0))
+      .catch(() => {})
+  }, [data.fetchedAt])
+  const totalMoveCountToday = visible.reduce((sum, g) => sum + (g.moveCountToday ?? 0), 0) + finishedTodayCount
   const [todayMovesOpen, setTodayMovesOpen] = useState(false)
   const todayMovesBtnRef = useRef<HTMLButtonElement>(null)
   const countByPlatform = Object.fromEntries(
@@ -371,7 +384,7 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
             🔥 {totalMoveCountToday}{' '}today
           </button>
           {todayMovesOpen && (
-            <TodayMovesPopup games={visible} anchorRef={todayMovesBtnRef} onClose={() => setTodayMovesOpen(false)} />
+            <TodayMovesPopup games={visible} finishedTodayCount={finishedTodayCount} anchorRef={todayMovesBtnRef} onClose={() => setTodayMovesOpen(false)} />
           )}
         </>
       )}

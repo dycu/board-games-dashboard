@@ -7,7 +7,7 @@ import { useAnchoredPopover } from '@/hooks/useAnchoredPopover'
 // Opened from the nav's "🔥 N today" total — every game with a move today,
 // busiest first, so it reads as a quick "where did today's moves go"
 // instead of just the one aggregate number.
-export default function TodayMovesPopup({ games, anchorRef, onClose }: { games: Game[]; anchorRef: RefObject<HTMLElement | null>; onClose: () => void }) {
+export default function TodayMovesPopup({ games, finishedTodayCount = 0, anchorRef, onClose }: { games: Game[]; finishedTodayCount?: number; anchorRef: RefObject<HTMLElement | null>; onClose: () => void }) {
   const { panelRef, pos, width, margin } = useAnchoredPopover(anchorRef, onClose, { heightEstimate: 320 })
   if (!pos) return null
 
@@ -25,7 +25,7 @@ export default function TodayMovesPopup({ games, anchorRef, onClose }: { games: 
         <h2 className="text-sm font-semibold text-[var(--text-primary)]">Moves today</h2>
         <button onClick={onClose} aria-label="Close" className="shrink-0 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] leading-none">✕</button>
       </div>
-      {sorted.length === 0 ? (
+      {sorted.length === 0 && finishedTodayCount === 0 ? (
         <p className="text-xs text-[var(--text-tertiary)] py-4 text-center">No moves yet today.</p>
       ) : (
         <ul className="flex flex-col gap-1 max-h-80 overflow-y-auto">
@@ -47,6 +47,12 @@ export default function TodayMovesPopup({ games, anchorRef, onClose }: { games: 
               </a>
             </li>
           ))}
+          {finishedTodayCount > 0 && (
+            <li className="flex items-center justify-between gap-2 text-xs px-1.5 py-1 text-[var(--text-tertiary)]">
+              <span>Games finished today</span>
+              <span className="shrink-0 font-semibold tabular-nums text-orange-600">{finishedTodayCount}</span>
+            </li>
+          )}
         </ul>
       )}
     </div>
