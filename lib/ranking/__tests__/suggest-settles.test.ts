@@ -41,7 +41,6 @@ it('runs out of suggestions once the duels have nothing new to say, and keeps th
     counts.push(suggestions.length)
     for (const s of suggestions) tiers[s.key] = s.to
   }
-  // eslint-disable-next-line no-console
   console.log(`suggestions per round: ${counts.join(', ')}; Top ${start} → ${size('top')} of ${N}`)
   // the late rounds ask for (almost) nothing, and Top has not run away
   expect(Math.max(...counts.slice(-2))).toBeLessThanOrEqual(2)
