@@ -1,5 +1,6 @@
 import { kv } from '@vercel/kv'
 import { Platform } from '../types'
+import { isLobbyStatusText } from '../connectors/utils'
 
 // Keyed by platform + the name as that platform spells it — no cross-platform
 // identity matching (the same person under different usernames on two sites
@@ -33,7 +34,10 @@ function key(platform: Platform): string {
 }
 
 export async function getOpponents(platform: Platform): Promise<Record<string, OpponentEntry>> {
-  return (await kv.hgetall<Record<string, OpponentEntry>>(key(platform))) ?? {}
+  const all = (await kv.hgetall<Record<string, OpponentEntry>>(key(platform))) ?? {}
+  // Stale entries written when a lobby's "1/4 joined — waiting to start"
+  // status was mistaken for an opponent's name — see isLobbyStatusText
+  return Object.fromEntries(Object.entries(all).filter(([name]) => !isLobbyStatusText(name)))
 }
 
 export async function putOpponents(platform: Platform, entries: Record<string, OpponentEntry>): Promise<void> {

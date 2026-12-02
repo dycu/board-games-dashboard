@@ -167,3 +167,15 @@ describe('attachOpponentTracking', () => {
     expect(watchStore.size).toBe(0)
   })
 })
+
+describe('getOpponents', () => {
+  it('drops stale entries whose "name" is a lobby status blurb', async () => {
+    const { getOpponents } = await import('../store')
+    ;(kv.hgetall as jest.Mock).mockResolvedValue({
+      Alice: { tags: [], responseSamples: [60] },
+      '1/4 joined — waiting to start': { tags: [], responseSamples: [60] },
+      '1 joined — waiting for players': { tags: [], responseSamples: [60] },
+    })
+    expect(Object.keys(await getOpponents('obg'))).toEqual(['Alice'])
+  })
+})
