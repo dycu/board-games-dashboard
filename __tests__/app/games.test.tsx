@@ -63,6 +63,23 @@ describe('GamesPage', () => {
     expect(JSON.parse(post[1].body)).toMatchObject({ platform: 'bga', gameName: 'Gaia Project', list: 'play' })
   })
 
+  it('shows each ranked title\'s tier as a badge and filters by tier', async () => {
+    currentFinishedGames = [fg('1', 'bga', 'Gaia Project'), fg('2', 'yucata', 'Navegador')]
+    mockFetch()
+    const base = global.fetch as jest.Mock
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/ranking') return { ok: true, json: async () => ({ tiers: { 'bga:gaia project': 'top', 'yucata:navegador': 'okay' }, duels: [], reviewed: {} }) }
+      return base(url, init)
+    }) as unknown as typeof fetch
+    renderPage()
+    expect(await screen.findByText('Gaia Project')).toBeInTheDocument()
+    expect(await screen.findByText('Top')).toBeInTheDocument()
+    expect(screen.getByText('Okay', { selector: 'span' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Okay' }))
+    expect(screen.queryByText('Gaia Project')).toBeNull()
+    expect(screen.getByText('Navegador')).toBeInTheDocument()
+  })
+
   it('filters by a search term', async () => {
     currentFinishedGames = [fg('1', 'bga', 'Gaia Project'), fg('2', 'yucata', 'Navegador')]
     mockFetch()

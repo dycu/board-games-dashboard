@@ -1,16 +1,28 @@
 // Pairwise game ranking. Every answer is a logged duel ("A over B", or a tie);
 // ratings are always recomputed from the whole log (Bradley-Terry fit), so an
 // undo is just dropping the last entry and contradictions average out instead
-// of breaking anything. A tier (Great / Good / Okay) is only a soft prior —
-// one virtual duel against a neutral phantom — that gets a game roughly into
-// place before any real duel, and is outweighed as duels accumulate.
+// of breaking anything.
+//
+// Tiers form a ladder (Top picks > Great > Good > Okay). A higher tier always
+// ranks above a lower one; the duels order the games *within* a tier. Any tier
+// can be refined whenever you like: split it (promote its best games a step up)
+// or order it with duels. A tier also acts as a soft prior for the rating fit —
+// one virtual duel against a neutral phantom.
 
-export type Tier = 'great' | 'good' | 'okay'
-export const TIERS: Tier[] = ['great', 'good', 'okay']
-const TIER_VALUE: Record<Tier, number> = { great: 0, good: 1, okay: 2 }
+export type Tier = 'top' | 'great' | 'good' | 'okay'
+export const TIERS: Tier[] = ['top', 'great', 'good', 'okay'] // best first
+export const TIER_LABELS: Record<Tier, string> = { top: 'Top picks', great: 'Great', good: 'Good', okay: 'Okay' }
+export const TIER_SHORT: Record<Tier, string> = { top: 'Top', great: 'Great', good: 'Good', okay: 'Okay' }
+const TIER_VALUE: Record<Tier, number> = { top: 0, great: 1, good: 2, okay: 3 }
 // Outcome of the virtual duel against the phantom (1 = the game wins). Kept
 // off 0/1 so a strength can never collapse to zero or infinity.
-const TIER_PRIOR: Record<Tier, number> = { great: 0.9, good: 0.5, okay: 0.1 }
+const TIER_PRIOR: Record<Tier, number> = { top: 0.97, great: 0.9, good: 0.5, okay: 0.1 }
+
+// The tier one step up, or null from the top
+export function tierAbove(t: Tier): Tier | null {
+  const i = TIERS.indexOf(t)
+  return i > 0 ? TIERS[i - 1] : null
+}
 
 export interface Duel {
   a: string
@@ -28,6 +40,7 @@ export interface RatedGame {
   confidence: Confidence
   rank: number // 1 = best
   score: number // 1..10, spread by rank percentile
+  tier?: Tier
 }
 
 const ITERATIONS = 60
@@ -94,7 +107,8 @@ function confidenceOf(duelCount: number): Confidence {
   return duelCount >= 8 ? 'high' : duelCount >= 3 ? 'medium' : 'low'
 }
 
-// Ranked best-first. A game is only rated once it has a tier or a duel.
+// Ranked best-first: by tier, then by rating within the tier. A game is only
+// rated once it has a tier or a duel.
 export function rate(keys: string[], duels: Duel[], tiers: Record<string, Tier>): RatedGame[] {
   const known = keys.filter(k => tiers[k] || duels.some(d => d.a === k || d.b === k))
   if (known.length === 0) return []
@@ -105,10 +119,12 @@ export function rate(keys: string[], duels: Duel[], tiers: Record<string, Tier>)
     se: 1 / Math.sqrt(f.info.get(key)!),
     duels: f.duels.get(key)!,
   }))
-  rated.sort((x, y) => y.rating - x.rating || x.key.localeCompare(y.key))
+  const tierValue = (k: string) => (tiers[k] ? TIER_VALUE[tiers[k]] : 1.5)
+  rated.sort((x, y) => tierValue(x.key) - tierValue(y.key) || y.rating - x.rating || x.key.localeCompare(y.key))
   const n = rated.length
   return rated.map((r, i) => ({
     ...r,
+    ...(tiers[r.key] && { tier: tiers[r.key] }),
     confidence: confidenceOf(r.duels),
     rank: i + 1,
     score: n === 1 ? 5.5 : Math.round((1 + 9 * (1 - i / (n - 1))) * 10) / 10,
@@ -124,9 +140,10 @@ export function withoutGame(duels: Duel[], key: string): Duel[] {
 const pairId = (a: string, b: string) => (a < b ? `${a}\n${b}` : `${b}\n${a}`)
 
 // The most informative next duel: similar ratings (a coin-flip teaches most)
-// between games whose position is still uncertain. Games never get compared
-// across more than one tier step (Great vs Okay is never in doubt). Pairs
-// already answered are skipped until every pair has been, then allowed again.
+// between games whose position is still uncertain. Games are only compared
+// within their own tier, since a higher tier always ranks above a lower one and
+// a duel across tiers could not change the order. Pairs already answered are
+// skipped until every pair has been, then allowed again.
 export function nextPair(
   keys: string[],
   duels: Duel[],
@@ -142,7 +159,7 @@ export function nextPair(
   for (let i = 0; i < keys.length; i++) {
     for (let j = i + 1; j < keys.length; j++) {
       const a = keys[i], b = keys[j]
-      if (tiers[a] && tiers[b] && Math.abs(TIER_VALUE[tiers[a]] - TIER_VALUE[tiers[b]]) > 1) continue
+      if (tiers[a] !== tiers[b]) continue
       const pa = f.strength.get(a)!, pb = f.strength.get(b)!
       const pWin = pa / (pa + pb)
       const uncertainty = 1 / f.info.get(a)! + 1 / f.info.get(b)!

@@ -17,6 +17,8 @@ import TagFilterChips from '@/components/TagFilterChips'
 import TagEditor from '@/components/TagEditor'
 import HistoryLink from '@/components/HistoryLink'
 import BacklogListChips from '@/components/BacklogListChips'
+import TierBadge from '@/components/TierBadge'
+import { Tier, TIERS, TIER_LABELS } from '@/lib/ranking/rating'
 import Pagination, { usePagination } from '@/components/Pagination'
 
 const BADGE_FALLBACK = 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
@@ -70,6 +72,7 @@ export default function GamesPage() {
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [untaggedOnly, setUntaggedOnly] = useState(false)
   const [sort, setSort] = useState<GamesSort>('name')
+  const [tierFilter, setTierFilter] = useState<Tier | 'none' | null>(null) // null = every tier
 
   const platformsPresent = Object.keys(PLATFORM_LABELS) as Platform[] // every site, fixed order
   const selectedPlatforms = platformFilter ?? platformsPresent
@@ -77,10 +80,12 @@ export default function GamesPage() {
 
   const q = search.trim().toLowerCase()
   const scoreOf = (g: PlayedGame) => ranking.byKey.get(playedKey(g))?.score ?? null
+  const tierOf = (g: PlayedGame): Tier | undefined => ranking.tiers[playedKey(g)]
   const visible = useMemo(() => {
     const filtered = games
     .filter(g => selectedPlatforms.includes(g.platform))
     .filter(g => !q || g.gameName.toLowerCase().includes(q))
+    .filter(g => tierFilter === null || (tierFilter === 'none' ? !tierOf(g) : tierOf(g) === tierFilter))
     .filter(g => {
       const tags = gameTagsOf(gameTags.byPlatform, g.platform, g.gameName)
       if (untaggedOnly) return tags.length === 0
@@ -91,8 +96,8 @@ export default function GamesPage() {
     return sortPlayed(filtered, 'name').sort((a, b) => (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1))
   },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [games, selectedPlatforms, q, untaggedOnly, tagFilter, gameTags.byPlatform, sort, ranking.byKey])
-  const paging = usePagination(visible, 50, `${q}|${sort}|${tagFilter}|${untaggedOnly}|${selectedPlatforms.join(',')}`)
+  [games, selectedPlatforms, q, untaggedOnly, tagFilter, tierFilter, gameTags.byPlatform, sort, ranking.byKey, ranking.tiers])
+  const paging = usePagination(visible, 50, `${q}|${sort}|${tagFilter}|${tierFilter}|${untaggedOnly}|${selectedPlatforms.join(',')}`)
 
   const loading = backlog.items === null && !finished.data && finished.isLoading
 
@@ -118,6 +123,14 @@ export default function GamesPage() {
               {label}
             </button>
           ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 mb-2" role="group" aria-label="Filter by tier">
+          <span className="text-xs text-[var(--text-tertiary)] mr-0.5">Tier</span>
+          <button onClick={() => setTierFilter(null)} aria-pressed={tierFilter === null} className={pill(tierFilter === null)}>All</button>
+          {TIERS.map(t => (
+            <button key={t} onClick={() => setTierFilter(t)} aria-pressed={tierFilter === t} className={pill(tierFilter === t)}>{TIER_LABELS[t]}</button>
+          ))}
+          <button onClick={() => setTierFilter('none')} aria-pressed={tierFilter === 'none'} className={pill(tierFilter === 'none')}>Not ranked</button>
         </div>
         <div className="flex flex-wrap items-center gap-2 mb-4">
           <TagFilterChips tags={allTags} selected={tagFilter} onChange={t => { setTagFilter(t); if (t) setUntaggedOnly(false) }} />
@@ -145,6 +158,7 @@ export default function GamesPage() {
                   <p className="text-sm text-[var(--text-primary)] truncate">{g.gameName}</p>
                   <p className="text-xs text-[var(--text-tertiary)]">{playedNote(g)}</p>
                 </div>
+                {tierOf(g) && <TierBadge tier={tierOf(g)!} />}
                 {scoreOf(g) !== null && (
                   <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-[var(--bg-muted)] text-[var(--text-primary)] border border-[var(--border-default)]" title="Score from your pairwise ranking (Rank tab)">
                     ★ {scoreOf(g)!.toFixed(1)}

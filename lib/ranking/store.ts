@@ -5,10 +5,14 @@ import { Duel, Tier, TIERS, withoutGame } from './rating'
 // (undo pops the last one); ratings are always recomputed from it.
 const TIERS_KEY = 'ranking:v1:tiers'
 const DUELS_KEY = 'ranking:v1:duels'
+// game key -> the tier it was last reviewed in during a "split this tier" pass,
+// so a pass can be stopped and resumed without showing the same games again
+const REVIEWED_KEY = 'ranking:v1:reviewed'
 
 export interface RankingState {
   tiers: Record<string, Tier>
   duels: Duel[]
+  reviewed: Record<string, Tier>
 }
 
 export function isTier(v: unknown): v is Tier {
@@ -16,16 +20,22 @@ export function isTier(v: unknown): v is Tier {
 }
 
 export async function getRanking(): Promise<RankingState> {
-  const [tiers, duels] = await Promise.all([
+  const [tiers, duels, reviewed] = await Promise.all([
     kv.hgetall<Record<string, Tier>>(TIERS_KEY),
     kv.lrange<Duel>(DUELS_KEY, 0, -1),
+    kv.hgetall<Record<string, Tier>>(REVIEWED_KEY),
   ])
-  return { tiers: tiers ?? {}, duels: duels ?? [] }
+  return { tiers: tiers ?? {}, duels: duels ?? [], reviewed: reviewed ?? {} }
 }
 
 export async function setTier(key: string, tier: Tier | null): Promise<void> {
   if (tier === null) await kv.hdel(TIERS_KEY, key)
   else await kv.hset(TIERS_KEY, { [key]: tier })
+}
+
+export async function setReviewed(key: string, tier: Tier | null): Promise<void> {
+  if (tier === null) await kv.hdel(REVIEWED_KEY, key)
+  else await kv.hset(REVIEWED_KEY, { [key]: tier })
 }
 
 export async function addDuel(duel: Duel): Promise<void> {
@@ -36,6 +46,7 @@ export async function addDuel(duel: Duel): Promise<void> {
 // since a list can't delete from the middle)
 export async function resetGame(key: string): Promise<void> {
   await kv.hdel(TIERS_KEY, key)
+  await kv.hdel(REVIEWED_KEY, key)
   const duels = await kv.lrange<Duel>(DUELS_KEY, 0, -1)
   const kept = withoutGame(duels ?? [], key)
   if (kept.length === (duels ?? []).length) return

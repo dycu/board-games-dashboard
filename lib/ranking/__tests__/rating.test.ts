@@ -1,4 +1,4 @@
-import { rate, nextPair, withoutGame, Duel, Tier } from '../rating'
+import { rate, nextPair, withoutGame, tierAbove, TIERS, Duel, Tier } from '../rating'
 
 const keys = ['a', 'b', 'c', 'd']
 
@@ -31,12 +31,25 @@ describe('rate', () => {
     expect(rate(['a', 'b', 'c'], [], tiers).map(x => x.key)).toEqual(['b', 'c', 'a'])
   })
 
-  it('lets enough duels outweigh a tier', () => {
+  it('always ranks a higher tier above a lower one, whatever the duels say', () => {
     const tiers: Record<string, Tier> = { a: 'okay', b: 'great' }
     const duels: Duel[] = Array.from({ length: 6 }, () => ({ a: 'a', b: 'b', winner: 'a' as string }))
-    expect(rate(['a', 'b'], duels, tiers)[0].key).toBe('a')
+    const r = rate(['a', 'b'], duels, tiers)
+    expect(r.map(x => x.key)).toEqual(['b', 'a'])
+    expect(r.map(x => x.tier)).toEqual(['great', 'okay'])
   })
 
+  it('puts Top picks above Great, and orders the games inside a tier by their duels', () => {
+    const tiers: Record<string, Tier> = { a: 'great', b: 'great', c: 'top', d: 'good' }
+    const duels: Duel[] = [{ a: 'b', b: 'a', winner: 'b' }, { a: 'b', b: 'a', winner: 'b' }]
+    expect(rate(['a', 'b', 'c', 'd'], duels, tiers).map(x => x.key)).toEqual(['c', 'b', 'a', 'd'])
+  })
+
+  it('spreads scores down the whole ladder, best tier first', () => {
+    const tiers: Record<string, Tier> = { a: 'top', b: 'great', c: 'good', d: 'okay' }
+    const r = rate(['a', 'b', 'c', 'd'], [], tiers)
+    expect(r.map(x => x.score)).toEqual([10, 7, 4, 1])
+  })
   it('survives contradictions (a>b>c>a) without breaking', () => {
     const duels: Duel[] = [
       { a: 'a', b: 'b', winner: 'a' },
@@ -69,8 +82,10 @@ describe('nextPair', () => {
     expect(nextPair(['a'], [], {})).toBeNull()
   })
 
-  it('never pairs Great with Okay', () => {
+  it('never pairs games from different tiers, even neighbouring ones', () => {
     expect(nextPair(['a', 'b'], [], { a: 'great', b: 'okay' })).toBeNull()
+    expect(nextPair(['a', 'b'], [], { a: 'top', b: 'great' })).toBeNull()
+    expect(nextPair(['a', 'b'], [], { a: 'good', b: 'good' })).not.toBeNull()
   })
 
   it('skips a pair already answered while a fresh one exists', () => {
@@ -106,5 +121,15 @@ describe('withoutGame', () => {
     expect(rate(['a', 'b'], duels, {})[0].key).toBe('a')
     const after = [...withoutGame(duels, 'a'), { a: 'a', b: 'b', winner: 'b' as string }]
     expect(rate(['a', 'b'], after, {})[0].key).toBe('b')
+  })
+})
+
+describe('tier ladder', () => {
+  it('runs from Top picks down to Okay, and tierAbove steps up one', () => {
+    expect(TIERS).toEqual(['top', 'great', 'good', 'okay'])
+    expect(tierAbove('okay')).toBe('good')
+    expect(tierAbove('good')).toBe('great')
+    expect(tierAbove('great')).toBe('top')
+    expect(tierAbove('top')).toBeNull()
   })
 })

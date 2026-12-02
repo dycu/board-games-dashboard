@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getRanking, setTier, addDuel, undoDuel, resetGame, isTier } from '@/lib/ranking/store'
+import { getRanking, setTier, setReviewed, addDuel, undoDuel, resetGame, isTier } from '@/lib/ranking/store'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   try {
     if (body.action === 'tier') {
       if (!isKey(body.key) || !(body.tier === null || isTier(body.tier))) {
-        return NextResponse.json({ error: 'key and tier (great|good|okay|null) are required' }, { status: 400 })
+        return NextResponse.json({ error: 'key and tier (top|great|good|okay|null) are required' }, { status: 400 })
       }
       await setTier(body.key, body.tier)
     } else if (body.action === 'duel') {
@@ -32,6 +32,11 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'a, b (different) and winner (a, b or null for a tie) are required' }, { status: 400 })
       }
       await addDuel({ a, b, winner })
+    } else if (body.action === 'reviewed') {
+      if (!isKey(body.key) || !(body.tier === null || isTier(body.tier))) {
+        return NextResponse.json({ error: 'key and tier (top|great|good|okay|null) are required' }, { status: 400 })
+      }
+      await setReviewed(body.key, body.tier)
     } else if (body.action === 'reset') {
       if (!isKey(body.key)) return NextResponse.json({ error: 'key is required' }, { status: 400 })
       await resetGame(body.key)
