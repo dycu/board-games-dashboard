@@ -55,7 +55,7 @@ async function listMyTournaments(session: BgaSession): Promise<any[]> {
 
 interface ActiveTournamentLink {
   tournamentId: number
-  tableId: string
+  tableIds: string[] // every open match of mine in this tournament (can be several at once)
   gameSlug: string
 }
 
@@ -66,15 +66,18 @@ interface ActiveTournamentLink {
 // tableId for free, so a tournament found this way needs no separate
 // getOverview.html lookup to find its active match.
 export function activeTournamentLinks(tables: any[]): ActiveTournamentLink[] {
-  const seen = new Set<number>()
-  const links: ActiveTournamentLink[] = []
+  const byTournament = new Map<number, ActiveTournamentLink>()
   for (const t of tables) {
     const tournamentId = Number(t.tournament_id)
-    if (!tournamentId || seen.has(tournamentId)) continue
-    seen.add(tournamentId)
-    links.push({ tournamentId, tableId: String(t.id), gameSlug: t.game_name })
+    if (!tournamentId) continue
+    const link = byTournament.get(tournamentId)
+    if (link) {
+      if (!link.tableIds.includes(String(t.id))) link.tableIds.push(String(t.id))
+    } else {
+      byTournament.set(tournamentId, { tournamentId, tableIds: [String(t.id)], gameSlug: t.game_name })
+    }
   }
-  return links
+  return [...byTournament.values()]
 }
 
 // getTournament.html's detail object (camelCase) has no encounter counts or
@@ -166,14 +169,14 @@ export function collectMatches(stages: unknown): OverviewMatch[] {
   return matches
 }
 
-// My current open match in this tournament (if any) — the table id links
+// All my current open matches in this tournament — the table ids link
 // straight into the same bga: table ids the main games connector already
-// knows, so the dashboard can tag that Game card instead of duplicating it.
-export function findActiveTableId(stages: unknown, myId: number): string | undefined {
-  const match = collectMatches(stages).find(m =>
-    m.tableId != null && m.status !== 'finished' && m.players?.some(p => p.player_id === myId)
-  )
-  return match ? String(match.tableId) : undefined
+// knows, so the dashboard can tag those Game cards instead of duplicating
+// them. A tournament can have several of my matches open at once.
+export function findActiveTableIds(stages: unknown, myId: number): string[] {
+  return collectMatches(stages)
+    .filter(m => m.tableId != null && m.status !== 'finished' && m.players?.some(p => p.player_id === myId))
+    .map(m => String(m.tableId))
 }
 
 // A tournament that hasn't started yet, or has already finished, has no open
@@ -183,16 +186,21 @@ function mightHaveActiveMatch(status: string): boolean {
   return status !== 'finished' && status !== 'register'
 }
 
-async function attachActiveMatch(session: BgaSession, tournament: Tournament, rawId: number): Promise<Tournament> {
-  if (!mightHaveActiveMatch(tournament.status)) return tournament
+function mergeIds(...lists: string[][]): string[] {
+  return [...new Set(lists.flat())]
+}
+
+async function attachActiveMatches(session: BgaSession, tournament: Tournament, rawId: number, knownTableIds: string[]): Promise<Tournament> {
+  const withKnown = knownTableIds.length > 0 ? { ...tournament, activeTableIds: knownTableIds } : tournament
+  if (!mightHaveActiveMatch(tournament.status)) return withKnown
   try {
     const overview = await postJson(session, '/tournament/view/getOverview.html', `id=${rawId}`)
-    const activeTableId = findActiveTableId(overview?.stages, Number(session.myId))
-    return activeTableId ? { ...tournament, activeTableId } : tournament
+    const activeTableIds = mergeIds(knownTableIds, findActiveTableIds(overview?.stages, Number(session.myId)))
+    return activeTableIds.length > 0 ? { ...tournament, activeTableIds } : tournament
   } catch {
     // Standings/overview are a nice-to-have on top of the list entry already
     // built — a failure here shouldn't drop the tournament from the tab.
-    return tournament
+    return withKnown
   }
 }
 
@@ -208,7 +216,8 @@ export async function fetchBgaTournaments(username: string, password: string, au
     const fromList = Promise.all(raw.map(async r => {
       const detail = await fetchDetail(session, Number(r.id))
       const tournament = toTournament(r, detail, nameMap)
-      return attachActiveMatch(session, tournament, Number(r.id))
+      const known = activeTournamentLinks(tables).find(l => l.tournamentId === Number(r.id))?.tableIds ?? []
+      return attachActiveMatches(session, tournament, Number(r.id), known)
     }))
 
     const fromActiveTables = Promise.all(newLinks.map(async (link): Promise<Tournament | null> => {
@@ -218,7 +227,7 @@ export async function fetchBgaTournaments(username: string, password: string, au
       // without its 🏆 badge.
       if (!detail) return null
       const tournament = toTournament(tournamentDetailToRawRow(detail, link.gameSlug), detail, nameMap)
-      return { ...tournament, activeTableId: link.tableId }
+      return { ...tournament, activeTableIds: link.tableIds }
     }))
 
     const [listed, active] = await Promise.all([fromList, fromActiveTables])

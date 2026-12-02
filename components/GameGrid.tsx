@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Game, Platform, UserPrefs, GamesApiResponse, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
+import { Game, Platform, Tournament, UserPrefs, GamesApiResponse, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { sortAndFilter } from '@/lib/sort-filter'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import GameCard, { GameCardCompact, GameRow, GameItemProps, Priority, isOpponentSlow, openTarget } from './GameCard'
@@ -300,10 +300,10 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
 
   // Which tracked tournament (if any) a running game is the live match for —
   // keyed the same way Game.id itself is built (`${platform}:${tableId}`),
-  // since Tournament only carries the bare table id of its active match.
+  // since Tournament only carries the bare table ids of its active matches.
   const { tournaments } = useTournaments()
-  const tournamentByGameId = new Map(
-    tournaments.filter(t => t.activeTableId).map(t => [`${t.platform}:${t.activeTableId}`, t])
+  const tournamentByGameId = new Map<string, Tournament>(
+    tournaments.flatMap(t => (t.activeTableIds ?? []).map(id => [`${t.platform}:${id}`, t] as const))
   )
   const tournamentOf = (g: Game) => tournamentByGameId.get(g.id)
 

@@ -201,7 +201,7 @@ export interface FinishedGamesApiResponse {
 // lib/connectors/bgaTournaments.ts). Fetched separately from the main game
 // list (its own /api/tournaments + useTournaments), not attached to Game
 // itself — the dashboard cross-references the two client-side by
-// activeTableId, the same way backlog list membership is cross-referenced
+// activeTableIds, the same way backlog list membership is cross-referenced
 // rather than stored on Game (see GameGrid's backlogListsOf).
 export interface Tournament {
   id: string                  // e.g. "bga:283997"
@@ -220,9 +220,10 @@ export interface Tournament {
   encountersWon: number
   myStatus?: string             // e.g. 'eliminated', 'active' — platform-specific
   tournamentUrl: string          // the platform's own page for this tournament
-  // table id of my current open match in this tournament, if any — matches
-  // the numeric part of a Game.id on the same platform (e.g. "bga:<tableId>")
-  activeTableId?: string
+  // table ids of my current open matches in this tournament (possibly
+  // several at once) — each matches the numeric part of a Game.id on the
+  // same platform (e.g. "bga:<tableId>")
+  activeTableIds?: string[]
 }
 
 export interface TournamentsApiResponse {

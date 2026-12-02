@@ -78,15 +78,20 @@ function TournamentCard({ tournament: t }: { tournament: Tournament }) {
         </div>
       )}
 
-      {t.activeTableId && (
-        <a
-          href={`https://boardgamearena.com/table?table=${t.activeTableId}`}
-          target={t.platform === 'bga' ? '_self' : '_blank'}
-          rel="noopener noreferrer"
-          className="self-start text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
-        >
-          Open your current match ▶
-        </a>
+      {(t.activeTableIds ?? []).length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {t.activeTableIds!.map((id, i) => (
+            <a
+              key={id}
+              href={`https://boardgamearena.com/table?table=${id}`}
+              target={t.platform === 'bga' ? '_self' : '_blank'}
+              rel="noopener noreferrer"
+              className="self-start text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
+            >
+              {t.activeTableIds!.length > 1 ? `Open match ${i + 1} ▶` : 'Open your current match ▶'}
+            </a>
+          ))}
+        </div>
       )}
     </div>
   )

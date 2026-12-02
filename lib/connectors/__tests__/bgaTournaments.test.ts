@@ -1,4 +1,4 @@
-import { toTournament, collectMatches, findActiveTableId, activeTournamentLinks, tournamentDetailToRawRow } from '../bgaTournaments'
+import { toTournament, collectMatches, findActiveTableIds, activeTournamentLinks, tournamentDetailToRawRow } from '../bgaTournaments'
 
 describe('toTournament', () => {
   const raw = {
@@ -73,7 +73,7 @@ describe('toTournament', () => {
 describe('activeTournamentLinks', () => {
   it('reads tournament id, table id and game slug off an active table', () => {
     const tables = [{ id: '955561610', game_name: 'sevenwondersduel', has_tournament: '1', tournament_id: '598200' }]
-    expect(activeTournamentLinks(tables)).toEqual([{ tournamentId: 598200, tableId: '955561610', gameSlug: 'sevenwondersduel' }])
+    expect(activeTournamentLinks(tables)).toEqual([{ tournamentId: 598200, tableIds: ['955561610'], gameSlug: 'sevenwondersduel' }])
   })
 
   it('skips tables with no tournament (tournament_id 0 or missing)', () => {
@@ -84,12 +84,12 @@ describe('activeTournamentLinks', () => {
     expect(activeTournamentLinks(tables)).toEqual([])
   })
 
-  it('dedupes multiple tables from the same tournament', () => {
+  it('collects every table of the same tournament under one link', () => {
     const tables = [
       { id: '1', game_name: 'carcassonne', tournament_id: '42' },
       { id: '2', game_name: 'carcassonne', tournament_id: '42' },
     ]
-    expect(activeTournamentLinks(tables)).toEqual([{ tournamentId: 42, tableId: '1', gameSlug: 'carcassonne' }])
+    expect(activeTournamentLinks(tables)).toEqual([{ tournamentId: 42, tableIds: ['1', '2'], gameSlug: 'carcassonne' }])
   })
 })
 
@@ -147,7 +147,7 @@ describe('collectMatches', () => {
   })
 })
 
-describe('findActiveTableId', () => {
+describe('findActiveTableIds', () => {
   const stages = {
     1: {
       groups: [{
@@ -163,21 +163,32 @@ describe('findActiveTableId', () => {
   }
 
   it('finds my current open match by player id, skipping finished ones', () => {
-    expect(findActiveTableId(stages, 42)).toBe('222')
+    expect(findActiveTableIds(stages, 42)).toEqual(['222'])
   })
 
-  it('returns undefined when none of my matches are open', () => {
-    expect(findActiveTableId(stages, 7)).toBeUndefined()
+  it('returns every open match of mine when several are running at once', () => {
+    const many = {
+      1: { groups: [{ steps: [{ matches: [
+        { id: 1, status: 'active', tableId: 1, players: [{ player_id: 42 }] },
+        { id: 2, status: 'active', tableId: 2, players: [{ player_id: 42 }] },
+        { id: 3, status: 'active', tableId: 3, players: [{ player_id: 9 }] },
+      ] }] }] },
+    }
+    expect(findActiveTableIds(many, 42)).toEqual(['1', '2'])
+  })
+
+  it('returns none when none of my matches are open', () => {
+    expect(findActiveTableIds(stages, 7)).toEqual([])
   })
 
   it('returns undefined when I have no match at all', () => {
-    expect(findActiveTableId(stages, 999)).toBeUndefined()
+    expect(findActiveTableIds(stages, 999)).toEqual([])
   })
 
   it('skips a match with no table id yet (not yet paired/started)', () => {
     const pending = {
       1: { groups: [{ steps: [{ matches: [{ id: 1, status: 'active', tableId: null, players: [{ player_id: 42 }] }] }] }] },
     }
-    expect(findActiveTableId(pending, 42)).toBeUndefined()
+    expect(findActiveTableIds(pending, 42)).toEqual([])
   })
 })
