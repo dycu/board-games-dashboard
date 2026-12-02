@@ -46,6 +46,9 @@ so `package-lock.json`'s two `version` fields stay in sync (don't hand-edit
 the lockfile).
 
 ## Deploy verification
+Production site: https://board-games-dashboard.vercel.app/ (behind Basic Auth —
+ask the user for credentials; never commit them).
+
 Vercel auto-deploys on push to `master` via its GitHub integration — no
 manual deploy step needed. Confirm it actually went out with:
 ```
