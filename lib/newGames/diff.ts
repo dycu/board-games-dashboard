@@ -8,7 +8,7 @@ export interface WatchedItem {
   status?: string // release stage, where the site has one
 }
 
-export type NewGamesSource = 'bga' | 'eighteenxx' | 'rally' | 'yucata' | 'choochoo' | 'boardgamers' | 'boardtogether'
+export type NewGamesSource = 'bga' | 'eighteenxx' | 'rally' | 'yucata' | 'choochoo' | 'boardgamers' | 'boardtogether' | 'tabletapas'
 
 export const SOURCE_PLATFORM: Record<NewGamesSource, Platform> = {
   bga: 'bga',
@@ -18,6 +18,7 @@ export const SOURCE_PLATFORM: Record<NewGamesSource, Platform> = {
   choochoo: 'choochoo',
   boardgamers: 'boardgamers',
   boardtogether: 'boardtogether',
+  tabletapas: 'tabletapas',
 }
 
 export interface NewGameEvent {

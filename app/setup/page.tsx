@@ -348,8 +348,8 @@ export default function SetupPage() {
           <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-1">New games check</h2>
           <p className="text-xs text-[var(--text-tertiary)] mb-3">
             Runs automatically twice a day: new games and release-stage changes on BGA (alpha
-            included), 18xx.games, Rally the Troops, Yucata, choochoo.games, Boardgamers.space and
-            BoardTogether. Emails what it finds — check now instead of waiting for the next
+            included), 18xx.games, Rally the Troops, Yucata, choochoo.games, Boardgamers.space,
+            BoardTogether and TableTapas. Emails what it finds — check now instead of waiting for the next
             scheduled run, or browse everything found so far on the New Games page.
           </p>
           <button

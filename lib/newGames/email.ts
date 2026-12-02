@@ -12,6 +12,7 @@ const SOURCE_TITLES: Record<NewGameEvent['source'], string> = {
   choochoo: 'choochoo.games',
   boardgamers: 'Boardgamers.space',
   boardtogether: 'BoardTogether',
+  tabletapas: 'TableTapas',
 }
 
 export function newGamesEmail(events: NewGameEvent[]): { subject: string; text: string; html: string } {

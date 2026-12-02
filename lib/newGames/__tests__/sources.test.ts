@@ -8,6 +8,7 @@ jest.mock('@/lib/catalogs/yucata', () => ({ fetchYucataCatalog: jest.fn() }))
 jest.mock('@/lib/catalogs/choochoo', () => ({ fetchChoochooCatalog: jest.fn() }))
 jest.mock('@/lib/catalogs/boardgamers', () => ({ fetchBoardgamersCatalog: jest.fn() }))
 jest.mock('@/lib/catalogs/boardtogether', () => ({ fetchBoardTogetherCatalog: jest.fn() }))
+jest.mock('@/lib/catalogs/tabletapas', () => ({ fetchTabletapasCatalog: jest.fn() }))
 jest.mock('@/lib/catalogs/cache', () => ({ setCatalog: jest.fn() }))
 
 import { fetchBgaCatalogLoggedIn } from '@/lib/catalogs/bga'
@@ -17,6 +18,7 @@ import { fetchYucataCatalog } from '@/lib/catalogs/yucata'
 import { fetchChoochooCatalog } from '@/lib/catalogs/choochoo'
 import { fetchBoardgamersCatalog } from '@/lib/catalogs/boardgamers'
 import { fetchBoardTogetherCatalog } from '@/lib/catalogs/boardtogether'
+import { fetchTabletapasCatalog } from '@/lib/catalogs/tabletapas'
 import { setCatalog } from '@/lib/catalogs/cache'
 import { SOURCES } from '../sources'
 
@@ -114,6 +116,16 @@ describe('SOURCES: refreshing the "Find a game" catalog cache from the same live
 
     await expect(SOURCES.boardgamers()).rejects.toThrow('Boardgamers.space catalog: no games found')
     expect(mockSetCatalog).not.toHaveBeenCalled()
+  })
+
+  it('tabletapas: refreshes the cache and keys items by name', async () => {
+    const entries = [entry('Indonesia')]
+    ;(fetchTabletapasCatalog as jest.Mock).mockResolvedValue(entries)
+
+    const items = await SOURCES.tabletapas()
+
+    expect(mockSetCatalog).toHaveBeenCalledWith('tabletapas', entries)
+    expect(items.map(i => i.key)).toEqual(['Indonesia'])
   })
 
   it('boardtogether: refreshes the cache too', async () => {

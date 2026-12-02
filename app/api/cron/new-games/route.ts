@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 // Twice a day (vercel.json): new games and release-stage changes on BGA,
-// 18xx, Rally, Yucata, choochoo.games, Boardgamers.space and BoardTogether.
+// 18xx, Rally, Yucata, choochoo.games, Boardgamers.space, BoardTogether and TableTapas.
 // Emails what it finds; the dashboard shows the same events in a popup
 // until dismissed.
 export async function GET(request: Request) {

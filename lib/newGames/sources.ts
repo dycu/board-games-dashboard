@@ -6,6 +6,7 @@ import { fetchYucataCatalog } from '../catalogs/yucata'
 import { fetchChoochooCatalog } from '../catalogs/choochoo'
 import { fetchBoardgamersCatalog } from '../catalogs/boardgamers'
 import { fetchBoardTogetherCatalog } from '../catalogs/boardtogether'
+import { fetchTabletapasCatalog } from '../catalogs/tabletapas'
 import { setCatalog } from '../catalogs/cache'
 import { NewGamesSource, WatchedItem } from './diff'
 
@@ -66,6 +67,13 @@ export const SOURCES: Record<NewGamesSource, () => Promise<WatchedItem[]>> = {
     const entries = await fetchBoardTogetherCatalog()
     if (entries.length === 0) throw new Error('BoardTogether catalog: no games found')
     await setCatalog('boardtogether', entries)
+    return entries.map(e => ({ key: e.name, name: e.name, url: e.url, ...(e.status && { status: e.status }) }))
+  },
+  // Same engine as BoardTogether: every entry shares the /library URL, so the title is the key
+  tabletapas: async () => {
+    const entries = await fetchTabletapasCatalog()
+    if (entries.length === 0) throw new Error('TableTapas catalog: no games found')
+    await setCatalog('tabletapas', entries)
     return entries.map(e => ({ key: e.name, name: e.name, url: e.url, ...(e.status && { status: e.status }) }))
   },
 }

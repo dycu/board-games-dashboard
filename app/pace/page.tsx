@@ -425,6 +425,10 @@ export default function PacePage() {
                     <td className="py-1 text-right" colSpan={2}>not tracked yet</td>
                   </tr>
                   <tr className="text-[var(--text-tertiary)]">
+                    <td className="py-1">TableTapas</td>
+                    <td className="py-1 text-right" colSpan={2}>not tracked yet</td>
+                  </tr>
+                  <tr className="text-[var(--text-tertiary)]">
                     <td className="py-1">The Old King&apos;s Crown</td>
                     <td className="py-1 text-right" colSpan={2}>not tracked yet</td>
                   </tr>
