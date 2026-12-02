@@ -179,7 +179,12 @@ function ProgressSection({ game }: { game: Game }) {
 }
 
 function PlayersSection({ game }: { game: Game }) {
-  const { byPlatform } = useOpponentsContext()
+  const { byPlatform, saveTags } = useOpponentsContext()
+  // every tag already used for anyone, on any platform, so one made elsewhere can be picked here
+  const allPeopleTags = useMemo(
+    () => [...new Set(Object.values(byPlatform ?? {}).flatMap(entries => Object.values(entries ?? {}).flatMap(e => e.tags)))].sort(),
+    [byPlatform],
+  )
   const [finished] = useState(() => readFinishedGamesCache()?.games ?? [])
   const people = useMemo(() => (byPlatform ? globalOpponents(finished, byPlatform) : []), [finished, byPlatform])
   if (game.players.length === 0) return null
@@ -206,8 +211,10 @@ function PlayersSection({ game }: { game: Game }) {
               <div className="min-w-0 flex-1">
                 <a href={playerHref(game.platform, name)} className="block truncate text-sm text-[var(--text-primary)] hover:text-[var(--accent)] hover:underline">{name}</a>
                 {facts && <div className="text-[11px] text-[var(--text-tertiary)]">{facts}</div>}
+                <div className="mt-1">
+                  <TagEditor tags={entry?.tags ?? []} suggestions={allPeopleTags} onSave={tags => saveTags(game.platform, name, tags)} />
+                </div>
               </div>
-              {entry && entry.tags.length > 0 && <GameTagBadge tags={entry.tags} small />}
             </li>
           )
         })}

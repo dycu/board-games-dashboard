@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import GameGrid from '@/components/GameGrid'
 import GameDetailPanel, { GameDetailPanelProps, stackDots } from '@/components/GameDetailPanel'
 import NotePromptPopup from '@/components/NotePromptPopup'
+import { OpponentsProvider } from '@/components/OpponentsProvider'
 import { GamesApiResponse, DEFAULT_PREFS, PLATFORM_URLS, Game, Tournament } from '@/lib/types'
 
 // The panel slides unless the viewer prefers reduced motion; most tests run with
@@ -24,6 +25,7 @@ beforeEach(() => {
   rankingBody = { tiers: {}, duels: [] }
   global.fetch = jest.fn(async (url: string) => {
     if (String(url) === '/api/ranking') return { ok: true, json: async () => rankingBody }
+    if (String(url) === '/api/opponents') return { ok: true, json: async () => ({ byPlatform: { bga: { Tobcela: { tags: ['slow'], responseSamples: [] } }, yucata: { Zed: { tags: ['friend'], responseSamples: [] } } } }) }
     if (String(url).startsWith('/api/table-moves')) return { ok: true, json: async () => ({ days: { '2026-12-01': { me: 3, opponents: 2 }, '2026-12-02': { me: 1 } } }) }
     return { ok: true, json: async () => ({ notes: {}, items: [] }) }
   }) as unknown as typeof fetch
@@ -262,6 +264,20 @@ describe('GameDetailPanel rank score', () => {
     playedGames = [played('Something Else')]
     render(<GameDetailPanel {...panelProps()} />)
     expect(await within(await screen.findByTestId('rank-score')).findByText('Finish a game of it to rank it')).toBeInTheDocument()
+  })
+})
+
+describe('GameDetailPanel players: tags', () => {
+  it('shows each player\'s tags and lets you add one made for someone elsewhere, or remove one', async () => {
+    render(<OpponentsProvider><GameDetailPanel {...panelProps()} /></OpponentsProvider>)
+    const dialog = screen.getByRole('dialog')
+    expect(await within(dialog).findByTitle('Remove the "slow" tag')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByTitle('Add the "friend" tag')) // a tag used for a player on Yucata
+    const post = (global.fetch as jest.Mock).mock.calls.find(([u, i]) => u === '/api/opponents' && i?.method === 'POST')
+    expect(JSON.parse(post[1].body)).toEqual({ platform: 'bga', name: 'Tobcela', tags: ['slow', 'friend'] })
+    await userEvent.click(within(dialog).getByTitle('Remove the "slow" tag'))
+    const removal = (global.fetch as jest.Mock).mock.calls.filter(([u, i]) => u === '/api/opponents' && i?.method === 'POST').pop()
+    expect(JSON.parse(removal[1].body).tags).toEqual(['friend'])
   })
 })
 
