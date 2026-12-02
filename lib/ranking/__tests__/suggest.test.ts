@@ -225,6 +225,34 @@ describe('dismissed suggestions', () => {
   })
 })
 
+describe('boundaryPair opponents', () => {
+  const upper = Array.from({ length: 20 }, (_, i) => `u${i}`)
+
+  it('meets each opponent of a wide edge once before any comes round again', () => {
+    const duels: Duel[] = []
+    const seen: string[] = []
+    for (let i = 0; i < 8; i++) {
+      const [a, b] = boundaryPair(['x'], upper, duels, Math.random, new Set(), 8)!
+      const opponent = a === 'x' ? b : a
+      seen.push(opponent)
+      duels.push({ a: 'x', b: opponent, winner: 'x' })
+    }
+    expect(new Set(seen).size).toBe(8)
+  })
+
+  it('with the default width, a pair does not repeat before five opponents were met', () => {
+    const duels: Duel[] = []
+    const seen: string[] = []
+    for (let i = 0; i < 5; i++) {
+      const [a, b] = boundaryPair(['x'], upper, duels)!
+      const opponent = a === 'x' ? b : a
+      seen.push(opponent)
+      duels.push({ a: 'x', b: opponent, winner: 'x' })
+    }
+    expect(new Set(seen).size).toBe(5)
+  })
+})
+
 describe('boundaryPair', () => {
   it('pairs a game of the lower tier with a game of the upper tier', () => {
     const p = boundaryPair(['l1', 'l2', 'l3'], ['u1', 'u2', 'u3'], [], fixed)!
@@ -237,11 +265,11 @@ describe('boundaryPair', () => {
     expect(boundaryPair(['l1'], [], [], fixed)).toBeNull()
   })
 
-  it('takes the best of the lower tier and the weakest of the upper one', () => {
+  it('takes the best of the lower tier and the weakest of the upper one, as many from each edge as the width says', () => {
     const lower = ladder('l', 6, 3)
     const upper = ladder('u', 6, 3)
     for (let i = 0; i < 20; i++) {
-      const [x, y] = boundaryPair(lower.keys, upper.keys, [...lower.duels, ...upper.duels], Math.random)!
+      const [x, y] = boundaryPair(lower.keys, upper.keys, [...lower.duels, ...upper.duels], Math.random, new Set(), 3)!
       const l = x.startsWith('l') ? x : y
       const u = x.startsWith('u') ? x : y
       expect(['l0', 'l1', 'l2']).toContain(l)

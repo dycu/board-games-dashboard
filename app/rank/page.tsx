@@ -178,8 +178,10 @@ export default function RankPage() {
       const upperTier = tierAbove(lowerTier)!
       const lower = test.kind === 'promote' ? [test.key] : keys.filter(k => tiers[k] === lowerTier)
       const upper = test.kind === 'promote' ? keys.filter(k => tiers[k] === upperTier) : [test.key]
+      // a game under test meets a wide stretch of the other tier's edge, so the opponents don't repeat quickly
+      const width = Math.max(8, Math.ceil(0.3 * Math.max(lower.length, upper.length)))
       // eslint-disable-next-line react-hooks/refs -- read on purpose, and not a reason to draw again (see candidateKeysRef)
-      const pair = boundaryPair(lower, upper, ranking.state!.duels, Math.random, candidateKeysRef.current)
+      const pair = boundaryPair(lower, upper, ranking.state!.duels, Math.random, candidateKeysRef.current, width)
       // the game under test always on the left, so only its opponent changes between duels
       return pair && [test.key, pair.find(k => k !== test.key)!] as [string, string]
     }

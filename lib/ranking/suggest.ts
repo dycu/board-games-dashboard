@@ -186,7 +186,9 @@ export function testCandidates(keys: string[], duels: Duel[], tiers: Record<stri
 // A duel across a boundary: the best of the lower tier against the weakest of the
 // tier above it (by their order inside their own tiers), plus any game worth testing. If the lower game keeps
 // winning, suggestMoves proposes the promotion. Pairs that have met least come first.
-export function boundaryPair(lower: string[], upper: string[], duels: Duel[], random: () => number = Math.random, prefer: ReadonlySet<string> = new Set()): [string, string] | null {
+// `width` is how many games at each edge of the two tiers take part: the wider it is,
+// the longer it takes before the same pairs come round again.
+export function boundaryPair(lower: string[], upper: string[], duels: Duel[], random: () => number = Math.random, prefer: ReadonlySet<string> = new Set(), width = 5): [string, string] | null {
   if (lower.length === 0 || upper.length === 0) return null
   const order = (games: string[]) => {
     const inTier = new Set(games)
@@ -196,8 +198,8 @@ export function boundaryPair(lower: string[], upper: string[], duels: Duel[], ra
   }
   // games worth testing (see testCandidates) are always among the contenders
   const withPreferred = (all: string[], edge: string[]) => [...new Set([...all.filter(k => prefer.has(k)), ...edge])]
-  const lowerTop = withPreferred(lower, order(lower).slice(0, 3))
-  const upperBottom = withPreferred(upper, order(upper).slice(-3))
+  const lowerTop = withPreferred(lower, order(lower).slice(0, width))
+  const upperBottom = withPreferred(upper, order(upper).slice(-width))
   const met = new Map<string, number>()
   for (const d of duels) {
     const id = d.a < d.b ? d.a + '\n' + d.b : d.b + '\n' + d.a
