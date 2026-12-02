@@ -2,6 +2,8 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { version } from '@/package.json'
+import { useRankingAttention } from '@/components/RankingAttentionProvider'
+import { attentionMessage } from '@/lib/ranking/attention'
 
 const TABS = [
   { href: '/', label: 'Active', shortLabel: 'Active' },
@@ -18,6 +20,8 @@ const TABS = [
 
 export default function TopNav({ right }: { right?: React.ReactNode }) {
   const path = usePathname()
+  const { attention } = useRankingAttention()
+  const rankHint = attention ? attentionMessage(attention) : null
   return (
     <nav id="app-top-nav" className="bg-[var(--bg-surface)] border-b border-[var(--border-default)] px-3 sm:px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between sm:h-11 shrink-0">
       <div className="flex items-center overflow-x-auto h-11 shrink-0">
@@ -41,6 +45,9 @@ export default function TopNav({ right }: { right?: React.ReactNode }) {
           >
             <span className="sm:hidden" aria-hidden="true">{t.shortLabel}</span>
             <span className="hidden sm:inline" aria-hidden="true">{t.label}</span>
+            {t.href === '/rank' && rankHint && path !== '/rank' && (
+              <span title={rankHint} role="img" aria-label={rankHint} className="ml-1 w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0" />
+            )}
           </Link>
         ))}
       </div>

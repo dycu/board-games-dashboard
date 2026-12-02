@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import { OpponentsProvider } from '@/components/OpponentsProvider'
 import { GameTagsProvider } from '@/components/GameTagsProvider'
+import { RankingAttentionProvider } from '@/components/RankingAttentionProvider'
 import ThemeSync from '@/components/ThemeSync'
 import './globals.css'
 
@@ -32,7 +33,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <ThemeSync />
         <OpponentsProvider>
-          <GameTagsProvider>{children}</GameTagsProvider>
+          <GameTagsProvider>
+            <RankingAttentionProvider>{children}</RankingAttentionProvider>
+          </GameTagsProvider>
         </OpponentsProvider>
       </body>
     </html>

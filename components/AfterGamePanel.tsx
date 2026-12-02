@@ -5,6 +5,7 @@ import { BADGE_COLORS } from '@/lib/platform-colors'
 import { ReviewGame, reviewKey } from '@/lib/afterGame'
 import { Reaction, REACTIONS, TIER_LABELS, Tier } from '@/lib/ranking/rating'
 import { useBacklog } from '@/hooks/useBacklog'
+import { useRankingAttention } from '@/components/RankingAttentionProvider'
 import { useNotes } from '@/hooks/useNotes'
 import { useOpponentsContext } from '@/components/OpponentsProvider'
 import BacklogListChips from '@/components/BacklogListChips'
@@ -110,6 +111,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   const backlog = useBacklog()
   const { notes, saveNote } = useNotes()
   const opponents = useOpponentsContext()
+  const rankingAttention = useRankingAttention()
   const [reaction, setReaction] = useState<Reaction | null>(null)
   const [saved, setSaved] = useState<Reaction | null>(null)
   const [note, setNote] = useState('')
@@ -160,6 +162,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
         const json = await res.json()
         if (!res.ok) throw new Error(json.error ?? `Server error ${res.status}`)
         setResult(json.result as ReactionResult)
+        rankingAttention.reload() // the Rank tab picks up the re-check this nudge asks for
         setSaved(reaction)
       }
       if (noteTouched && noteText.trim() !== existingNote) await saveNote(game.id, noteText)
@@ -224,6 +227,9 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
               ) : result.after ? (
                 <>Score <b>{fmt(result.after.score)}</b> · #{result.after.rank} of {result.total}{result.before ? ', unchanged' : ''}</>
               ) : null}
+              {!result.tier && (
+                <> <Link href="/rank" className="font-medium text-[var(--accent)] hover:underline">A few duels will place it properly →</Link></>
+              )}
             </div>
           )}
         </div>
