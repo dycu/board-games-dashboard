@@ -402,10 +402,10 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
         <span aria-hidden="true" className={isRefreshing ? 'animate-spin inline-block' : ''}>↻</span>
         <span className="hidden sm:inline">Refresh</span>
       </button>
+      {/* fixed width + equal-width digits: the countdown changes every second
+          and this group is right-aligned, so a width that follows the text
+          nudges everything to its left each time the number loses a digit */}
       {intervalSeconds > 0 && (
-        {/* fixed width + equal-width digits: the countdown changes every second
-            and this group is right-aligned, so a width that follows the text
-            nudges everything to its left each time the number loses a digit */}
         <span className="hidden sm:inline-block min-w-[4ch] text-right tabular-nums">{countdown}s</span>
       )}
       {/* The interval itself is a rarely-changed setting, not something
