@@ -273,13 +273,42 @@ describe('Rank page: suggested moves', () => {
     expect(posts).toContainEqual({ action: 'tier', key: key('Alpha'), tier: 'top' })
   })
 
-  it('"Test them in boundary duels" switches to the boundary style', async () => {
+  it('"Test" on a game runs boundary duels of just that game, and Stop goes back to the whole boundary', async () => {
     serverState.duels = ladderDuels()
     render(<RankPage />)
     await screen.findByTestId('worth-testing')
-    await userEvent.click(screen.getByRole('button', { name: 'Test them in boundary duels' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Test Alpha in boundary duels' }))
     expect(screen.getByRole('button', { name: 'Boundary' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByTestId('boundary-duel')).toBeInTheDocument()
+    expect(screen.getByTestId('testing-game')).toHaveTextContent('Testing Alpha against Top picks')
+    const shown = within(screen.getByTestId('boundary-duel')).getAllByRole('button').map(b => b.textContent ?? '').filter(t => /· BGA/.test(t))
+    expect(shown.some(t => t.includes('Alpha'))).toBe(true)
+    expect(shown.some(t => /Top1|Top2/.test(t))).toBe(true)
+    await userEvent.click(within(screen.getByTestId('testing-game')).getByRole('button', { name: 'Stop' }))
+    expect(screen.queryByTestId('testing-game')).toBeNull()
+  })
+
+  it('pages "Worth testing" five at a time', async () => {
+    // four tiers of eight games in a strict order: six games stand out at a tier's top or bottom
+    const tierNames = ['top', 'great', 'good', 'okay'] as const
+    const groups = tierNames.map((t, ti) => ({ t, games: Array.from({ length: 8 }, (_, i) => `${t}${ti}x${i}`) }))
+    played = groups.flatMap(g => g.games).map(game)
+    const dds: { a: string; b: string; winner: string }[] = []
+    for (const g of groups) for (let r = 0; r < 3; r++) for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) dds.push({ a: key(g.games[i]), b: key(g.games[j]), winner: key(g.games[i]) })
+    serverState = { tiers: Object.fromEntries(groups.flatMap(g => g.games.map(n => [key(n), g.t]))), duels: dds, dismissed: {} } as typeof serverState
+    render(<RankPage />)
+    const box = await screen.findByTestId('worth-testing')
+    expect(box).toHaveTextContent('Worth testing · 6')
+    expect(within(box).getAllByRole('listitem')).toHaveLength(5)
+    await userEvent.click(within(box).getByRole('button', { name: 'Next page' }))
+    expect(within(box).getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it('has no explanatory paragraphs under the section headings', async () => {
+    serverState.duels = ladderDuels()
+    render(<RankPage />)
+    await screen.findByTestId('worth-testing')
+    expect(screen.queryByText(/That alone proves nothing/)).toBeNull()
+    expect(screen.queryByText(/Duels compare games within the same tier/)).toBeNull()
   })
 })
 

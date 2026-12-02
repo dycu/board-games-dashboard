@@ -2,7 +2,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { playedKey, PlayedGame } from '@/lib/backlog/played'
-import { Tier, TIERS, TIER_LABELS, tierAbove, nextPair, nextGroup, recheckWeight } from '@/lib/ranking/rating'
+import { Tier, TIERS, TIER_LABELS, tierAbove, tierBelow, nextPair, nextGroup, recheckWeight } from '@/lib/ranking/rating'
 import { suggestMoves, testCandidates, boundaryPair, Suggestion } from '@/lib/ranking/suggest'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useRanking } from '@/hooks/useRanking'
@@ -68,6 +68,8 @@ export default function RankPage() {
   const [style, setStyle] = useState<DuelStyle>(() => readPrefs().style)
   const [boundary, setBoundary] = useState<Tier>(() => readPrefs().boundary)
   const [showAllSuggestions, setShowAllSuggestions] = useState(false)
+  // One game being tested in boundary duels: only its duels across that boundary
+  const [testGame, setTestGame] = useState<{ key: string; from: Tier; kind: 'promote' | 'demote' } | null>(null)
   const groupMode = style === 'group'
   const [undoStack, setUndoStack] = useState<number[]>([]) // how many duels each answer recorded
   const [tierFilter, setTierFilter] = useState<Tier | 'all'>('all')
@@ -154,13 +156,30 @@ export default function RankPage() {
     [keySig, tiers, deferredDuels],
   )
   const candidateKeys = useMemo(() => new Set(candidates.map(c => c.key)), [candidates])
+  const candidatePaging = usePagination(candidates, 5)
 
   const bPair = useMemo(() => {
     if (!ready || style !== 'boundary' || !boundaryTier) return null
     const above = tierAbove(boundaryTier)!
+    const test = testGame && tiers[testGame.key] === testGame.from ? testGame : null
+    if (test) {
+      const lowerTier = test.kind === 'promote' ? test.from : tierBelow(test.from)!
+      const upperTier = tierAbove(lowerTier)!
+      const lower = test.kind === 'promote' ? [test.key] : keys.filter(k => tiers[k] === lowerTier)
+      const upper = test.kind === 'promote' ? keys.filter(k => tiers[k] === upperTier) : [test.key]
+      return boundaryPair(lower, upper, ranking.state!.duels, Math.random, candidateKeys)
+    }
     return boundaryPair(keys.filter(k => tiers[k] === boundaryTier), keys.filter(k => tiers[k] === above), ranking.state!.duels, Math.random, candidateKeys)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keySig, ranking.state?.duels, ready, style, boundaryTier, pairSeed, candidateKeys])
+  }, [keySig, ranking.state?.duels, ready, style, boundaryTier, pairSeed, candidateKeys, testGame])
+
+  const startTest = (c: { key: string; from: Tier; to: Tier; kind: 'promote' | 'demote' }) => {
+    setTestGame({ key: c.key, from: c.from, kind: c.kind })
+    setStyle('boundary')
+    setBoundary(c.kind === 'promote' ? c.from : c.to)
+    setPairSeed(n => n + 1)
+    workRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }
 
   const answerPair = (a: string, b: string, winner: string | null) => {
     ranking.duel(a, b, winner)
@@ -210,7 +229,6 @@ export default function RankPage() {
               {untiered.length > 0 ? (
           <section className="mb-8">
             <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">First, a rough sort ({untiered.length} left)</h2>
-            <p className="text-xs text-[var(--text-tertiary)] mb-3">How do you feel about it overall? This only gets games roughly into place; the duels sort out the rest.</p>
             <p className="text-lg text-[var(--text-primary)] mb-3" data-testid="tier-game">{label(untiered[0])}</p>
             <div className="flex gap-2">
               {FIRST_TIERS.map(t => (
@@ -258,11 +276,12 @@ export default function RankPage() {
                   </div>
 
                   <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">{groupMode ? 'Which is your favourite?' : 'Which do you prefer?'}</h2>
-                  <p className="text-xs text-[var(--text-tertiary)] mb-3">
-                    {style === 'boundary' && boundaryTier
-                      ? `The best of ${TIER_LABELS[boundaryTier]} against the weakest of ${TIER_LABELS[tierAbove(boundaryTier)!]}. If the ${TIER_LABELS[boundaryTier]} game keeps winning, it is suggested for a move up; if the other keeps losing, down.`
-                      : 'Duels compare games within the same tier; a higher tier always ranks above a lower one.'}
-                  </p>
+                  {testGame && style === 'boundary' && (
+                    <p className="mb-3 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]" data-testid="testing-game">
+                      Testing {name(testGame.key)} against {TIER_LABELS[testGame.kind === 'promote' ? tierAbove(testGame.from)! : tierBelow(testGame.from)!]}
+                      <button className="underline" onClick={() => setTestGame(null)}>Stop</button>
+                    </p>
+                  )}
 
                   {style === 'boundary' ? (
                     !boundaryTier ? (
@@ -360,9 +379,8 @@ export default function RankPage() {
             {candidates.length > 0 && (
               <section data-testid="worth-testing" aria-label="Worth testing">
                 <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">Worth testing · {candidates.length}</h2>
-                <p className="text-xs text-[var(--text-tertiary)] mb-2">These do very well (or badly) among the games of their own tier. That alone proves nothing, because the best of any tier does well. A few duels across the tier boundary will show whether they belong elsewhere. A move is suggested once a game has {candidates[0].evidence.needed} results there and at least {Math.round(candidates[0].evidence.ratio * 100)}% of them are for the move.</p>
                 <ul className="flex flex-col gap-1.5">
-                  {candidates.slice(0, 5).map(c => (
+                  {candidatePaging.pageItems.map(c => (
                     <li key={c.key} className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
                       <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text-primary)]">{name(c.key)}</span>
                       <TierBadge tier={c.from} />
@@ -376,6 +394,14 @@ export default function RankPage() {
                             : `${c.evidence.surprising + c.evidence.expected} results: ${c.evidence.surprising} for the move, ${c.evidence.expected} against · needs ${Math.round(c.evidence.ratio * 100)}% for the move, ${c.evidence.winsToGo} more ${c.evidence.winsToGo === 1 ? 'win' : 'wins'} in a row would do it`}
                       </span>
                       <button
+                        className="shrink-0 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-0.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
+                        aria-label={`Test ${name(c.key)} in boundary duels`}
+                        title={`Duels of just this game against ${TIER_LABELS[c.to]} games`}
+                        onClick={() => startTest(c)}
+                      >
+                        Test
+                      </button>
+                      <button
                         className="shrink-0 rounded-md border border-[var(--border-default)] bg-[var(--bg-muted)] px-2 py-0.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
                         aria-label={`Move ${name(c.key)} to ${TIER_LABELS[c.to]} anyway`}
                         title="Your call: move it now, without waiting for more results"
@@ -386,25 +412,13 @@ export default function RankPage() {
                     </li>
                   ))}
                 </ul>
-                <button
-                  className="mt-2 text-xs rounded-md border border-[var(--border-default)] bg-[var(--bg-muted)] px-2.5 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
-                  onClick={() => {
-                    const first = candidates[0]
-                    setStyle('boundary')
-                    setBoundary(first.kind === 'promote' ? first.from : first.to)
-                    setPairSeed(s => s + 1)
-                    workRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-                  }}
-                >
-                  Test them in boundary duels
-                </button>
+                <Pagination pagination={candidatePaging} label="Worth testing" className="mt-2" />
               </section>
             )}
 
             {suggestions.length > 0 && (
               <section data-testid="suggestions" aria-label="Suggested moves">
                 <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">Suggested moves · {suggestions.length}</h2>
-                <p className="text-xs text-[var(--text-tertiary)] mb-2">From your duels. Nothing moves until you accept; &ldquo;Not now&rdquo; hides a suggestion until there is more evidence.</p>
                 <ul className="flex flex-col gap-1.5">
                   {(showAllSuggestions ? suggestions : suggestions.slice(0, 5)).map(s => (
                     <li key={s.key} className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
