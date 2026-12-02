@@ -293,7 +293,7 @@ describe('Rank page: suggested moves', () => {
     expect(screen.queryByTestId('testing-game')).toBeNull()
   })
 
-  it('keeps the tested game on the left and says where it stands, then offers the move once there is enough', async () => {
+  it('marks the tested game and says where it stands, whichever side it is drawn on', async () => {
     serverState.duels = [...ladderDuels(), { a: key('Alpha'), b: key('Top1'), winner: key('Alpha') }, { a: key('Alpha'), b: key('Top2'), winner: key('Alpha') }]
     render(<RankPage />)
     await screen.findByTestId('worth-testing')
@@ -301,10 +301,31 @@ describe('Rank page: suggested moves', () => {
     const status = await screen.findByTestId('testing-status')
     expect(status).toHaveTextContent('2 for the move, 0 against')
     expect(status).toHaveTextContent('2 more wins in a row would do it')
-    for (let i = 0; i < 4; i++) { // the tested game is first whichever way round the pair is drawn
-      const pair = within(screen.getByTestId('boundary-duel')).getAllByRole('button').filter(b => /· BGA/.test(b.textContent ?? ''))
-      expect(pair[0].textContent).toContain('Alpha')
-      expect(pair[0].textContent).toContain('testing')
+    const pair = within(screen.getByTestId('boundary-duel')).getAllByRole('button').filter(b => /· BGA/.test(b.textContent ?? ''))
+    expect(pair).toHaveLength(2)
+    const tested = pair.filter(b => b.textContent?.includes('testing'))
+    expect(tested).toHaveLength(1)
+    expect(tested[0].textContent).toContain('Alpha')
+  })
+
+  it('draws the sides at random: the tested game is not always on the same one', async () => {
+    serverState.duels = ladderDuels()
+    const original = Math.random
+    try {
+      const sides = new Set<number>()
+      for (const roll of [0.1, 0.9]) {
+        Math.random = () => roll
+        const { unmount } = render(<RankPage />)
+        await screen.findByTestId('worth-testing')
+        await userEvent.click(screen.getByRole('button', { name: 'Test Alpha in boundary duels' }))
+        const pair = within(screen.getByTestId('boundary-duel')).getAllByRole('button').filter(b => /· BGA/.test(b.textContent ?? ''))
+        sides.add(pair.findIndex(b => b.textContent?.includes('Alpha')))
+        unmount()
+        localStorage.clear()
+      }
+      expect(sides.size).toBe(2)
+    } finally {
+      Math.random = original
     }
   })
 

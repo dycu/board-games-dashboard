@@ -180,10 +180,9 @@ export default function RankPage() {
       const upper = test.kind === 'promote' ? keys.filter(k => tiers[k] === upperTier) : [test.key]
       // a game under test meets a wide stretch of the other tier's edge, so the opponents don't repeat quickly
       const width = Math.max(8, Math.ceil(0.3 * Math.max(lower.length, upper.length)))
+      // sides stay random, as in every duel: a fixed side would invite always clicking the same one
       // eslint-disable-next-line react-hooks/refs -- read on purpose, and not a reason to draw again (see candidateKeysRef)
-      const pair = boundaryPair(lower, upper, ranking.state!.duels, Math.random, candidateKeysRef.current, width)
-      // the game under test always on the left, so only its opponent changes between duels
-      return pair && [test.key, pair.find(k => k !== test.key)!] as [string, string]
+      return boundaryPair(lower, upper, ranking.state!.duels, Math.random, candidateKeysRef.current, width)
     }
     // eslint-disable-next-line react-hooks/refs -- same as above
     return boundaryPair(keys.filter(k => tiers[k] === boundaryTier), keys.filter(k => tiers[k] === above), ranking.state!.duels, Math.random, candidateKeysRef.current)
