@@ -6,6 +6,12 @@ type Played = { platform: string; gameName: string; gameUrl: string; plays: numb
 let played: Played[] = []
 let serverState: { tiers: Record<string, string>; duels: unknown[]; dismissed?: Record<string, unknown> } = { tiers: {}, duels: [] }
 let posts: Record<string, unknown>[] = []
+// counts how often a boundary pair is drawn, to catch a pair being re-drawn more than once per answer
+jest.mock('@/lib/ranking/suggest', () => {
+  const actual = jest.requireActual('@/lib/ranking/suggest')
+  return { ...actual, boundaryPair: jest.fn(actual.boundaryPair) }
+})
+import { boundaryPair } from '@/lib/ranking/suggest'
 jest.mock('@/hooks/usePlayedGames', () => ({ usePlayedGames: () => ({ games: played, loading: false }) }))
 
 const game = (gameName: string): Played => ({ platform: 'bga', gameName, gameUrl: 'https://x', plays: 3, playingNow: 0, lastPlayedAt: null })
@@ -300,6 +306,21 @@ describe('Rank page: suggested moves', () => {
       expect(pair[0].textContent).toContain('Alpha')
       expect(pair[0].textContent).toContain('testing')
     }
+  })
+
+  it('draws the next opponent once per answer, not again when the list of games worth testing catches up', async () => {
+    serverState.duels = ladderDuels()
+    render(<RankPage />)
+    await screen.findByTestId('worth-testing')
+    await userEvent.click(screen.getByRole('button', { name: 'Test Alpha in boundary duels' }))
+    const pairOf = () => within(screen.getByTestId('boundary-duel')).getAllByRole('button').filter(b => /· BGA/.test(b.textContent ?? '')).map(b => b.textContent)
+    ;(boundaryPair as jest.Mock).mockClear()
+    await userEvent.click(within(screen.getByTestId('boundary-duel')).getAllByRole('button').filter(b => /· BGA/.test(b.textContent ?? ''))[0])
+    await waitFor(() => expect(boundaryPair as jest.Mock).toHaveBeenCalled())
+    const afterAnswer = pairOf()
+    await new Promise(r => setTimeout(r, 50)) // anything that re-renders late
+    expect(pairOf()).toEqual(afterAnswer)
+    expect((boundaryPair as jest.Mock).mock.calls.length).toBe(1)
   })
 
   it('offers "Move to" on the tested game as soon as its results are enough', async () => {

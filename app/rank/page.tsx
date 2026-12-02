@@ -156,6 +156,11 @@ export default function RankPage() {
     [keySig, tiers, deferredDuels],
   )
   const candidateKeys = useMemo(() => new Set(candidates.map(c => c.key)), [candidates])
+  // Read when a boundary pair is drawn, but deliberately not a reason to draw again:
+  // candidates follow the duels one render later (deferred), and re-drawing then
+  // changed the opponent a second time right after each answer
+  const candidateKeysRef = useRef(candidateKeys)
+  useEffect(() => { candidateKeysRef.current = candidateKeys }, [candidateKeys])
   const candidatePaging = usePagination(candidates, 5)
   // Where the game under test stands: still collecting, now suggested, or why not
   const testStatus = useMemo(
@@ -173,13 +178,13 @@ export default function RankPage() {
       const upperTier = tierAbove(lowerTier)!
       const lower = test.kind === 'promote' ? [test.key] : keys.filter(k => tiers[k] === lowerTier)
       const upper = test.kind === 'promote' ? keys.filter(k => tiers[k] === upperTier) : [test.key]
-      const pair = boundaryPair(lower, upper, ranking.state!.duels, Math.random, candidateKeys)
+      const pair = boundaryPair(lower, upper, ranking.state!.duels, Math.random, candidateKeysRef.current)
       // the game under test always on the left, so only its opponent changes between duels
       return pair && [test.key, pair.find(k => k !== test.key)!] as [string, string]
     }
-    return boundaryPair(keys.filter(k => tiers[k] === boundaryTier), keys.filter(k => tiers[k] === above), ranking.state!.duels, Math.random, candidateKeys)
+    return boundaryPair(keys.filter(k => tiers[k] === boundaryTier), keys.filter(k => tiers[k] === above), ranking.state!.duels, Math.random, candidateKeysRef.current)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keySig, ranking.state?.duels, ready, style, boundaryTier, pairSeed, candidateKeys, testGame])
+  }, [keySig, ranking.state?.duels, ready, style, boundaryTier, pairSeed, testGame])
 
   const startTest = (c: { key: string; from: Tier; to: Tier; kind: 'promote' | 'demote' }) => {
     setTestGame({ key: c.key, from: c.from, kind: c.kind })
