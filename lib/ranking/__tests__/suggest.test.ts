@@ -105,6 +105,28 @@ describe('testCandidates inside a tier', () => {
     expect(testCandidates([...keys, ...ups], [...duels, ...fewResults], all).map(c => c.key)).toContain('g0')
   })
 
+  it('stops listing a game after twelve results without a suggestion: it has been decided', () => {
+    const { keys, duels } = ladder('g', 8, 3)
+    const ups = ['u1', 'u2']
+    const all = { ...tiersOf(keys, 'great'), ...tiersOf(ups, 'top') }
+    // 7 for the move, 5 against = 58%: undecided, but tested thoroughly
+    const results = (w: number, l: number): Duel[] => [
+      ...Array.from({ length: w }, (_, i) => ({ a: 'g0', b: ups[i % 2], winner: 'g0' })),
+      ...Array.from({ length: l }, (_, i) => ({ a: 'g0', b: ups[i % 2], winner: ups[i % 2] })),
+    ]
+    expect(testCandidates([...keys, ...ups], [...duels, ...results(5, 3)], all).map(c => c.key)).toContain('g0') // 8 results: still open
+    expect(testCandidates([...keys, ...ups], [...duels, ...results(7, 5)], all).map(c => c.key)).not.toContain('g0')
+  })
+
+  it('leaves out a game that was put off with "Not now", until there are more duels', () => {
+    const { keys, duels } = ladder('g', 8, 3)
+    const all = tiersOf(keys, 'great')
+    const at = duels.filter(d => d.a === 'g0' || d.b === 'g0').length
+    const dismissed = { g0: { tier: 'great' as Tier, duels: at } }
+    expect(testCandidates(keys, duels, all, dismissed).map(c => c.key)).not.toContain('g0')
+    expect(testCandidates(keys, duels, all, {}).map(c => c.key)).toContain('g0')
+  })
+
   it('leaves out a game already proposed on boundary evidence', () => {
     const { keys, duels } = ladder('g', 8, 3)
     const ups = ['u1', 'u2']

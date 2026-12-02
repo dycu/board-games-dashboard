@@ -151,9 +151,9 @@ export default function RankPage() {
   // Games that look strong or weak inside their tier but have no evidence across
   // a boundary yet: worth testing there
   const candidates = useMemo(
-    () => (deferredDuels ? testCandidates(keys, deferredDuels, tiers) : []),
+    () => (deferredDuels ? testCandidates(keys, deferredDuels, tiers, ranking.state?.dismissed) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [keySig, tiers, deferredDuels],
+    [keySig, tiers, deferredDuels, ranking.state?.dismissed],
   )
   const candidateKeys = useMemo(() => new Set(candidates.map(c => c.key)), [candidates])
   // Read when a boundary pair is drawn, but deliberately not a reason to draw again:
@@ -437,6 +437,14 @@ export default function RankPage() {
                             ? `${c.evidence.surprising + c.evidence.expected} of ${c.evidence.needed} results so far: ${c.evidence.surprising} for the move, ${c.evidence.expected} against`
                             : `${c.evidence.surprising + c.evidence.expected} results: ${c.evidence.surprising} for the move, ${c.evidence.expected} against · needs ${Math.round(c.evidence.ratio * 100)}% for the move, ${c.evidence.winsToGo} more ${c.evidence.winsToGo === 1 ? 'win' : 'wins'} in a row would do it`}
                       </span>
+                      <button
+                        className="shrink-0 px-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                        aria-label={`Not now for ${name(c.key)}`}
+                        title="Take it off this list until there is more to go on"
+                        onClick={() => ranking.dismissSuggestion(c.key, c.from, c.duels)}
+                      >
+                        Not now
+                      </button>
                       <button
                         className="shrink-0 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-0.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
                         aria-label={`Test ${name(c.key)} in boundary duels`}

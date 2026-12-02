@@ -279,6 +279,15 @@ describe('Rank page: suggested moves', () => {
     expect(posts).toContainEqual({ action: 'tier', key: key('Alpha'), tier: 'top' })
   })
 
+  it('"Not now" takes a game off the list and remembers it against its duel count', async () => {
+    serverState.duels = ladderDuels()
+    render(<RankPage />)
+    const box = await screen.findByTestId('worth-testing')
+    await userEvent.click(within(box).getByRole('button', { name: 'Not now for Hotel' }))
+    expect(posts).toContainEqual({ action: 'dismissed', key: key('Hotel'), tier: 'great', seen: 21 })
+    expect(within(screen.getByTestId('worth-testing')).queryByRole('button', { name: 'Test Hotel in boundary duels' })).toBeNull()
+  })
+
   it('"Test" on a game runs boundary duels of just that game, and Stop goes back to the whole boundary', async () => {
     serverState.duels = ladderDuels()
     render(<RankPage />)

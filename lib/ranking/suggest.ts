@@ -48,6 +48,9 @@ const TOP_SHARE = 0.1 // the top (bottom) tenth of a tier is the candidate pool
 const MIN_BOUNDARY_RESULTS = 4
 const BOUNDARY_RATIO = 3 / 4
 const STAYS_BELOW = 0.5 // with enough results, fewer than half for the move means it stays where it is
+// A game this thoroughly tested with no move suggested has been decided: it stays.
+// Without an end the list never empties, since every tier always has a strongest game.
+const STOP_AFTER_RESULTS = 12
 const REASK_AFTER = 8 // a dismissed suggestion is only raised again after this many more duels
 
 interface Analysis {
@@ -170,7 +173,7 @@ function evidenceFor(s: Suggestion, duels: Duel[], tiers: Record<string, Tier>):
 // Games that look strong (or weak) inside their own tier but have no boundary
 // evidence yet: worth a boundary duel, not yet a move. Excludes those already
 // suggested on boundary evidence.
-export function testCandidates(keys: string[], duels: Duel[], tiers: Record<string, Tier>): (Suggestion & { evidence: Evidence })[] {
+export function testCandidates(keys: string[], duels: Duel[], tiers: Record<string, Tier>, dismissed: DismissedMap = {}): (Suggestion & { evidence: Evidence })[] {
   const { within, boundary } = analyse(keys, duels, tiers)
   return [...within.values()]
     .filter(s => !boundary.has(s.key))
@@ -178,6 +181,8 @@ export function testCandidates(keys: string[], duels: Duel[], tiers: Record<stri
     // tested enough, and the results say it stays: no longer worth testing
     .filter(s => {
       const n = s.evidence.surprising + s.evidence.expected
+      if (isDismissed(s, dismissed)) return false
+      if (n >= STOP_AFTER_RESULTS) return false
       return n < s.evidence.needed || s.evidence.surprising / n >= STAYS_BELOW
     })
     .sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'promote' ? -1 : 1) || (y.within?.total ?? 0) - (x.within?.total ?? 0) || x.key.localeCompare(y.key))
