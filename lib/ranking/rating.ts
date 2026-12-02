@@ -152,6 +152,31 @@ export function withoutGame(duels: Duel[], key: string): Duel[] {
 
 const pairId = (a: string, b: string) => (a < b ? `${a}\n${b}` : `${b}\n${a}`)
 
+// Games just nudged after a play that haven't been re-checked by deliberate
+// duels yet, with how much re-checking they still call for. A nudge adds twice
+// its weight (+ → 1, ++ → 2); every deliberate duel the game then plays takes 1
+// off, so a game settles back after one or two duels. Capped so a run of nudges
+// can't make one game take over the duels.
+const RECHECK_CAP = 4
+export function recheckWeight(duels: Duel[]): Map<string, number> {
+  const pending = new Map<string, number>()
+  for (const d of duels) {
+    if (d.ref) {
+      pending.set(d.a, Math.min(RECHECK_CAP, (pending.get(d.a) ?? 0) + (d.w ?? 1) * 2))
+      continue
+    }
+    for (const k of [d.a, d.b]) {
+      const v = pending.get(k)
+      if (v !== undefined) pending.set(k, Math.max(0, v - 1))
+    }
+  }
+  for (const [k, v] of pending) if (v <= 0) pending.delete(k)
+  return pending
+}
+// How much more a pair or group with such a game is worth showing: each point of
+// pending re-checking adds this much to its value
+const RECHECK_BOOST = 3
+
 // The most informative next duel: similar ratings (a coin-flip teaches most)
 // between games whose position is still uncertain. Games are only compared
 // within their own tier, since a higher tier always ranks above a lower one and
@@ -166,6 +191,7 @@ export function nextPair(
   if (keys.length < 2) return null
   const f = fit(keys, duels, tiers)
   const seen = new Set(duels.map(d => pairId(d.a, d.b)))
+  const recheck = recheckWeight(duels)
   type Candidate = { pair: [string, string]; value: number }
   let best: Candidate | null = null
   let bestRepeat: Candidate | null = null
@@ -176,7 +202,8 @@ export function nextPair(
       const pa = f.strength.get(a)!, pb = f.strength.get(b)!
       const pWin = pa / (pa + pb)
       const uncertainty = 1 / f.info.get(a)! + 1 / f.info.get(b)!
-      const value = pWin * (1 - pWin) * uncertainty * (0.9 + 0.2 * random())
+      const boost = 1 + RECHECK_BOOST * Math.max(recheck.get(a) ?? 0, recheck.get(b) ?? 0)
+      const value = pWin * (1 - pWin) * uncertainty * boost * (0.9 + 0.2 * random())
       const target = seen.has(pairId(a, b)) ? 'repeat' : 'fresh'
       if (target === 'fresh') { if (!best || value > best.value) best = { pair: [a, b], value } }
       else if (!bestRepeat || value > bestRepeat.value) bestRepeat = { pair: [a, b], value }
@@ -211,13 +238,14 @@ export function nextGroup(
   const f = fit(keys, duels, tiers)
   const met = new Map<string, number>()
   for (const d of duels) met.set(pairId(d.a, d.b), (met.get(pairId(d.a, d.b)) ?? 0) + 1)
+  const recheck = recheckWeight(duels)
 
   let best: { anchor: string; peers: string[]; value: number } | null = null
   for (const group of byTier.values()) {
     if (group.length < 3) continue
     const n = Math.min(size, group.length)
     for (const anchor of group) {
-      const value = (1 / f.info.get(anchor)!) * (0.9 + 0.2 * random())
+      const value = (1 / f.info.get(anchor)!) * (1 + RECHECK_BOOST * (recheck.get(anchor) ?? 0)) * (0.9 + 0.2 * random())
       if (best && value <= best.value) continue
       const la = Math.log(f.strength.get(anchor)!)
       const peers = group

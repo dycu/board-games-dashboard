@@ -2,7 +2,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { playedKey, PlayedGame } from '@/lib/backlog/played'
-import { Tier, TIERS, TIER_LABELS, tierAbove, nextPair, nextGroup } from '@/lib/ranking/rating'
+import { Tier, TIERS, TIER_LABELS, tierAbove, nextPair, nextGroup, recheckWeight } from '@/lib/ranking/rating'
 import { splitQueue } from '@/lib/ranking/split'
 import { suggestMoves, boundaryPair, Suggestion } from '@/lib/ranking/suggest'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
@@ -111,6 +111,12 @@ export default function RankPage() {
     [focusKeys, ranking.state?.duels, ready, groupMode, pairSeed],
   )
   const duelCount = ranking.state?.duels.length ?? 0
+  // Games nudged after a play that this duel is re-checking
+  const rechecking = useMemo(() => {
+    const pending = recheckWeight(ranking.state?.duels ?? [])
+    return (group ?? pair ?? []).filter(k => pending.has(k)).map(k => byKey.get(k)?.gameName).filter((n): n is string => !!n)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group, pair, ranking.state?.duels])
 
   // A boundary duel: the best of a tier against the weakest of the tier above it
   const boundaryOptions = TIERS.filter(t => {
@@ -377,6 +383,9 @@ export default function RankPage() {
                   ) : groupMode ? (
                     group ? (
                       <div className="flex flex-col gap-2" data-testid="group-duel">
+                        {rechecking.length > 0 && (
+                        <p className="text-xs text-[var(--text-tertiary)]" data-testid="recheck-note">↻ Re-checking {rechecking.join(', ')} after your last play</p>
+                      )}
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           {group.map(k => (
                             <button key={k} className={`${btn} py-5 text-base`} onClick={() => answerGroup(k)}>
@@ -394,7 +403,10 @@ export default function RankPage() {
                     )
                   ) : pair ? (
                     <div className="flex flex-col gap-2">
-                      <div className="flex flex-col sm:flex-row gap-2">
+                      {rechecking.length > 0 && (
+                        <p className="text-xs text-[var(--text-tertiary)]" data-testid="recheck-note">↻ Re-checking {rechecking.join(', ')} after your last play</p>
+                      )}
+<div className="flex flex-col sm:flex-row gap-2">
                         {pair.map(k => (
                           <button key={k} className={`${btn} flex-1 py-6 text-base`} onClick={() => answerPair(pair[0], pair[1], k)}>
                             {label(byKey.get(k)!)}

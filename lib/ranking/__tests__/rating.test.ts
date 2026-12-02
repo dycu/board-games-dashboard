@@ -1,4 +1,4 @@
-import { rate, nextPair, nextGroup, withoutGame, tierAbove, TIERS, Duel, Tier, reactionOutcome } from '../rating'
+import { rate, nextPair, nextGroup, withoutGame, tierAbove, TIERS, Duel, Tier, reactionOutcome, recheckWeight } from '../rating'
 
 const keys = ['a', 'b', 'c', 'd']
 
@@ -215,5 +215,49 @@ describe('reactionOutcome', () => {
     expect(rating(afterPP, 'c').rating).toBeGreaterThan(rating(afterPlus, 'c').rating)
     expect(rating(afterPP, 'c').tier).toBe('great')
     expect(rating(afterPP, 'd').rank).toBe(4) // a lower tier still ranks below
+  })
+})
+
+describe('re-checking a nudged game', () => {
+  const nudge = (key: string, against: string, w: number): Duel => ({ a: key, b: against, winner: key, w, ref: 'bga:9' })
+  const real = (a: string, b: string): Duel => ({ a, b, winner: a })
+
+  it('a nudge asks for re-checking in proportion to its weight, and duels settle it', () => {
+    expect(recheckWeight([nudge('x', 'y', 0.5)]).get('x')).toBe(1)
+    expect(recheckWeight([nudge('x', 'y', 1)]).get('x')).toBe(2)
+    expect(recheckWeight([nudge('x', 'y', 1), real('x', 'z')]).get('x')).toBe(1)
+    expect(recheckWeight([nudge('x', 'y', 1), real('x', 'z'), real('w', 'x')]).has('x')).toBe(false)
+  })
+
+  it('only the nudged game is re-checked, not the neighbour it was set against', () => {
+    expect(recheckWeight([nudge('x', 'y', 1)]).has('y')).toBe(false)
+  })
+
+  it('never asks for more than the cap, however many nudges pile up', () => {
+    const many = Array.from({ length: 10 }, () => nudge('x', 'y', 1))
+    expect(recheckWeight(many).get('x')).toBe(4)
+  })
+
+  describe('duel selection', () => {
+    const tiers: Record<string, Tier> = Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f'].map(k => [k, 'great' as Tier]))
+    const keys = Object.keys(tiers)
+    // plenty of settled duels, so no game is uncertain by itself
+    const settled: Duel[] = []
+    for (let r = 0; r < 3; r++) for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) settled.push(real(keys[i], keys[j]))
+    const fixed = () => 0.5
+
+    it('a freshly nudged game is shown in the next pair', () => {
+      const [x, y] = nextPair(keys, [...settled, nudge('d', 'c', 1)], tiers, fixed)!
+      expect([x, y]).toContain('d')
+    })
+
+    it('and in the next best-of-N group', () => {
+      expect(nextGroup(keys, [...settled, nudge('e', 'd', 1)], tiers, 4, fixed)).toContain('e')
+    })
+
+    it('goes back to normal once the re-checking duels were played', () => {
+      const after = [...settled, nudge('d', 'c', 1), real('d', 'a'), real('d', 'b')]
+      expect(recheckWeight(after).has('d')).toBe(false)
+    })
   })
 })
