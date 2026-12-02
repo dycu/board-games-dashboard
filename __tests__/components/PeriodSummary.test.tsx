@@ -36,6 +36,22 @@ describe('PeriodSummary', () => {
     expect(screen.getByText('finished').previousSibling).toHaveTextContent('3')
   })
 
+  it('has a Today option: only what finished since this morning', () => {
+    jest.useFakeTimers({ now: new Date(2026, 9, 14, 15, 0) })
+    try {
+      const todayGame = fg('t', 0, { gameName: 'Finished This Morning', completedAt: new Date(2026, 9, 14, 9, 0) })
+      const yesterday = fg('y', 0, { gameName: 'Finished Last Night', completedAt: new Date(2026, 9, 13, 22, 0) })
+      render(<PeriodSummary games={[todayGame, yesterday]} />)
+      expect(screen.getByText('Finished Last Night')).toBeInTheDocument() // the default 7 days covers both
+      fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+      expect(screen.getByText('Finished This Morning')).toBeInTheDocument()
+      expect(screen.queryByText('Finished Last Night')).toBeNull()
+      expect(screen.getByText('finished').previousSibling).toHaveTextContent('1')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('says so when nothing finished', () => {
     render(<PeriodSummary games={[fg('old', 60)]} />)
     expect(screen.getByText(/No games finished in this period/)).toBeInTheDocument()

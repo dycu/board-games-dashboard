@@ -139,7 +139,7 @@ export interface UserPrefs {
   // Last-selected timeframe in the History page's "Summary" card. A literal
   // copy of lib/summary.ts's PeriodPreset rather than an import of it — that
   // module imports from this file, and importing back would cycle.
-  summaryPeriod?: '7d' | '30d' | 'month' | 'all' | 'custom' // undefined/missing defaults to '7d'
+  summaryPeriod?: 'today' | '7d' | '30d' | 'month' | 'all' | 'custom' // undefined/missing defaults to '7d'
   summaryCustomFrom?: string // YYYY-MM-DD; only meaningful when summaryPeriod is 'custom'
   summaryCustomTo?: string
   historyPlatformFilter?: Platform[] | null // History page's own platform chips — same convention as filter.platforms: empty/missing = show all, null = none selected (hidden)

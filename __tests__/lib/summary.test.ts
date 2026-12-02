@@ -45,6 +45,9 @@ describe('presetRange', () => {
     const now = new Date(2026, 9, 18, 15)
     expect(presetRange('7d', now).from).toEqual(new Date(now.getTime() - 7 * 86_400_000))
     expect(presetRange('month', now).from).toEqual(new Date(2026, 9, 1))
+    // today starts at local midnight, not 24 hours back
+    const afternoon = new Date(2026, 9, 14, 15, 30)
+    expect(presetRange('today', afternoon)).toEqual({ from: new Date(2026, 9, 14), to: afternoon })
   })
 
   it('covers everything for "all"', () => {
