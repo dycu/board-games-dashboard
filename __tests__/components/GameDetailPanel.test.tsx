@@ -284,6 +284,17 @@ describe('GameDetailPanel sliding', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('stays slid out while it closes, and does not slide back in', () => {
+    mockMedia({ reduced: false })
+    render(<GameDetailPanel {...panelProps()} />)
+    act(() => { jest.advanceTimersByTime(50) })
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }))
+    for (let t = 0; t < 180; t += 20) {
+      act(() => { jest.advanceTimersByTime(20) })
+      expect(panel().style.transform).toBe('translateX(100%)')
+    }
+  })
+
   it('opens and closes instantly with reduced motion, with no sliding style at all', () => {
     const onClose = jest.fn()
     render(<GameDetailPanel {...panelProps({ onClose })} />)

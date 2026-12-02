@@ -22,12 +22,13 @@ export function useSlidePanel(onClose: () => void) {
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
   const [sheet, setSheet] = useState(isSheetNow)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const closing = useRef(false)
   const onCloseRef = useRef(onClose)
   useEffect(() => { onCloseRef.current = onClose })
 
   // one painted frame at the hidden position first, so the slide-in has somewhere to start
   useEffect(() => {
-    if (shown) return
+    if (shown || closing.current) return // slide in once; hiding to close must not slide it back in
     let inner = 0
     const outer = requestAnimationFrame(() => { inner = requestAnimationFrame(() => setShown(true)) })
     return () => { cancelAnimationFrame(outer); cancelAnimationFrame(inner) }
@@ -45,6 +46,7 @@ export function useSlidePanel(onClose: () => void) {
 
   const requestClose = useCallback(() => {
     if (!animate) { onCloseRef.current(); return }
+    closing.current = true
     setShown(false)
     setDrag(null)
     clearTimeout(closeTimer.current)
