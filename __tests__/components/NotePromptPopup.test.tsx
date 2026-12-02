@@ -228,10 +228,21 @@ describe('NotePromptPopup', () => {
   // from outside the component (lib/dismissal.ts's persisted movedSeenAt),
   // so the dismiss is already overdue the moment this re-mounts, however
   // long it's actually been.
-  it('dismisses immediately on mount if shownAt is already well past the window', () => {
+  it('dismisses immediately on mount if shownAt is a leftover from long ago', () => {
+    const onSave = jest.fn()
+    render(<NotePromptPopup {...props({ onSave, shownAt: Date.now() - 45 * 60_000 })} />)
+    expect(onSave).toHaveBeenCalledWith('')
+  })
+
+  it('still shows a move confirmed a few minutes ago, when the tab was in the background or a platform was slow', () => {
+    jest.useFakeTimers()
     const onSave = jest.fn()
     render(<NotePromptPopup {...props({ onSave, shownAt: Date.now() - 5 * 60_000 })} />)
+    expect(onSave).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /Note for/ })).toBeInTheDocument()
+    jest.advanceTimersByTime(20_000)
     expect(onSave).toHaveBeenCalledWith('')
+    jest.useRealTimers()
   })
 
   // The fetch that confirmed the move started shownAt ago, but the chip only appears when it

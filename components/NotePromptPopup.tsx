@@ -9,23 +9,23 @@ import { Game } from '@/lib/types'
 const AUTO_DISMISS_MS = 20_000
 
 // shownAt is when the fetch that confirmed the move STARTED, but the chip only appears
-// once that fetch has finished. A slow one (several platforms, one of them sluggish)
-// used up the whole 20 seconds before the chip was even on screen, so it showed up
-// already expired and vanished at once. The clock now starts when the chip first
-// appears, as long as the move was confirmed no longer ago than a slow fetch can
-// take; older than that, it is a chip left over from long ago and goes straight away.
-// The start is remembered, so a same-tab navigation and back (BGA) does not restart it.
-const FETCH_ALLOWANCE_MS = 90_000
+// once that fetch has finished, and can be seen later still (the tab was in the
+// background, a platform was slow). Counting the 20 seconds from shownAt used them up
+// before the chip was on screen, so it showed up expired and vanished at once. The
+// clock now starts when the chip first appears; only a move confirmed longer ago than
+// STALE_AFTER_MS is treated as a leftover that goes straight away. The start is
+// remembered, so a same-tab navigation and back (BGA) does not restart it.
+const STALE_AFTER_MS = 30 * 60_000
 export function noteClockStart(gameId: string, shownAt: number, now = Date.now()): number {
   const key = `note-prompt-clock:${gameId}:${shownAt}`
   try {
     const stored = Number(localStorage.getItem(key))
     if (stored > 0) return stored
-    const start = now - shownAt <= FETCH_ALLOWANCE_MS ? now : shownAt
+    const start = now - shownAt <= STALE_AFTER_MS ? now : shownAt
     localStorage.setItem(key, String(start))
     return start
   } catch {
-    return now - shownAt <= FETCH_ALLOWANCE_MS ? now : shownAt
+    return now - shownAt <= STALE_AFTER_MS ? now : shownAt
   }
 }
 
