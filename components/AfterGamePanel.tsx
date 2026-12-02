@@ -373,21 +373,33 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   )
 }
 
-// The strip that offers the panel when a game ends; sits with the other
-// notices rather than interrupting
-export function AfterGameBanner({ game, remaining, onOpen, onDismiss }: {
+// Offered when a game ends: a small chip in the corner, so it never pushes the page
+// around or sits over the note prompt at the top
+export function AfterGameBanner({ game, remaining, onOpen, onDismiss, onDismissAll, onStopAsking }: {
   game: ReviewGame
   remaining: number
   onOpen: () => void
   onDismiss: () => void
+  onDismissAll: () => void
+  onStopAsking: () => void
 }) {
   return (
-    <div className="flex items-center gap-3 px-4 py-2 bg-[var(--bg-surface)] border-b border-[var(--border-default)]">
-      <span className="text-xs text-[var(--text-secondary)] min-w-0 truncate">
-        ✅ <b className="text-[var(--text-primary)]">{game.gameType || game.gameName}</b> finished{remaining > 1 ? ` · 1 of ${remaining}` : ''}
-      </span>
-      <button onClick={onOpen} className="ml-auto shrink-0 text-xs font-semibold px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">Rate it</button>
-      <button onClick={onDismiss} aria-label="Dismiss" className="shrink-0 text-xs text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">✕</button>
+    <div
+      role="status"
+      className="fixed z-40 right-3 sm:right-5 flex flex-col gap-1.5 max-w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 shadow-lg"
+      style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}
+    >
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-[var(--text-secondary)] min-w-0 truncate">
+          ✅ <b className="text-[var(--text-primary)]">{game.gameType || game.gameName}</b> finished{remaining > 1 ? ` · 1 of ${remaining}` : ''}
+        </span>
+        <button onClick={onOpen} className="ml-auto shrink-0 text-xs font-semibold px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">Rate it</button>
+        <button onClick={onDismiss} aria-label="Dismiss" className="shrink-0 text-xs text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">✕</button>
+      </div>
+      <div className="flex items-center gap-3 text-[11px] text-[var(--text-tertiary)]">
+        {remaining > 1 && <button onClick={onDismissAll} className="hover:text-[var(--text-primary)] underline">Dismiss all {remaining}</button>}
+        <button onClick={onStopAsking} className="ml-auto hover:text-[var(--text-primary)] underline" title="Turn this off. Settings brings it back; History cards keep their Rate button">Stop asking</button>
+      </div>
     </div>
   )
 }

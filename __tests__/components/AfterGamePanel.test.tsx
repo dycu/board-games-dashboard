@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import AfterGamePanel from '@/components/AfterGamePanel'
+import AfterGamePanel, { AfterGameBanner } from '@/components/AfterGamePanel'
 import { OpponentsProvider } from '@/components/OpponentsProvider'
 import { ReviewGame } from '@/lib/afterGame'
 
@@ -104,5 +104,27 @@ describe('AfterGamePanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Skip' }))
     expect(onClose).toHaveBeenCalled()
     expect(posts.find(p => p.url === '/api/ranking')).toBeUndefined()
+  })
+})
+
+describe('AfterGameBanner', () => {
+  const noop = () => {}
+
+  it('floats in the corner instead of sitting in the page, so it cannot cover or push anything', () => {
+    render(<AfterGameBanner game={game} remaining={1} onOpen={noop} onDismiss={noop} onDismissAll={noop} onStopAsking={noop} />)
+    const chip = screen.getByRole('status')
+    expect(chip.className).toMatch(/\bfixed\b/)
+    expect(chip.className).not.toMatch(/\btop-0\b/)
+  })
+
+  it('offers Dismiss all only when several are waiting, and Stop asking always', async () => {
+    const onAll = jest.fn(), onStop = jest.fn()
+    const { rerender } = render(<AfterGameBanner game={game} remaining={1} onOpen={noop} onDismiss={noop} onDismissAll={onAll} onStopAsking={onStop} />)
+    expect(screen.queryByRole('button', { name: /Dismiss all/ })).toBeNull()
+    rerender(<AfterGameBanner game={game} remaining={3} onOpen={noop} onDismiss={noop} onDismissAll={onAll} onStopAsking={onStop} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss all 3' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Stop asking' }))
+    expect(onAll).toHaveBeenCalled()
+    expect(onStop).toHaveBeenCalled()
   })
 })

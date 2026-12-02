@@ -13,7 +13,7 @@ import FetchProgress from '@/components/FetchProgress'
 import NewGamesPopup from '@/components/NewGamesPopup'
 import NotePromptPopup from '@/components/NotePromptPopup'
 import AfterGamePanel, { AfterGameBanner } from '@/components/AfterGamePanel'
-import { ReviewGame, readQueue, enqueueFinished, markHandled } from '@/lib/afterGame'
+import { ReviewGame, readQueue, enqueueFinished, markHandled, markAllHandled, isOffered, setOffered } from '@/lib/afterGame'
 import NotificationTray from '@/components/NotificationTray'
 import NoticeToasts from '@/components/NoticeToasts'
 
@@ -143,9 +143,9 @@ export default function DashboardPage() {
   const [reviewQueue, setReviewQueue] = useState<ReviewGame[]>([])
   const [reviewOpen, setReviewOpen] = useState(false)
   // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage isn't readable during the server render, so the saved queue loads on mount
-  useEffect(() => { setReviewQueue(readQueue()) }, [])
+  useEffect(() => { setReviewQueue(isOffered() ? readQueue() : []) }, [])
   useEffect(() => {
-    if (departedGames.length === 0) return
+    if (departedGames.length === 0 || !isOffered()) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- departedGames comes from the fetch hook, and the queue also lives in localStorage
     setReviewQueue(enqueueFinished(departedGames.map(g => ({
       id: g.id, platform: g.platform, gameName: g.gameName, gameUrl: g.gameUrl,
@@ -340,6 +340,8 @@ export default function DashboardPage() {
           remaining={reviewQueue.length}
           onOpen={() => setReviewOpen(true)}
           onDismiss={() => setReviewQueue(markHandled(reviewGame.id))}
+          onDismissAll={() => setReviewQueue(markAllHandled())}
+          onStopAsking={() => { setOffered(false); setReviewQueue(markAllHandled()) }}
         />
       )}
       {reviewGame && reviewOpen && (
