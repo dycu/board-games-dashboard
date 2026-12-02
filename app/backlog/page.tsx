@@ -26,6 +26,7 @@ import PlatformFilterChips from '@/components/PlatformFilterChips'
 import TagFilterChips from '@/components/TagFilterChips'
 import { GameTagBadge } from '@/components/GameCard'
 import { useGameTagsContext } from '@/components/GameTagsProvider'
+import Pagination, { usePagination } from '@/components/Pagination'
 import { gameTagsOf, allGameTags } from '@/lib/gameTags/match'
 import AchievementUnlockedBanner from '@/components/AchievementUnlockedBanner'
 import GoalsPanel, { GoalsSummary } from '@/components/GoalsPanel'
@@ -347,6 +348,7 @@ function PlayedPanel({ backlog, sites, finished, bgaTotals, tagFilter }: { backl
       && (!tagFilter || gameTagsOf(gameTags.byPlatform, g.platform, g.gameName).includes(tagFilter))),
     sort,
   )
+  const paging = usePagination(shown, 15, `${q}|${sort}|${finishedOnly}|${tagFilter}|${[...sites].join(',')}`)
 
   return (
     <div>
@@ -389,8 +391,8 @@ function PlayedPanel({ backlog, sites, finished, bgaTotals, tagFilter }: { backl
           ))}
         </div>
       )}
-      <ul data-testid="played-games" className="mt-2 flex flex-col divide-y divide-[var(--border-subtle)] max-h-96 overflow-y-auto">
-        {shown.map(g => (
+      <ul data-testid="played-games" className="mt-2 flex flex-col divide-y divide-[var(--border-subtle)]">
+        {paging.pageItems.map(g => (
           <li key={`${g.platform}:${g.gameName}`} className="flex flex-wrap items-center gap-2 py-2">
             <Badge platform={g.platform} />
             <div className="min-w-[140px] flex-1">
@@ -412,6 +414,7 @@ function PlayedPanel({ backlog, sites, finished, bgaTotals, tagFilter }: { backl
           </li>
         ))}
       </ul>
+      <Pagination pagination={paging} label="Your games" className="mt-3" />
       {!finished.isLoading && shown.length === 0 && (
         <p className="text-xs text-[var(--text-tertiary)] mt-2">No games found</p>
       )}

@@ -16,6 +16,7 @@ import PlatformFilterChips from '@/components/PlatformFilterChips'
 import TagFilterChips from '@/components/TagFilterChips'
 import TagEditor from '@/components/TagEditor'
 import HistoryLink from '@/components/HistoryLink'
+import Pagination, { usePagination } from '@/components/Pagination'
 
 const BADGE_FALLBACK = 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
 
@@ -90,6 +91,7 @@ export default function GamesPage() {
   },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [games, selectedPlatforms, q, untaggedOnly, tagFilter, gameTags.byPlatform, sort, ranking.byKey])
+  const paging = usePagination(visible, 50, `${q}|${sort}|${tagFilter}|${untaggedOnly}|${selectedPlatforms.join(',')}`)
 
   const loading = backlog.items === null && !finished.data && finished.isLoading
 
@@ -133,8 +135,9 @@ export default function GamesPage() {
         ) : visible.length === 0 ? (
           <p className="text-sm text-[var(--text-tertiary)] text-center py-8">No games match</p>
         ) : (
+          <>
           <ul className="flex flex-col divide-y divide-[var(--border-subtle)]">
-            {visible.map(g => (
+            {paging.pageItems.map(g => (
               <li key={playedKey(g)} className="flex flex-wrap items-center gap-2 py-2.5">
                 <Badge platform={g.platform} />
                 <div className="min-w-[140px] flex-1">
@@ -155,6 +158,8 @@ export default function GamesPage() {
               </li>
             ))}
           </ul>
+          <Pagination pagination={paging} label="Games" className="mt-4" />
+          </>
         )}
       </div>
     </div>

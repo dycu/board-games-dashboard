@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Platform, PLATFORM_LABELS } from '@/lib/types'
 import { useFinishedGamesData } from '@/hooks/useFinishedGamesData'
 import { usePrefs } from '@/hooks/usePrefs'
@@ -20,6 +20,9 @@ import { readCache } from '@/hooks/useGamesData'
 import GameLink, { playedGameUrl } from '@/components/GameLink'
 import InviteAgainButton from '@/components/InviteAgainButton'
 import PeriodSummary from '@/components/PeriodSummary'
+import PeriodPicker from '@/components/PeriodPicker'
+import Pagination, { usePagination } from '@/components/Pagination'
+import { usePeriod } from '@/hooks/usePeriod'
 import { useAchievements } from '@/hooks/useAchievements'
 import { useAchievementUnlocks } from '@/hooks/useAchievementUnlocks'
 import AchievementUnlockedBanner from '@/components/AchievementUnlockedBanner'
@@ -31,22 +34,15 @@ export default function OverviewPage() {
   const { prefs, updatePrefs } = usePrefs()
   const backlog = useBacklog()
   const bgaTotals = useBgaPlayTotals()
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [search, setSearch] = useState('')
   // Catches a goal crossed between visits here and the Achievements page —
   // whichever one you happen to open first sees it.
   const { achievements, markAchieved } = useAchievements()
   const { celebrating, dismiss } = useAchievementUnlocks(achievements, data?.games, markAchieved)
 
-  // PeriodSummary owns the actual period state (preset/custom dates,
-  // persisted to prefs) — this just mirrors its resolved {from, to} so the
-  // finished-games list below can match it instead of always showing
-  // everything regardless of what the summary above is showing.
-  const [period, setPeriod] = useState<{ from: Date; to: Date } | null>(null)
-  const onPeriodChange = useCallback((from: Date, to: Date) => {
-    setPeriod({ from, to })
-    setVisibleCount(PAGE_SIZE)
-  }, [])
+  // One period for the whole page: its picker sits at the top and the summary
+  // card and the finished-games list both read it.
+  const period = usePeriod(prefs, updatePrefs)
 
   // Same fixed order as the Active tab's chips
   // — and every platform always gets a chip (count 0 included), so a site
@@ -83,7 +79,7 @@ export default function OverviewPage() {
   // period, independent of what's typed in the search box here).
   const q = search.trim().toLowerCase()
   const listFiltered = filtered
-    .filter(g => !period || (g.completedAt >= period.from && g.completedAt <= period.to))
+    .filter(g => g.completedAt >= period.from && g.completedAt <= period.to)
     .filter(g => !q || (g.gameType || g.gameName).toLowerCase().includes(q))
 
   // The same per-game details as Backlog's "From your games", running games included
@@ -94,21 +90,21 @@ export default function OverviewPage() {
     [data, bgaTotals],
   )
 
-  const visible = listFiltered.slice(0, visibleCount)
-  const hasMore = listFiltered.length > visibleCount
+  // back to page 1 whenever anything that narrows the list changes
+  const paging = usePagination(listFiltered, PAGE_SIZE,
+    `${q}|${tagFilter}|${backlogFilter}|${platformFilter === null ? 'none' : platformFilter.join(',')}|${period.from.getTime()}|${period.to.getTime()}`)
+  const visible = paging.pageItems
 
   const handlePlatformChange = (next: Platform[]) => {
     const historyPlatformFilter = next.length === 0 ? null : availablePlatforms.every(p => next.includes(p)) ? [] : next
     updatePrefs({ ...prefs, historyPlatformFilter })
     fetch('/api/prefs', { method: 'POST', body: JSON.stringify({ historyPlatformFilter }), headers: { 'Content-Type': 'application/json' } }).catch(() => {})
-    setVisibleCount(PAGE_SIZE)
   }
 
   const toggleBacklogFilter = () => {
     const historyBacklogFilter = !backlogFilter
     updatePrefs({ ...prefs, historyBacklogFilter })
     fetch('/api/prefs', { method: 'POST', body: JSON.stringify({ historyBacklogFilter }), headers: { 'Content-Type': 'application/json' } }).catch(() => {})
-    setVisibleCount(PAGE_SIZE)
   }
 
   // Same header as the Active page: count, Refresh
@@ -165,6 +161,11 @@ export default function OverviewPage() {
           </div>
         )}
 
+        <div className="flex flex-wrap items-center gap-1.5 mb-3">
+          <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)] mr-1">Period</span>
+          <PeriodPicker period={period} />
+        </div>
+
         <div className="flex flex-wrap items-center gap-2 mb-4">
           <PlatformFilterChips
             platforms={availablePlatforms}
@@ -186,7 +187,7 @@ export default function OverviewPage() {
           <TagFilterChips
             tags={allTags}
             selected={tagFilter}
-            onChange={t => { setTagFilter(t); setVisibleCount(PAGE_SIZE) }}
+            onChange={setTagFilter}
           />
         </div>
 
@@ -195,7 +196,7 @@ export default function OverviewPage() {
             within its card (see PeriodSummary) rather than stretching this
             column to match however many rows a wide period turns up. */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-          <PeriodSummary games={filtered} prefs={prefs} onPrefsChange={updatePrefs} onPeriodChange={onPeriodChange} />
+          <PeriodSummary games={filtered} period={period} />
 
           <section className="min-w-0">
             <h2 className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)] mb-2">
@@ -205,7 +206,7 @@ export default function OverviewPage() {
               <input
                 type="text"
                 value={search}
-                onChange={e => { setSearch(e.target.value); setVisibleCount(PAGE_SIZE) }}
+                onChange={e => setSearch(e.target.value)}
                 placeholder={`Filter ${filtered.length} games…`}
                 aria-label="Filter finished games"
                 className="w-full text-xs bg-[var(--bg-surface)] border border-[var(--border-default)] rounded px-2 py-1.5 mb-2 placeholder:text-[var(--text-tertiary)]"
@@ -248,16 +249,7 @@ export default function OverviewPage() {
                 )}
               </div>
             )}
-            {hasMore && (
-              <div className="mt-4 text-center">
-                <button
-                  onClick={() => setVisibleCount(prev => prev + PAGE_SIZE)}
-                  className="text-xs bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-default)] hover:bg-[var(--bg-muted-hover)] px-4 py-2 rounded-md"
-                >
-                  Load more ({listFiltered.length - visibleCount} remaining)
-                </button>
-              </div>
-            )}
+            <Pagination pagination={paging} label="Finished games" className="mt-4" />
           </section>
         </div>
       </div>

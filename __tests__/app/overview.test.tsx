@@ -210,3 +210,28 @@ describe('OverviewPage period consistency', () => {
     expect(shown('Old Game')).toBe(true)
   })
 })
+
+describe('OverviewPage pagination and period placement', () => {
+  const many = Array.from({ length: 45 }, (_, i) => fg(`m${i}`, 'bga', `Title ${String(i).padStart(2, '0')}`))
+
+  it('pages the finished-games list instead of loading more', async () => {
+    currentGames = many
+    render(<OverviewPage />)
+    expect(screen.queryByRole('button', { name: /Load more/ })).toBeNull()
+    expect(screen.getByRole('navigation', { name: 'Finished games' })).toBeInTheDocument()
+    expect(screen.getByText('1–20 of 45')).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Finished games' })).getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('21–40 of 45')).toBeInTheDocument()
+  })
+
+  it('puts the period picker above both the summary and the list, as a single picker', () => {
+    currentGames = many
+    render(<OverviewPage />)
+    const pickers = screen.getAllByRole('button', { name: 'All time' })
+    expect(pickers).toHaveLength(1)
+    const summary = screen.getByRole('heading', { name: 'Summary' })
+    const list = screen.getByRole('heading', { name: /Finished games ·/ })
+    expect(pickers[0].compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(pickers[0].compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})

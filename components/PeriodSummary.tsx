@@ -1,16 +1,15 @@
 'use client'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FinishedGame, UserPrefs, DEFAULT_PREFS, PLATFORM_SHORT_LABELS, PLATFORM_LABELS } from '@/lib/types'
+import { usePeriod, PeriodState } from '@/hooks/usePeriod'
+import PeriodPicker from './PeriodPicker'
+import Pagination, { usePagination } from './Pagination'
 import { BADGE_COLORS } from '@/lib/platform-colors'
-import { summarizePeriod, presetRange, PeriodPreset, GameBreakdown } from '@/lib/summary'
+import { summarizePeriod, GameBreakdown } from '@/lib/summary'
 import Link from 'next/link'
 import { gameHistoryHref } from '@/lib/gameStats'
 
 interface Pace { turns: number; medianHours: number | null; turnsPerDay: number | null }
-
-const PRESETS: [PeriodPreset, string][] = [['7d', '7d'], ['30d', '30d'], ['month', 'Month'], ['all', 'All time'], ['custom', 'Custom']]
-
-const dateInput = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 function signed(n: number): string {
   return n > 0 ? `+${n}` : String(n)
@@ -33,8 +32,12 @@ const SORTERS: Record<SortKey, (a: GameBreakdown, b: GameBreakdown) => number> =
 }
 
 // History over a chosen period: results, per-game breakdown, ELO and BGA pace
-export default function PeriodSummary({ games, prefs = DEFAULT_PREFS, onPrefsChange, onPeriodChange }: {
+export default function PeriodSummary({ games, prefs = DEFAULT_PREFS, onPrefsChange, onPeriodChange, period }: {
   games: FinishedGame[]
+  // The page's own period (see usePeriod), when its picker lives elsewhere —
+  // e.g. at the top of History, above both this card and the list. Without it
+  // the card brings its own picker and keeps its own state.
+  period?: PeriodState
   prefs?: UserPrefs
   onPrefsChange?: (p: UserPrefs) => void
   // Lets a caller (the History page) narrow its own finished-games list to
@@ -44,54 +47,10 @@ export default function PeriodSummary({ games, prefs = DEFAULT_PREFS, onPrefsCha
   // prefs-hydration both change it too.
   onPeriodChange?: (from: Date, to: Date) => void
 }) {
-  const [preset, setPreset] = useState<PeriodPreset>('7d')
-  const [now] = useState(() => new Date())
-  const [customFrom, setCustomFrom] = useState(() => dateInput(new Date(now.getTime() - 14 * 86_400_000)))
-  const [customTo, setCustomTo] = useState(() => dateInput(now))
+  const own = usePeriod(prefs, onPrefsChange)
+  const { from, to } = period ?? own
   const [search, setSearch] = useState('')
   const [sortKey, setSortKey] = useState<SortKey>('plays')
-
-  // prefs arrives asynchronously (localStorage, then the server) — adopt the
-  // saved timeframe once, the first time it's defined, so it doesn't fight a
-  // later click. Saved to prefs (local + server) the same way other choices
-  // across the app are — otherwise it'd only ever live here and reset to 7d
-  // on the next visit.
-  const hydrated = useRef(false)
-  useEffect(() => {
-    if (hydrated.current || prefs.summaryPeriod === undefined) return
-    hydrated.current = true
-    setPreset(prefs.summaryPeriod)
-    if (prefs.summaryPeriod === 'custom') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time adoption of the async-loaded saved prefs value
-      if (prefs.summaryCustomFrom) setCustomFrom(prefs.summaryCustomFrom)
-      if (prefs.summaryCustomTo) setCustomTo(prefs.summaryCustomTo)
-    }
-  }, [prefs.summaryPeriod, prefs.summaryCustomFrom, prefs.summaryCustomTo])
-
-  const savePeriod = (partial: Partial<Pick<UserPrefs, 'summaryPeriod' | 'summaryCustomFrom' | 'summaryCustomTo'>>) => {
-    if (!onPrefsChange) return
-    onPrefsChange({ ...prefs, ...partial })
-    fetch('/api/prefs', { method: 'POST', body: JSON.stringify(partial), headers: { 'Content-Type': 'application/json' } }).catch(() => {})
-  }
-  const choosePreset = (key: PeriodPreset) => {
-    setPreset(key)
-    savePeriod({ summaryPeriod: key })
-  }
-  const chooseCustomFrom = (value: string) => {
-    setCustomFrom(value)
-    savePeriod({ summaryCustomFrom: value })
-  }
-  const chooseCustomTo = (value: string) => {
-    setCustomTo(value)
-    savePeriod({ summaryCustomTo: value })
-  }
-
-  const { from, to } = useMemo(() => {
-    if (preset !== 'custom') return presetRange(preset, now)
-    const f = new Date(`${customFrom}T00:00:00`)
-    const t = new Date(`${customTo}T23:59:59`)
-    return { from: f, to: t > now ? now : t }
-  }, [preset, customFrom, customTo, now])
 
   const summary = useMemo(() => summarizePeriod(games, from, to), [games, from, to])
 
@@ -109,31 +68,19 @@ export default function PeriodSummary({ games, prefs = DEFAULT_PREFS, onPrefsCha
   }, [from, to])
 
   const { results, winRate: periodWinRate, eloChange, byGame, partial } = summary
-  const pill = (active: boolean) => `text-xs px-2.5 py-0.5 rounded-full font-medium transition-colors
-    ${active ? 'bg-[var(--text-primary)] text-[var(--bg-surface)]' : 'bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-default)] hover:bg-[var(--bg-muted-hover)]'}`
 
   const visibleGames = useMemo(() => {
     const q = search.trim().toLowerCase()
     const rows = q ? byGame.filter(g => g.gameName.toLowerCase().includes(q)) : byGame
     return [...rows].sort(SORTERS[sortKey])
   }, [byGame, search, sortKey])
+  const paging = usePagination(visibleGames, 10, `${search}|${sortKey}|${from.getTime()}|${to.getTime()}`)
 
   return (
     <section className="bg-[var(--bg-surface)] rounded-xl border border-[var(--border-default)] p-4">
       <div className="flex flex-wrap items-center gap-1.5 mb-3">
         <h2 className="text-sm font-semibold text-[var(--text-primary)] mr-1">Summary</h2>
-        {PRESETS.map(([key, label]) => (
-          <button key={key} onClick={() => choosePreset(key)} className={pill(preset === key)}>{label}</button>
-        ))}
-        {preset === 'custom' && (
-          <span className="flex items-center gap-1 text-xs text-[var(--text-secondary)]">
-            <input type="date" aria-label="From" value={customFrom} max={customTo} onChange={e => chooseCustomFrom(e.target.value)}
-              className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded px-1.5 py-0.5" />
-            –
-            <input type="date" aria-label="To" value={customTo} min={customFrom} max={dateInput(now)} onChange={e => chooseCustomTo(e.target.value)}
-              className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded px-1.5 py-0.5" />
-          </span>
-        )}
+        {!period && <PeriodPicker period={own} />}
       </div>
 
       {summary.games.length === 0 ? (
@@ -170,10 +117,10 @@ export default function PeriodSummary({ games, prefs = DEFAULT_PREFS, onPrefsCha
             </div>
           )}
 
-          {/* A wide period can run to hundreds of rows — scrolling within its
-              own box keeps it from pushing the rest of the page down (or, set
-              beside the finished-games list, towering over it). */}
-          <div className="max-h-96 overflow-y-auto">
+          {/* A wide period can run to hundreds of rows — paged, so it never
+              pushes the rest of the page down (or, set beside the
+              finished-games list, towers over it). */}
+          <div>
             {/* Fixed column widths, so long names are cut off instead of widening the table */}
             <table className="w-full table-fixed text-sm">
               <colgroup>
@@ -194,7 +141,7 @@ export default function PeriodSummary({ games, prefs = DEFAULT_PREFS, onPrefsCha
                 {visibleGames.length === 0 && (
                   <tr><td colSpan={4} className="py-3 text-center text-[var(--text-tertiary)]">No games match &quot;{search}&quot;</td></tr>
                 )}
-                {visibleGames.map(g => (
+                {paging.pageItems.map(g => (
                   <tr key={`${g.platform}:${g.gameName}`} className="border-t border-[var(--border-subtle)]">
                     <td className="py-1.5 pr-2 overflow-hidden" title={g.gameName}>
                       <span className="flex items-start gap-2 min-w-0">
@@ -215,6 +162,7 @@ export default function PeriodSummary({ games, prefs = DEFAULT_PREFS, onPrefsCha
               </tbody>
             </table>
           </div>
+          <Pagination pagination={paging} label="Games in this period" className="mt-2" />
         </>
       )}
 

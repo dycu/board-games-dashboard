@@ -19,6 +19,7 @@ import TagEditor from '@/components/TagEditor'
 import { useGameTagsContext } from '@/components/GameTagsProvider'
 import { gameTagsOf, allGameTags } from '@/lib/gameTags/match'
 import VariantTag from '@/components/VariantTag'
+import Pagination, { usePagination } from '@/components/Pagination'
 
 const RESULT_STYLE = {
   won: 'bg-green-50 text-green-700',
@@ -113,6 +114,7 @@ function GameHistory() {
     [full, fromHistory],
   )
   const stats = useMemo(() => gameStats(games), [games])
+  const paging = usePagination(games, 25, `${platform}|${name}`)
 
   const running = useMemo(() => (readCache()?.data.games ?? []).filter(g =>
     g.platform === platform && (g.gameType || g.gameName).toLowerCase() === name.toLowerCase()), [platform, name])
@@ -272,7 +274,7 @@ function GameHistory() {
                   </tr>
                 </thead>
                 <tbody>
-                  {games.map(g => {
+                  {paging.pageItems.map(g => {
                     const place = placeLabel(g)
                     const len = g.startedAt ? (g.completedAt.getTime() - new Date(g.startedAt).getTime()) / 86_400_000 : null
                     return (
@@ -308,6 +310,7 @@ function GameHistory() {
                 </tbody>
               </table>
             </div>
+            <Pagination pagination={paging} label="Finished games" className="mt-3" />
           </section>
         )}
       </div>

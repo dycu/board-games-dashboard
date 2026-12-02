@@ -17,6 +17,7 @@ import TagEditor from '@/components/TagEditor'
 import TagFilterChips from '@/components/TagFilterChips'
 import PlayerAvatar from '@/components/PlayerAvatar'
 import { BacklogBadge } from '@/components/GameCard'
+import Pagination, { usePagination } from '@/components/Pagination'
 
 const BADGE_FALLBACK = 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
 
@@ -84,6 +85,8 @@ export function PersonDetail({ platform, name, person, activeGames, games, allTa
     }
     return [...seen.entries()]
   }, [backlog.items, games, platform])
+
+  const paging = usePagination(games, 20, `${platform}|${name}`)
 
   const [copied, setCopied] = useState(false)
   const copyName = async () => {
@@ -179,6 +182,7 @@ export function PersonDetail({ platform, name, person, activeGames, games, allTa
       )}
 
       {games.length > 0 ? (
+        <>
         <table className="w-full text-sm bg-[var(--bg-surface)] rounded-lg border border-[var(--border-default)] overflow-hidden">
           <thead>
             <tr className="text-[11px] uppercase tracking-wide text-[var(--text-tertiary)] text-left">
@@ -188,7 +192,7 @@ export function PersonDetail({ platform, name, person, activeGames, games, allTa
             </tr>
           </thead>
           <tbody>
-            {games.map(g => (
+            {paging.pageItems.map(g => (
               <tr key={g.id} className="border-t border-[var(--border-subtle)]">
                 <td className="px-3 py-1.5 whitespace-nowrap text-[var(--text-secondary)]">{g.completedAt.getTime() > 0 ? fmtDate(g.completedAt) : '—'}</td>
                 <td className="px-3 py-1.5 text-[var(--text-primary)]">{g.gameType || g.gameName}</td>
@@ -197,6 +201,8 @@ export function PersonDetail({ platform, name, person, activeGames, games, allTa
             ))}
           </tbody>
         </table>
+        <Pagination pagination={paging} label="Finished games" className="mt-3" />
+        </>
       ) : (
         <p className="text-sm text-[var(--text-tertiary)] py-8">No finished games against {name} found.</p>
       )}
@@ -263,6 +269,7 @@ function PlayersPageInner() {
     if (q) rows = rows.filter(o => o.name.toLowerCase().includes(q) || o.tags.some(t => t.toLowerCase().includes(q)))
     return [...rows].sort(SORTERS[sortKey])
   }, [all, search, sortKey, selectedPlatforms, tagFilter, onlyPlayed, showHidden])
+  const roster = usePagination(visible, 25, `${search}|${sortKey}|${selectedPlatforms.join(',')}|${tagFilter}|${onlyPlayed}|${showHidden}`)
 
   if (showDetail) {
     return (
@@ -350,7 +357,7 @@ function PlayersPageInner() {
         )}
 
         <div className="flex flex-col gap-1.5">
-          {visible.map(o => (
+          {roster.pageItems.map(o => (
             <div key={`${o.platform}:${o.name}`} className={`flex flex-wrap items-center gap-2 px-3 py-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] ${o.hidden ? 'opacity-50' : ''}`}>
               <PlayerAvatar url={o.avatarUrl} />
               <Badge platform={o.platform} small />
@@ -389,6 +396,7 @@ function PlayersPageInner() {
             </div>
           ))}
         </div>
+        <Pagination pagination={roster} label="Opponents" className="mt-4" />
       </div>
     </div>
   )

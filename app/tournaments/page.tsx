@@ -3,6 +3,7 @@ import { useTournaments } from '@/hooks/useTournaments'
 import { Tournament, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import TopNav from '@/components/TopNav'
+import Pagination, { usePagination } from '@/components/Pagination'
 
 const BADGE_FALLBACK = 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
 
@@ -123,6 +124,7 @@ export default function TournamentsPage() {
   const { tournaments, isLoading, error } = useTournaments()
   const active = tournaments.filter(t => t.status !== 'finished')
   const finished = tournaments.filter(t => t.status === 'finished')
+  const finishedPaging = usePagination(finished, 10)
 
   return (
     <div className="flex flex-col h-screen overflow-hidden">
@@ -156,8 +158,9 @@ export default function TournamentsPage() {
                   Finished · {finished.length}
                 </p>
                 <div className="flex flex-col gap-2.5">
-                  {finished.map(t => <TournamentCard key={t.id} tournament={t} />)}
+                  {finishedPaging.pageItems.map(t => <TournamentCard key={t.id} tournament={t} />)}
                 </div>
+                <Pagination pagination={finishedPaging} label="Finished tournaments" className="mt-4" />
               </section>
             )}
           </>
