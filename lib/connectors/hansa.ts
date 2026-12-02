@@ -10,7 +10,8 @@ const UI_BASE = 'https://playhansa.app'
 
 interface HtPlayer {
   name: string
-  userId: string
+  userId: string // '' for a seat nobody has taken yet
+  invitedUserId?: string // an open seat held for someone invited who hasn't joined
   color?: string
   victoryPoints?: number
 }
@@ -18,6 +19,7 @@ interface HtPlayer {
 interface HtGame {
   id: string
   status: 'waiting_for_player' | 'playing' | 'finished'
+  playerCount?: number // seats at the table, filled or not
   players: HtPlayer[]
   currentPlayerId: string
   displacedPlayerId?: string | null
@@ -154,9 +156,16 @@ export async function listActiveHansaGameEtas(userId: string): Promise<HansaActi
 
 // A table created but not yet started — still waiting for enough players to
 // join (status 'waiting_for_player', confirmed by HtGame's own type above).
-function toPendingGame(g: HtGame, myId: string): Game {
+//
+// Confirmed against the live API: `players` always has one entry per seat
+// (players.length === playerCount), and a seat nobody has taken has userId ''
+// — shown as "Player 3", a blank name, or an invited person who hasn't
+// joined. Those are placements, not players, so only seats with a userId
+// count as joined.
+export function toPendingGame(g: HtGame, myId: string): Game {
   const lastMoveAt = g.turnStartedAt ? new Date(g.turnStartedAt) : new Date(g.updatedAt)
-  const others = g.players.filter(p => p.userId.replace(/-/g, '') !== myId)
+  const joined = g.players.filter(p => p.userId !== '')
+  const others = joined.filter(p => p.userId.replace(/-/g, '') !== myId)
 
   return {
     id: `hansa:${g.id}`,
@@ -164,7 +173,7 @@ function toPendingGame(g: HtGame, myId: string): Game {
     gameName: 'Hansa Teutonica',
     myTurn: false,
     pending: true,
-    currentPlayer: pendingLobbyText(g.players.length),
+    currentPlayer: pendingLobbyText(joined.length, g.playerCount ?? g.players.length),
     lastMoveAt,
     lastMoveAgo: formatTimeAgo(lastMoveAt),
     urgent: false,
