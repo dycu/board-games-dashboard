@@ -36,7 +36,12 @@ function key(platform: Platform): string {
 export async function getOpponents(platform: Platform): Promise<Record<string, OpponentEntry>> {
   const all = (await kv.hgetall<Record<string, OpponentEntry>>(key(platform))) ?? {}
   // Stale entries written when a lobby's "1/4 joined — waiting to start"
-  // status was mistaken for an opponent's name — see isLobbyStatusText
+  // status was mistaken for an opponent's name — see isLobbyStatusText.
+  // Hidden from the result, and deleted from KV the first time they're
+  // seen (best effort — a failed delete just retries on the next read).
+  const stale = Object.keys(all).filter(isLobbyStatusText)
+  if (stale.length === 0) return all
+  await kv.hdel(key(platform), ...stale).catch(() => {})
   return Object.fromEntries(Object.entries(all).filter(([name]) => !isLobbyStatusText(name)))
 }
 

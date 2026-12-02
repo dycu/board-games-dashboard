@@ -177,5 +177,13 @@ describe('getOpponents', () => {
       '1 joined — waiting for players': { tags: [], responseSamples: [60] },
     })
     expect(Object.keys(await getOpponents('obg'))).toEqual(['Alice'])
+    expect(kv.hdel).toHaveBeenCalledWith('opponents:v1:obg', '1/4 joined — waiting to start', '1 joined — waiting for players')
+  })
+
+  it('does not touch KV when there is nothing stale', async () => {
+    const { getOpponents } = await import('../store')
+    ;(kv.hgetall as jest.Mock).mockResolvedValue({ Alice: { tags: [], responseSamples: [] } })
+    await getOpponents('obg')
+    expect(kv.hdel).not.toHaveBeenCalled()
   })
 })
