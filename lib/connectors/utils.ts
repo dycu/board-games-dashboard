@@ -29,6 +29,12 @@ export function pendingLobbyText(joined: number, needed?: number): string {
     : `${joined}/${needed} joined — waiting for players`
 }
 
+// Whether a lobby's currentPlayer text (from pendingLobbyText) says every seat
+// is taken. The text is the one place that knows, so this lives beside it.
+export function isLobbyReady(currentPlayer: string | undefined): boolean {
+  return currentPlayer !== undefined && /\d+\/\d+ joined — waiting to start$/.test(currentPlayer)
+}
+
 export function formatTimeAgo(date: Date): string {
   const ms = Date.now() - date.getTime()
   const mins = Math.floor(ms / 60000)

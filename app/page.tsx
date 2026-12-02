@@ -7,6 +7,7 @@ import { isBackForwardNavigation } from '@/lib/navigation'
 import { Platform } from '@/lib/types'
 import { Presence, Opened, resolveOpened, readStoredOpened, writeStoredOpened, storeOpenedNow, nextNotePrompt, decideReturnRefresh, stillShownAsOpened, justGainedTurn, formatTurnGainedMessage, RETURN_GRACE_MS, AWAY_REFRESH_MS } from '@/lib/dismissal'
 import { reportNotice } from '@/lib/notify'
+import { takeNewlyReady, formatLobbyReadyMessage, readAnnounced, writeAnnounced } from '@/lib/lobbies'
 import GameGrid from '@/components/GameGrid'
 import FetchProgress from '@/components/FetchProgress'
 import NewGamesPopup from '@/components/NewGamesPopup'
@@ -107,6 +108,22 @@ export default function DashboardPage() {
       if (names.length > 0) reportNotice('info', formatTurnGainedMessage(names))
     }
     prevMyTurnRef.current = new Map(games.map(g => [g.id, g.myTurn]))
+  }, [displayedData])
+
+  // A "✅ Everyone has joined" toast when a waiting game fills up, with a link
+  // to open it and start. Which lobbies were already announced is kept in
+  // localStorage, so one that filled while the dashboard was closed is
+  // announced once on return, and one that stays full isn't on every refresh.
+  useEffect(() => {
+    const games = displayedData?.games ?? []
+    if (games.length === 0) return
+    const { newly, announced } = takeNewlyReady(readAnnounced(), games)
+    writeAnnounced(announced)
+    if (newly.length === 0) return
+    const byId = new Map(games.map(g => [g.id, g]))
+    const ready = newly.map(id => byId.get(id)).filter((g): g is NonNullable<typeof g> => g !== undefined)
+    reportNotice('info', formatLobbyReadyMessage(ready.map(g => g.gameName)),
+      ready.slice(0, 3).map(g => ({ label: `Open ${g.gameName}`, url: g.gameUrl, external: g.platform !== 'bga' })))
   }, [displayedData])
 
   // A "✅ Finished: X" toast for whatever departedGames (useGamesData) found
