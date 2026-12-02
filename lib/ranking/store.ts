@@ -1,5 +1,5 @@
 import { kv } from '@vercel/kv'
-import { Duel, Tier, TIERS } from './rating'
+import { Duel, Tier, TIERS, withoutGame } from './rating'
 
 // Keys are playedKey() strings ("bga:arknova"). The duel list is append-only
 // (undo pops the last one); ratings are always recomputed from it.
@@ -30,6 +30,17 @@ export async function setTier(key: string, tier: Tier | null): Promise<void> {
 
 export async function addDuel(duel: Duel): Promise<void> {
   await kv.rpush(DUELS_KEY, duel)
+}
+
+// Drops a game's tier and every duel it was in (the duel list is rewritten,
+// since a list can't delete from the middle)
+export async function resetGame(key: string): Promise<void> {
+  await kv.hdel(TIERS_KEY, key)
+  const duels = await kv.lrange<Duel>(DUELS_KEY, 0, -1)
+  const kept = withoutGame(duels ?? [], key)
+  if (kept.length === (duels ?? []).length) return
+  await kv.del(DUELS_KEY)
+  if (kept.length > 0) await kv.rpush(DUELS_KEY, ...(kept as [Duel, ...Duel[]]))
 }
 
 export async function undoDuel(): Promise<void> {

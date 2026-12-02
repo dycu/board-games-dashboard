@@ -1,4 +1,4 @@
-import { rate, nextPair, Duel, Tier } from '../rating'
+import { rate, nextPair, withoutGame, Duel, Tier } from '../rating'
 
 const keys = ['a', 'b', 'c', 'd']
 
@@ -88,5 +88,23 @@ describe('nextPair', () => {
     const duels: Duel[] = Array.from({ length: 8 }, () => ({ a: 'a', b: 'b', winner: null as string | null }))
     const pair = nextPair(['a', 'b', 'c'], duels, {}, fixed)!
     expect(pair).toContain('c')
+  })
+})
+
+describe('withoutGame', () => {
+  it('drops every duel the game was in and keeps the rest', () => {
+    const duels: Duel[] = [
+      { a: 'a', b: 'b', winner: 'a' },
+      { a: 'b', b: 'c', winner: 'b' },
+      { a: 'c', b: 'a', winner: null },
+    ]
+    expect(withoutGame(duels, 'a')).toEqual([{ a: 'b', b: 'c', winner: 'b' }])
+  })
+
+  it('lets a game be placed afresh: its old wins no longer count', () => {
+    const duels: Duel[] = Array.from({ length: 6 }, () => ({ a: 'a', b: 'b', winner: 'a' as string }))
+    expect(rate(['a', 'b'], duels, {})[0].key).toBe('a')
+    const after = [...withoutGame(duels, 'a'), { a: 'a', b: 'b', winner: 'b' as string }]
+    expect(rate(['a', 'b'], after, {})[0].key).toBe('b')
   })
 })

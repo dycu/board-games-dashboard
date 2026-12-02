@@ -19,6 +19,7 @@ export default function RankPage() {
   const keySig = keys.join('|')
   const ranking = useRanking(keys)
   const [pairSeed, setPairSeed] = useState(0)
+  const [confirmReset, setConfirmReset] = useState<string | null>(null)
 
   const tiers = ranking.state?.tiers ?? {}
   const untiered = games.filter(g => !tiers[playedKey(g)]).sort((a, b) => a.gameName.localeCompare(b.gameName))
@@ -87,6 +88,21 @@ export default function RankPage() {
                   <span className="flex-1 truncate text-[var(--text-primary)]">{name(r.key)}</span>
                   <span className="text-xs text-[var(--text-tertiary)]" title={`${r.duels} duels`}>{CONFIDENCE_DOTS[r.confidence]}</span>
                   <span className="w-10 text-right font-medium text-[var(--text-primary)]">{r.score.toFixed(1)}</span>
+                  {confirmReset === r.key ? (
+                    <span className="flex gap-1 text-xs">
+                      <button className="px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-primary)]" onClick={() => { ranking.resetGame(r.key); setConfirmReset(null) }}>Forget its duels</button>
+                      <button className="px-2 py-0.5 text-[var(--text-tertiary)]" onClick={() => setConfirmReset(null)}>Cancel</button>
+                    </span>
+                  ) : (
+                    <button
+                      className="text-xs px-2 py-0.5 rounded border border-transparent text-[var(--text-tertiary)] hover:border-[var(--border-default)] hover:text-[var(--text-primary)]"
+                      title="Changed your mind? Forget this game's tier and duels and place it again"
+                      aria-label={`Re-rank ${name(r.key)}`}
+                      onClick={() => setConfirmReset(r.key)}
+                    >
+                      ↺ Re-rank
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>

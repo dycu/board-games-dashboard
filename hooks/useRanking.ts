@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Duel, RatedGame, Tier, rate } from '@/lib/ranking/rating'
+import { Duel, RatedGame, Tier, rate, withoutGame } from '@/lib/ranking/rating'
 
 interface State { tiers: Record<string, Tier>; duels: Duel[] }
 
@@ -37,6 +37,14 @@ export function useRanking(keys: string[]) {
   const duel = (a: string, b: string, winner: string | null) =>
     save(s => ({ ...s, duels: [...s.duels, { a, b, winner }] }), { action: 'duel', a, b, winner })
 
+  // Opinion changed: forget this game's tier and duels so it goes back through
+  // the tier pass and the next duels re-place it
+  const resetGame = (key: string) => save(s => {
+    const tiers = { ...s.tiers }
+    delete tiers[key]
+    return { tiers, duels: withoutGame(s.duels, key) }
+  }, { action: 'reset', key })
+
   const undo = () => save(s => ({ ...s, duels: s.duels.slice(0, -1) }), { action: 'undo' })
 
   const keySig = keys.join('\n')
@@ -47,5 +55,5 @@ export function useRanking(keys: string[]) {
   )
   const byKey = useMemo(() => new Map(rated.map(r => [r.key, r])), [rated])
 
-  return { state, error, rated, byKey, setTier, duel, undo, reload: load }
+  return { state, error, rated, byKey, setTier, duel, undo, resetGame, reload: load }
 }

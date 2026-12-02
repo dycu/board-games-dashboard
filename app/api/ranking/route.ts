@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getRanking, setTier, addDuel, undoDuel, isTier } from '@/lib/ranking/store'
+import { getRanking, setTier, addDuel, undoDuel, resetGame, isTier } from '@/lib/ranking/store'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,6 +32,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'a, b (different) and winner (a, b or null for a tie) are required' }, { status: 400 })
       }
       await addDuel({ a, b, winner })
+    } else if (body.action === 'reset') {
+      if (!isKey(body.key)) return NextResponse.json({ error: 'key is required' }, { status: 400 })
+      await resetGame(body.key)
     } else if (body.action === 'undo') {
       await undoDuel()
     } else {

@@ -115,6 +115,12 @@ export function rate(keys: string[], duels: Duel[], tiers: Record<string, Tier>)
   }))
 }
 
+// Forgets everything said about one game, so it can be placed afresh after
+// an opinion changes. Other games keep their own duels against each other.
+export function withoutGame(duels: Duel[], key: string): Duel[] {
+  return duels.filter(d => d.a !== key && d.b !== key)
+}
+
 const pairId = (a: string, b: string) => (a < b ? `${a}\n${b}` : `${b}\n${a}`)
 
 // The most informative next duel: similar ratings (a coin-flip teaches most)
