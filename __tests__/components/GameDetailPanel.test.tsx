@@ -1,7 +1,7 @@
 import { render, screen, within, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import GameGrid from '@/components/GameGrid'
-import GameDetailPanel, { GameDetailPanelProps } from '@/components/GameDetailPanel'
+import GameDetailPanel, { GameDetailPanelProps, stackDots } from '@/components/GameDetailPanel'
 import NotePromptPopup from '@/components/NotePromptPopup'
 import { GamesApiResponse, DEFAULT_PREFS, PLATFORM_URLS, Game, Tournament } from '@/lib/types'
 
@@ -58,7 +58,10 @@ describe('GameDetailPanel', () => {
     expect(within(dialog).getByText('62%')).toBeInTheDocument()
     expect(within(dialog).getByText(/Turn 23 of an estimated 37/)).toBeInTheDocument()
     expect(within(dialog).getByText(/41 with the same player count/)).toBeInTheDocument()
-    expect(within(dialog).getByRole('img', { name: /Finished games of this type took/ })).toBeInTheDocument()
+    const chart = within(dialog).getByRole('img', { name: /Finished games of this type took/ })
+    expect(chart.querySelectorAll('circle')).toHaveLength(8) // one dot per finished game
+    expect(within(dialog).getByText('this game · 23')).toBeInTheDocument() // the marker says what it is
+    expect(within(dialog).getByText(/Each dot is a finished game of this type \(8\)/)).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: 'Tobcela' })).toHaveAttribute('href', '/players?platform=bga&name=Tobcela')
     expect(await within(dialog).findByRole('img', { name: 'Moves per day, by player' })).toBeInTheDocument()
   })
@@ -405,5 +408,15 @@ describe('GameDetailPanel sliding', () => {
     swipe(scroller, [100, 200], [320, 200])
     act(() => { jest.advanceTimersByTime(300) })
     expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('stackDots', () => {
+  it('stacks dots that sit too close together and leaves the rest on the bottom row', () => {
+    expect(stackDots([0, 3, 6, 40, 41, 80], 9)).toEqual([0, 1, 2, 0, 1, 0])
+  })
+
+  it('reuses a lower row as soon as there is room again', () => {
+    expect(stackDots([0, 2, 20], 9)).toEqual([0, 1, 0])
   })
 })

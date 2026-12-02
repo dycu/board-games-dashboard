@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Game, Tournament, PLATFORM_LABELS } from '@/lib/types'
 import { BacklogList } from '@/lib/backlog/list'
 import { formatDuration, formatTimeRemaining } from '@/lib/connectors/utils'
+import { formatDurationShort } from '@/lib/waitScale'
 import { sampleTier } from '@/lib/sampleConfidence'
 import { readFinishedGamesCache } from '@/hooks/useFinishedGamesData'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
@@ -75,31 +76,75 @@ function Fact({ value, label }: { value: React.ReactNode; label: string }) {
 }
 
 // How long finished games of this type took (the sample the estimate is built
-// from), with where this game is now marked on it
+// from), with where this game is now marked on it. Up to 30 games each get a dot
+// (they stack where they sit close together), more become bars with their counts;
+// either way there is a labelled axis and the marker says what it is.
+const DOT_LIMIT = 30
+
+export function stackDots(xs: number[], minGap: number): number[] {
+  // row for each dot (0 = bottom), in the order given: the first row where it clears the previous dot there
+  const lastX: number[] = []
+  return xs.map(x => {
+    let row = lastX.findIndex(l => x - l >= minGap)
+    if (row === -1) row = lastX.length
+    lastX[row] = x
+    return row
+  })
+}
+
 function SamplesChart({ game }: { game: Game }) {
   const progress = game.progress
   if (!progress || progress.samples.length < 3) return null
-  const values = progress.samples
-  const lo = Math.min(...values, progress.turnsSoFar), hi = Math.max(...values, progress.turnsSoFar)
-  const BINS = Math.min(12, Math.max(4, Math.round(Math.sqrt(values.length))))
+  const values = [...progress.samples].sort((a, b) => a - b)
+  const here = progress.turnsSoFar
+  const lo = Math.min(values[0], here), hi = Math.max(values[values.length - 1], here)
   const span = Math.max(1, hi - lo)
-  const counts = Array.from({ length: BINS }, () => 0)
-  for (const v of values) counts[Math.min(BINS - 1, Math.floor(((v - lo) / span) * BINS))]++
-  const top = Math.max(...counts)
-  const W = 300, H = 64, bw = W / BINS
-  const markerX = ((progress.turnsSoFar - lo) / span) * W
+  const W = 300, H = 92, LEFT = 8, RIGHT = 8, TOP = 22, AXIS_Y = 66
+  const plotW = W - LEFT - RIGHT
+  const x = (v: number) => LEFT + ((v - lo) / span) * plotW
+  const tickLabel = (v: number) => (progress.timeBased ? formatDurationShort(v) : String(Math.round(v)))
   const fmt = (v: number) => (progress.timeBased ? formatDuration(v) : String(Math.round(v)))
+  const ticks = [0, 1 / 3, 2 / 3, 1].map(f => lo + span * f)
+  const markerX = x(here)
+  const labelRight = markerX > W * 0.6
+  const manyGames = values.length > DOT_LIMIT
+
+  let marks: React.ReactNode
+  if (!manyGames) {
+    const xs = values.map(x)
+    const rows = stackDots(xs, 9)
+    marks = values.map((v, i) => <circle key={i} cx={xs[i]} cy={AXIS_Y - 5 - rows[i] * 9} r={4} style={{ fill: 'var(--text-tertiary)', opacity: 0.75 }} />)
+  } else {
+    const BINS = 12
+    const counts = Array.from({ length: BINS }, () => 0)
+    for (const v of values) counts[Math.min(BINS - 1, Math.floor(((v - lo) / span) * BINS))]++
+    const top = Math.max(...counts)
+    const bw = plotW / BINS
+    marks = counts.map((c, i) => c === 0 ? null : (
+      <g key={i}>
+        <rect x={LEFT + i * bw + 1} y={AXIS_Y - (c / top) * (AXIS_Y - TOP - 10)} width={bw - 2} height={(c / top) * (AXIS_Y - TOP - 10)} rx="2" style={{ fill: 'var(--border-dashed)' }} />
+        <text x={LEFT + i * bw + bw / 2} y={AXIS_Y - (c / top) * (AXIS_Y - TOP - 10) - 2} textAnchor="middle" style={{ fill: 'var(--text-tertiary)', fontSize: 8 }}>{c}</text>
+      </g>
+    ))
+  }
+
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H + 14}`} className="w-full h-auto" role="img" aria-label={`Finished games of this type took ${fmt(lo)} to ${fmt(hi)}; this one is at ${fmt(progress.turnsSoFar)}`}>
-        {counts.map((c, i) => (
-          <rect key={i} x={i * bw + 1} y={H - (c / top) * (H - 4)} width={bw - 2} height={(c / top) * (H - 4)} rx="2" style={{ fill: 'var(--border-default)' }} />
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label={`Finished games of this type took ${fmt(lo)} to ${fmt(hi)}; this one is at ${fmt(here)}`}>
+        <line x1={LEFT} x2={W - RIGHT} y1={AXIS_Y} y2={AXIS_Y} style={{ stroke: 'var(--border-default)', strokeWidth: 1 }} />
+        {ticks.map((t, i) => (
+          <g key={i}>
+            <line x1={x(t)} x2={x(t)} y1={AXIS_Y} y2={AXIS_Y + 3} style={{ stroke: 'var(--border-default)', strokeWidth: 1 }} />
+            <text x={x(t)} y={AXIS_Y + 13} textAnchor={i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'} style={{ fill: 'var(--text-tertiary)', fontSize: 9 }}>{tickLabel(t)}</text>
+          </g>
         ))}
-        <line x1={markerX} x2={markerX} y1={0} y2={H} style={{ stroke: 'var(--accent)', strokeWidth: 2 }} />
-        <text x={0} y={H + 11} style={{ fill: 'var(--text-tertiary)', fontSize: 9 }}>{fmt(lo)}</text>
-        <text x={W} y={H + 11} textAnchor="end" style={{ fill: 'var(--text-tertiary)', fontSize: 9 }}>{fmt(hi)}</text>
+        {marks}
+        <line x1={markerX} x2={markerX} y1={TOP - 4} y2={AXIS_Y} style={{ stroke: 'var(--accent)', strokeWidth: 2 }} />
+        <text x={markerX + (labelRight ? -4 : 4)} y={TOP - 8} textAnchor={labelRight ? 'end' : 'start'} style={{ fill: 'var(--accent)', fontSize: 10, fontWeight: 600 }}>this game · {tickLabel(here)}</text>
       </svg>
-      <p className="text-[11px] text-[var(--text-tertiary)]">Finished games of this type · the line is this game</p>
+      <p className="text-[11px] text-[var(--text-tertiary)]">
+        {manyGames ? 'Bars count the finished games of this type' : 'Each dot is a finished game of this type'} ({values.length}) · the line is this game
+      </p>
     </div>
   )
 }
