@@ -352,9 +352,9 @@ describe('Rank page: suggested moves', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Test Alpha in boundary duels' }))
     expect(screen.queryByRole('button', { name: 'Move Alpha to Top picks' })).toBeNull()
     // the fourth win arrives while testing
-    const firstPair = within(screen.getByTestId('boundary-duel')).getAllByRole('button').filter(b => /· BGA/.test(b.textContent ?? ''))
+    const shown = within(screen.getByTestId('boundary-duel')).getAllByRole('button').filter(b => /· BGA/.test(b.textContent ?? ''))
     serverState.duels = [...ladderDuels(), ...cross]
-    await userEvent.click(firstPair[0])
+    await userEvent.click(shown.find(b => b.textContent?.includes('Alpha'))!) // whichever side it is on
     const box = await screen.findByTestId('testing-status')
     await waitFor(() => expect(within(box).getByRole('button', { name: 'Move Alpha to Top picks' })).toBeInTheDocument())
   })
