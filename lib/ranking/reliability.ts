@@ -45,13 +45,17 @@ export function scaleNeeded(r: number, target = RELIABLE): number {
   return (target * (1 - r)) / (r * (1 - target))
 }
 
-const MIN_DUELS = 20
-const MIN_COMMON = 6
+// Below ~2 duels per game each half covers too few games to compare, and the
+// reading is noise (seen live: 0.14 "needing 23860 more duels" at a handful of
+// duels over ~100 games). Stay silent until the data can support a number.
+export const MIN_DUELS_PER_GAME = 2
+export const TARGET_DUELS_PER_GAME = 4 // measured: ~0.9 agreement with the truth around here
+const MIN_COMMON_SHARE = 0.5 // of the games, ranked in both halves
 const ROUNDS = 6
 
 export function splitHalfReliability(keys: string[], duels: Duel[]): Reliability | null {
   const live = duels.filter(d => keys.includes(d.a) && keys.includes(d.b))
-  if (live.length < MIN_DUELS) return null
+  if (keys.length < 2 || live.length < MIN_DUELS_PER_GAME * keys.length) return null
   const rand = seeded(12345)
   const corrs: number[] = []
   for (let round = 0; round < ROUNDS; round++) {
@@ -64,7 +68,7 @@ export function splitHalfReliability(keys: string[], duels: Duel[]): Reliability
     const ra = new Map(rate(keys, shuffled.slice(0, mid), {}).map(r => [r.key, r.rating]))
     const rb = new Map(rate(keys, shuffled.slice(mid), {}).map(r => [r.key, r.rating]))
     const common = keys.filter(k => ra.has(k) && rb.has(k))
-    if (common.length < MIN_COMMON) continue
+    if (common.length < Math.max(6, MIN_COMMON_SHARE * keys.length)) continue
     corrs.push(spearman(common.map(k => ra.get(k)!), common.map(k => rb.get(k)!)))
   }
   if (corrs.length === 0) return null

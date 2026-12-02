@@ -38,6 +38,13 @@ describe('splitHalfReliability', () => {
     expect(splitHalfReliability(['a', 'b', 'c'], [{ a: 'a', b: 'b', winner: 'a' }])).toBeNull()
   })
 
+  it('stays silent below 2 duels per game, where the reading would be noise', () => {
+    const sparse = duelsFor(100, 1.5, 0.5) // 150 duels over 100 games
+    expect(splitHalfReliability(sparse.keys, sparse.duels)).toBeNull()
+    const enough = duelsFor(100, 3, 0.5)
+    expect(splitHalfReliability(enough.keys, enough.duels)).not.toBeNull()
+  })
+
   it('is high for consistent answers over plenty of duels', () => {
     const { keys, duels } = duelsFor(20, 12, 1.5)
     const r = splitHalfReliability(keys, duels)!

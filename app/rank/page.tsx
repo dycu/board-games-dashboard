@@ -5,7 +5,7 @@ import { playedKey, PlayedGame } from '@/lib/backlog/played'
 import { Tier, TIERS, nextPair } from '@/lib/ranking/rating'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useRanking } from '@/hooks/useRanking'
-import { splitHalfReliability, reliabilityLabel, RELIABLE } from '@/lib/ranking/reliability'
+import { splitHalfReliability, reliabilityLabel, RELIABLE, MIN_DUELS_PER_GAME, TARGET_DUELS_PER_GAME } from '@/lib/ranking/reliability'
 import TopNav from '@/components/TopNav'
 
 const TIER_LABELS: Record<Tier, string> = { great: 'Great', good: 'Good', okay: 'Okay' }
@@ -56,10 +56,10 @@ export default function RankPage() {
             data-testid="reliability"
           >
             {reliability === null
-              ? `Reliability shows up after 20 duels (${duelCount} so far).`
+              ? `${duelCount} duels so far (${(duelCount / Math.max(1, keys.length)).toFixed(1)} per game). A reliability reading appears at about ${MIN_DUELS_PER_GAME * keys.length}; aim for roughly ${TARGET_DUELS_PER_GAME * keys.length} for a usable ranking.`
               : reliability.value >= RELIABLE
                 ? `Reliability ${reliability.value.toFixed(2)} — ${reliabilityLabel(reliability.value)}. More duels won't change the order much.`
-                : `Reliability ${reliability.value.toFixed(2)} (${reliabilityLabel(reliability.value)}) · about ${Number.isFinite(reliability.duelsNeeded) ? reliability.duelsNeeded : 'many'} more duels to settle.`}
+                : `Reliability ${reliability.value.toFixed(2)} (${reliabilityLabel(reliability.value)}) · ${reliability.duelsNeeded > 8 * keys.length ? 'many more duels' : `about ${reliability.duelsNeeded} more duels`} to settle.`}
           </p>
         )}
         {(loading || !ranking.state) ? (
