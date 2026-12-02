@@ -13,12 +13,12 @@ function game(id: string, overrides: Partial<Game> = {}): Game {
   }
 }
 
-function Harness({ games, finishedTodayCount, onClose, tableLabels, tagsOf }: { games: Game[]; finishedTodayCount?: number; onClose: () => void; tableLabels?: Record<string, string>; tagsOf?: (g: Game) => string[] }) {
+function Harness({ games, finishedTodayCount, onClose, tableLabels }: { games: Game[]; finishedTodayCount?: number; onClose: () => void; tableLabels?: Record<string, string> }) {
   const anchorRef = useRef<HTMLButtonElement>(null)
   return (
     <div>
       <button ref={anchorRef}>trigger</button>
-      <TodayMovesPopup games={games} finishedTodayCount={finishedTodayCount} tableLabels={tableLabels} tagsOf={tagsOf} anchorRef={anchorRef} onClose={onClose} />
+      <TodayMovesPopup games={games} finishedTodayCount={finishedTodayCount} tableLabels={tableLabels} anchorRef={anchorRef} onClose={onClose} />
     </div>
   )
 }
@@ -34,7 +34,7 @@ describe('TodayMovesPopup', () => {
     expect(links.map(l => l.textContent)).toEqual(['BGABusy Game9', 'BGAQuiet Game2'])
   })
 
-  it('shows the table label, map and title tags so same-titled tables can be told apart', () => {
+  it('shows the table label and map so same-titled tables can be told apart', () => {
     render(<Harness
       games={[
         game('1', { gameName: 'Azul', moveCountToday: 4 }),
@@ -42,15 +42,23 @@ describe('TodayMovesPopup', () => {
         game('3', { gameName: 'Table Title', variant: 'Rust Belt', moveCountToday: 1 }),
       ]}
       tableLabels={{ '1': 'with Anna' }}
-      tagsOf={g => (g.id === '2' ? ['live'] : [])}
       onClose={() => {}}
     />)
     const rows = screen.getAllByRole('link').map(l => l.textContent)
     expect(rows[0]).toContain('with Anna')
-    expect(rows[0]).not.toContain('live')
-    expect(rows[1]).toContain('live')
     expect(rows[1]).not.toContain('with Anna')
     expect(rows[2]).toContain('Rust Belt')
+  })
+
+  it('does not show title tags such as "heavy", only the label that tells tables apart', () => {
+    render(<Harness
+      games={[game('1', { gameName: 'Azul', moveCountToday: 4 })]}
+      tableLabels={{ '1': 'with Anna' }}
+      onClose={() => {}}
+    />)
+    const row = screen.getByRole('link').textContent ?? ''
+    expect(row).toContain('with Anna')
+    expect(row).not.toContain('🏷')
   })
 
   it('says so when nothing moved today', () => {

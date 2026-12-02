@@ -3,19 +3,18 @@ import { type RefObject } from 'react'
 import { Game, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover'
-import { GameTagBadge } from './GameCard'
 import VariantTag from './VariantTag'
 
 // Opened from the nav's "🔥 N today" total — every game with a move today,
 // busiest first, so it reads as a quick "where did today's moves go"
-// instead of just the one aggregate number. Each row carries the same table
-// label, map and title tags as its card on the dashboard, so several tables of
-// the same title can still be told apart here.
-export default function TodayMovesPopup({ games, finishedTodayCount = 0, tableLabels, tagsOf, anchorRef, onClose }: {
+// instead of just the one aggregate number. Each row carries only what tells
+// several tables of the same title apart: the table label you attached (and a
+// choochoo map). Title tags like "heavy" are left out, as they are the same on
+// every table of a title.
+export default function TodayMovesPopup({ games, finishedTodayCount = 0, tableLabels, anchorRef, onClose }: {
   games: Game[]
   finishedTodayCount?: number
   tableLabels?: Record<string, string>
-  tagsOf?: (g: Game) => string[]
   anchorRef: RefObject<HTMLElement | null>
   onClose: () => void
 }) {
@@ -59,7 +58,6 @@ export default function TodayMovesPopup({ games, finishedTodayCount = 0, tableLa
                     </span>
                   )}
                   {g.variant && <VariantTag variant={g.variant} />}
-                  {tagsOf && <GameTagBadge tags={tagsOf(g)} small />}
                 </span>
                 <span className="shrink-0 font-semibold tabular-nums text-orange-600">{g.moveCountToday}</span>
               </a>
