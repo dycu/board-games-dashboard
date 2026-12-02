@@ -72,6 +72,32 @@ describe('AfterGamePanel', () => {
     expect(screen.queryByText(/small nudge/)).toBeNull()
   })
 
+  it('shows where the game stands now, with the games just above and below it in its tier', async () => {
+    const base = global.fetch as jest.Mock
+    const tiers = { 'yucata:oracle of delphi': 'great', 'bga:sail': 'great', 'bga:brass': 'great', 'bga:azul': 'great', 'bga:catan': 'good' }
+    const duels = [
+      { a: 'bga:sail', b: 'bga:brass', winner: 'bga:sail' }, { a: 'bga:brass', b: 'yucata:oracle of delphi', winner: 'bga:brass' },
+      { a: 'yucata:oracle of delphi', b: 'bga:azul', winner: 'yucata:oracle of delphi' }, { a: 'bga:sail', b: 'bga:azul', winner: 'bga:sail' },
+    ]
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/ranking' && !init?.method) return { ok: true, json: async () => ({ tiers, duels, reactions: {} }) }
+      return base(url, init)
+    }) as unknown as typeof fetch
+    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+    const standing = await screen.findByTestId('standing')
+    expect(standing).toHaveTextContent('Sail · BGA')
+    expect(standing).toHaveTextContent('Brass · BGA')
+    expect(standing).toHaveTextContent('Azul · BGA')
+    expect(standing).not.toHaveTextContent('Catan') // lower tier, not a neighbour
+    expect(standing).toHaveTextContent('3 of 4 in its tier')
+    expect(standing.querySelector('[aria-current="true"]')).toHaveTextContent('Oracle of Delphi')
+  })
+
+  it('says a game with no tier is not ranked yet', async () => {
+    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+    expect(await screen.findByText(/Not ranked yet/)).toBeInTheDocument()
+  })
+
   it('Skip closes it without saving a rating', async () => {
     const onClose = jest.fn()
     render(<AfterGamePanel game={game} onClose={onClose} onDone={() => {}} />)

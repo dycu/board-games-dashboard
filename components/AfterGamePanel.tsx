@@ -3,7 +3,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { ReviewGame, reviewKey } from '@/lib/afterGame'
-import { Reaction, REACTIONS, TIER_LABELS, Tier } from '@/lib/ranking/rating'
+import { Reaction, REACTIONS, TIER_LABELS, Tier, Duel } from '@/lib/ranking/rating'
+import { Ladder, standingLadder } from '@/lib/ranking/ladder'
+import { playedKey } from '@/lib/backlog/played'
+import { readCache } from '@/hooks/useGamesData'
+import TierBadge from '@/components/TierBadge'
 import { useBacklog } from '@/hooks/useBacklog'
 import { useRankingAttention } from '@/components/RankingAttentionProvider'
 import { useNotes } from '@/hooks/useNotes'
@@ -54,6 +58,60 @@ function WaitChart({ samples }: { samples: number[] }) {
       <text x={LEFT} y={H - 4} style={{ fill: 'var(--text-tertiary)', fontSize: 9 }}>older moves</text>
       <text x={W - RIGHT} y={H - 4} textAnchor="end" style={{ fill: 'var(--text-tertiary)', fontSize: 9 }}>latest</text>
     </svg>
+  )
+}
+
+// Display names for ranking keys ("bga:the oracle of delphi"), from the games
+// already cached on this device; anything unknown falls back to the key's own text
+function useNameOf(): (key: string) => string {
+  return useMemo(() => {
+    const names = new Map<string, string>()
+    const add = (g: { platform: ReviewGame['platform']; gameName: string; gameType?: string }) => names.set(playedKey(g), g.gameType || g.gameName)
+    readFinishedGamesCache()?.games.forEach(add)
+    readCache()?.data.games.forEach(add)
+    return (key: string) => {
+      const [platform, ...rest] = key.split(':')
+      const name = names.get(key) ?? rest.join(':').replace(/\b\w/g, ch => ch.toUpperCase())
+      const short = PLATFORM_SHORT_LABELS[platform as keyof typeof PLATFORM_SHORT_LABELS]
+      return short ? `${name} · ${short}` : name
+    }
+  }, [])
+}
+
+// Where the game stands right now: its tier, score and place, and the games just
+// above and below it in the tier, so a + or − is clearly "past which game"
+function StandingLadder({ ladder, nameOf, thisGame }: { ladder: Ladder | null; nameOf: (key: string) => string; thisGame: string }) {
+  if (!ladder) {
+    return <p className="text-xs text-[var(--text-secondary)]">Not ranked yet. Your answer below sets its first tier.</p>
+  }
+  const row = (g: { key: string; score: number }, kind: 'above' | 'self' | 'below') => (
+    <li
+      key={g.key}
+      className={`flex items-center gap-2 px-2 py-1 rounded-md text-xs ${kind === 'self' ? 'bg-[var(--accent-tint)] font-semibold text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`}
+      aria-current={kind === 'self' ? 'true' : undefined}
+    >
+      <span aria-hidden="true" className="w-3 shrink-0 text-center text-[var(--text-tertiary)]">{kind === 'above' ? '↑' : kind === 'below' ? '↓' : '▸'}</span>
+      <span className="flex-1 min-w-0 truncate">{kind === 'self' ? thisGame : nameOf(g.key)}</span>
+      <span className="tabular-nums shrink-0 text-[var(--text-tertiary)]">{g.score.toFixed(1)}</span>
+    </li>
+  )
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="standing">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
+        {ladder.self.tier && <TierBadge tier={ladder.self.tier} />}
+        <span>
+          score <b className="text-[var(--text-primary)] tabular-nums">{ladder.self.score.toFixed(1)}</b> · #{ladder.self.rank} of {ladder.total}
+          <span className="text-[var(--text-tertiary)]"> · {ladder.tierPos} of {ladder.tierSize} in its tier</span>
+        </span>
+      </div>
+      <ul className="flex flex-col gap-0.5" aria-label="Neighbours in its tier">
+        {ladder.above.length === 0 && <li className="px-2 py-0.5 text-[11px] text-[var(--text-tertiary)]">top of its tier</li>}
+        {ladder.above.map(g => row(g, 'above'))}
+        {row(ladder.self, 'self')}
+        {ladder.below.map(g => row(g, 'below'))}
+        {ladder.below.length === 0 && <li className="px-2 py-0.5 text-[11px] text-[var(--text-tertiary)]">bottom of its tier</li>}
+      </ul>
+    </div>
   )
 }
 
@@ -126,10 +184,13 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   const opponents = useOpponentsContext()
   const rankingAttention = useRankingAttention()
   const [reaction, setReaction] = useState<Reaction | null>(null)
+  const [ranking, setRanking] = useState<{ tiers: Record<string, Tier>; duels: Duel[] }>({ tiers: {}, duels: [] })
+  const nameOf = useNameOf()
   const [saved, setSaved] = useState<Reaction | null>(null)
   const [note, setNote] = useState('')
   const [noteTouched, setNoteTouched] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [refreshTick, setRefreshTick] = useState(0) // re-reads the ranking after a save, so the neighbours show where the game moved to
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<ReactionResult | null>(null)
 
@@ -138,11 +199,13 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   useEffect(() => {
     let cancelled = false
     fetch('/api/ranking').then(r => r.json()).then(j => {
+      if (cancelled) return
+      setRanking({ tiers: j?.tiers ?? {}, duels: j?.duels ?? [] })
       const prior = j?.reactions?.[game.id] as Reaction | undefined
-      if (!cancelled && prior && REACTIONS.includes(prior)) { setReaction(prior); setSaved(prior) }
+      if (prior && REACTIONS.includes(prior)) { setReaction(prior); setSaved(prior) }
     }).catch(() => {})
     return () => { cancelled = true }
-  }, [game.id])
+  }, [game.id, refreshTick])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -150,6 +213,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const ladder = useMemo(() => standingLadder(key, ranking.tiers, ranking.duels), [key, ranking])
   const existingNote = notes[game.id] ?? ''
   const noteText = noteTouched ? note : existingNote
 
@@ -177,6 +241,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
         if (!res.ok) throw new Error(json.error ?? `Server error ${res.status}`)
         setResult(json.result as ReactionResult)
         rankingAttention.reload() // the Rank tab picks up the re-check this nudge asks for
+        setRefreshTick(n => n + 1)
         setSaved(reaction)
       }
       if (noteTouched && noteText.trim() !== existingNote) await saveNote(game.id, noteText)
@@ -215,7 +280,9 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
         </div>
 
         <div className="px-4 py-3 border-b border-[var(--border-default)] flex flex-col gap-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">Is it better than you thought?</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">Where it stands now</p>
+          <StandingLadder ladder={ladder} nameOf={nameOf} thisGame={title} />
+          <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)] mt-1">Is it better than you thought?</p>
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Rating">
             {REACTIONS.map(r => (
               <button
