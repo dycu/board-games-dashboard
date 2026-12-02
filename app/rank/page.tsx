@@ -12,9 +12,9 @@ import TopNav from '@/components/TopNav'
 import TierBadge from '@/components/TierBadge'
 import Pagination, { usePagination } from '@/components/Pagination'
 
-// New games are first placed in one of these; Top picks is reached later, by
-// splitting a tier (see "Pick your top picks" below)
-const FIRST_TIERS: Tier[] = ['great', 'good', 'okay']
+// New games are first placed in any tier, best first. Top picks can also be
+// reached later, by splitting a tier (see "Pick your top picks" below)
+const FIRST_TIERS: Tier[] = TIERS
 const CONFIDENCE_DOTS = { low: '●○○', medium: '●●○', high: '●●●' } as const
 const GROUP_SIZE = 4
 const PREFS_KEY = 'rank-duel-prefs'

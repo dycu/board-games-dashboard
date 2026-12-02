@@ -106,13 +106,12 @@ describe('Rank page: pick your top picks', () => {
     expect(posts).toContainEqual({ action: 'tier', key: 'bga:charlie', tier: 'great' })
   })
 
-  it('offers only Great, Good and Okay for a game that has no tier yet', async () => {
+  it('offers every tier, Top picks first, for a game that has no tier yet', async () => {
     serverState.tiers = {}
     render(<RankPage />)
     const box = await screen.findByTestId('tier-game')
     expect(box).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Top picks' })).toBeNull()
-    expect(within(box.parentElement as HTMLElement).getAllByRole('button').map(b => b.textContent)).toEqual(['Great', 'Good', 'Okay'])
+    expect(within(box.parentElement as HTMLElement).getAllByRole('button').map(b => b.textContent)).toEqual(['Top picks', 'Great', 'Good', 'Okay'])
   })
 })
 
