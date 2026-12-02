@@ -3,7 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { playedKey, PlayedGame } from '@/lib/backlog/played'
 import { Tier, TIERS, TIER_LABELS, tierAbove, nextPair, nextGroup, recheckWeight } from '@/lib/ranking/rating'
-import { suggestMoves, boundaryPair, Suggestion } from '@/lib/ranking/suggest'
+import { suggestMoves, testCandidates, boundaryPair, Suggestion } from '@/lib/ranking/suggest'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useRanking } from '@/hooks/useRanking'
 import { tierReliability, reliabilityLabel, TIER_TARGET } from '@/lib/ranking/reliability'
@@ -127,12 +127,6 @@ export default function RankPage() {
     return !!up && (counts[t] ?? 0) >= 1 && (counts[up] ?? 0) >= 1
   })
   const boundaryTier = boundaryOptions.includes(boundary) ? boundary : boundaryOptions[0]
-  const bPair = useMemo(() => {
-    if (!ready || style !== 'boundary' || !boundaryTier) return null
-    const above = tierAbove(boundaryTier)!
-    return boundaryPair(keys.filter(k => tiers[k] === boundaryTier), keys.filter(k => tiers[k] === above), ranking.state!.duels)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keySig, ranking.state?.duels, ready, style, boundaryTier, pairSeed])
 
   // How settled the order inside each tier is — two random halves of that tier's
   // own duels, ranked separately and compared. Deferred, so answering stays snappy.
@@ -151,6 +145,22 @@ export default function RankPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [keySig, tiers, deferredDuels, ranking.state?.dismissed],
   )
+
+  // Games that look strong or weak inside their tier but have no evidence across
+  // a boundary yet: worth testing there
+  const candidates = useMemo(
+    () => (deferredDuels ? testCandidates(keys, deferredDuels, tiers) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [keySig, tiers, deferredDuels],
+  )
+  const candidateKeys = useMemo(() => new Set(candidates.map(c => c.key)), [candidates])
+
+  const bPair = useMemo(() => {
+    if (!ready || style !== 'boundary' || !boundaryTier) return null
+    const above = tierAbove(boundaryTier)!
+    return boundaryPair(keys.filter(k => tiers[k] === boundaryTier), keys.filter(k => tiers[k] === above), ranking.state!.duels, Math.random, candidateKeys)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keySig, ranking.state?.duels, ready, style, boundaryTier, pairSeed, candidateKeys])
 
   const answerPair = (a: string, b: string, winner: string | null) => {
     ranking.duel(a, b, winner)
@@ -346,6 +356,35 @@ export default function RankPage() {
                 ))}
               </ul>
             </section>
+
+            {candidates.length > 0 && (
+              <section data-testid="worth-testing" aria-label="Worth testing">
+                <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">Worth testing · {candidates.length}</h2>
+                <p className="text-xs text-[var(--text-tertiary)] mb-2">These do very well (or badly) among the games of their own tier. That alone proves nothing, because the best of any tier does well. A few duels across the tier boundary will show whether they belong elsewhere.</p>
+                <ul className="flex flex-col gap-1.5">
+                  {candidates.slice(0, 5).map(c => (
+                    <li key={c.key} className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text-primary)]">{name(c.key)}</span>
+                      <TierBadge tier={c.from} />
+                      <span aria-hidden="true">{c.kind === 'promote' ? '↑' : '↓'}</span>
+                      <TierBadge tier={c.to} />
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  className="mt-2 text-xs rounded-md border border-[var(--border-default)] bg-[var(--bg-muted)] px-2.5 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
+                  onClick={() => {
+                    const first = candidates[0]
+                    setStyle('boundary')
+                    setBoundary(first.kind === 'promote' ? first.from : first.to)
+                    setPairSeed(s => s + 1)
+                    workRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+                  }}
+                >
+                  Test them in boundary duels
+                </button>
+              </section>
+            )}
 
             {suggestions.length > 0 && (
               <section data-testid="suggestions" aria-label="Suggested moves">

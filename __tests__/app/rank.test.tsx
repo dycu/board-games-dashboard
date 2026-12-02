@@ -185,17 +185,30 @@ describe('Rank page: focus, best of 4 and per-tier status', () => {
 
 describe('Rank page: suggested moves', () => {
   const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel']
+  const extras = ['Top1', 'Top2', 'Good1', 'Good2']
   const key = (n: string) => `bga:${n.toLowerCase()}`
-
-  beforeEach(() => {
-    played = names.map(game)
+  const ladderDuels = () => {
     // eight Great games in a strict order, every pair met three times
     const duels: { a: string; b: string; winner: string }[] = []
     for (let t = 0; t < 3; t++) for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) duels.push({ a: key(names[i]), b: key(names[j]), winner: key(names[i]) })
-    serverState = { tiers: Object.fromEntries(names.map(n => [key(n), 'great'])), duels, dismissed: {} } as typeof serverState
+    return duels
+  }
+  const tiersWithExtras = () => ({
+    ...Object.fromEntries(names.map(n => [key(n), 'great'])),
+    [key('Top1')]: 'top', [key('Top2')]: 'top', [key('Good1')]: 'good', [key('Good2')]: 'good',
   })
 
-  it('proposes the clear winner for Top picks and the clear loser for Good, with the reason', async () => {
+  beforeEach(() => {
+    played = [...names, ...extras].map(game)
+    // Alpha also beats the Top games four times, and Hotel loses to the Good games four times: the evidence across the boundaries
+    const cross = [
+      ...['Top1', 'Top2', 'Top1', 'Top2'].map(t => ({ a: key('Alpha'), b: key(t), winner: key('Alpha') })),
+      ...['Good1', 'Good2', 'Good1', 'Good2'].map(g => ({ a: key('Hotel'), b: key(g), winner: key(g) })),
+    ]
+    serverState = { tiers: tiersWithExtras(), duels: [...ladderDuels(), ...cross], dismissed: {} } as typeof serverState
+  })
+
+  it('proposes a move on boundary evidence, with the reason', async () => {
     render(<RankPage />)
     const box = await screen.findByTestId('suggestions')
     expect(within(box).getByRole('button', { name: 'Move Alpha to Top picks' })).toBeInTheDocument()
@@ -216,12 +229,12 @@ describe('Rank page: suggested moves', () => {
     render(<RankPage />)
     const box = await screen.findByTestId('suggestions')
     await userEvent.click(within(box).getByRole('button', { name: 'Not now for Hotel' }))
-    expect(posts).toContainEqual({ action: 'dismissed', key: key('Hotel'), tier: 'great', seen: 21 })
+    expect(posts).toContainEqual({ action: 'dismissed', key: key('Hotel'), tier: 'great', seen: 25 })
     expect(within(screen.getByTestId('suggestions')).queryByRole('button', { name: 'Move Hotel to Good' })).toBeNull()
   })
 
   it('stays hidden when it was dismissed earlier and nothing new has happened', async () => {
-    serverState.dismissed = { [key('Hotel')]: { tier: 'great', duels: 21 } }
+    serverState.dismissed = { [key('Hotel')]: { tier: 'great', duels: 25 } }
     render(<RankPage />)
     const box = await screen.findByTestId('suggestions')
     expect(within(box).queryByRole('button', { name: 'Move Hotel to Good' })).toBeNull()
@@ -234,6 +247,24 @@ describe('Rank page: suggested moves', () => {
     await screen.findByTestId('tier-status')
     await waitFor(() => expect(screen.getByTestId('status-great')).toHaveTextContent('8 games'))
     expect(screen.queryByTestId('suggestions')).toBeNull()
+  })
+
+  it('a strong showing inside the tier alone is only "worth testing", not a move', async () => {
+    serverState.duels = ladderDuels() // no results across a boundary
+    render(<RankPage />)
+    const box = await screen.findByTestId('worth-testing')
+    expect(box).toHaveTextContent('Alpha')
+    expect(box).toHaveTextContent('Hotel')
+    expect(screen.queryByTestId('suggestions')).toBeNull()
+  })
+
+  it('"Test them in boundary duels" switches to the boundary style', async () => {
+    serverState.duels = ladderDuels()
+    render(<RankPage />)
+    await screen.findByTestId('worth-testing')
+    await userEvent.click(screen.getByRole('button', { name: 'Test them in boundary duels' }))
+    expect(screen.getByRole('button', { name: 'Boundary' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('boundary-duel')).toBeInTheDocument()
   })
 })
 

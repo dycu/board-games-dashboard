@@ -1,4 +1,4 @@
-import { suggestMoves, boundaryPair } from '../suggest'
+import { suggestMoves, testCandidates, boundaryPair } from '../suggest'
 import { Duel, Tier, tierBelow, tierAbove } from '../rating'
 
 const fixed = () => 0.5
@@ -10,6 +10,8 @@ function ladder(prefix: string, n: number, times: number): { keys: string[]; due
   for (let t = 0; t < times; t++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) duels.push({ a: keys[i], b: keys[j], winner: keys[i] })
   return { keys, duels }
 }
+// `winner` beats each of `losers` once, one duel per entry
+const wins = (winner: string, losers: string[]): Duel[] => losers.map(l => ({ a: winner, b: l, winner }))
 const tiersOf = (keys: string[], tier: Tier) => Object.fromEntries(keys.map(k => [k, tier]))
 
 describe('tier steps', () => {
@@ -20,10 +22,10 @@ describe('tier steps', () => {
   })
 })
 
-describe('suggestMoves inside a tier', () => {
+describe('testCandidates inside a tier', () => {
   it('proposes the clear winner at the top of a tier for promotion, and the clear loser for demotion', () => {
     const { keys, duels } = ladder('g', 8, 3)
-    const s = suggestMoves(keys, duels, tiersOf(keys, 'great'))
+    const s = testCandidates(keys, duels, tiersOf(keys, 'great'))
     const promote = s.find(x => x.kind === 'promote')!
     const demote = s.find(x => x.kind === 'demote')!
     expect(promote).toMatchObject({ key: 'g0', from: 'great', to: 'top' })
@@ -34,22 +36,22 @@ describe('suggestMoves inside a tier', () => {
 
   it('lists promotions before demotions', () => {
     const { keys, duels } = ladder('g', 8, 3)
-    expect(suggestMoves(keys, duels, tiersOf(keys, 'great')).map(s => s.kind)).toEqual(['promote', 'demote'])
+    expect(testCandidates(keys, duels, tiersOf(keys, 'great')).map(s => s.kind)).toEqual(['promote', 'demote'])
   })
 
   it('never proposes going above the top tier or below the bottom one', () => {
     const top = ladder('t', 8, 3)
-    expect(suggestMoves(top.keys, top.duels, tiersOf(top.keys, 'top')).map(s => s.kind)).toEqual(['demote'])
+    expect(testCandidates(top.keys, top.duels, tiersOf(top.keys, 'top')).map(s => s.kind)).toEqual(['demote'])
     const okay = ladder('o', 8, 3)
-    expect(suggestMoves(okay.keys, okay.duels, tiersOf(okay.keys, 'okay')).map(s => s.kind)).toEqual(['promote'])
+    expect(testCandidates(okay.keys, okay.duels, tiersOf(okay.keys, 'okay')).map(s => s.kind)).toEqual(['promote'])
   })
 
   it('says nothing for a tier too small to have a top, or without enough duels behind it', () => {
     const small = ladder('s', 5, 5)
-    expect(suggestMoves(small.keys, small.duels, tiersOf(small.keys, 'great'))).toEqual([])
+    expect(testCandidates(small.keys, small.duels, tiersOf(small.keys, 'great'))).toEqual([])
     const thin = ladder('t', 8, 1) // 7 duels per game: enough games, but let one duel less decide...
     const fewDuels = thin.duels.slice(0, 6)
-    expect(suggestMoves(thin.keys, fewDuels, tiersOf(thin.keys, 'great'))).toEqual([])
+    expect(testCandidates(thin.keys, fewDuels, tiersOf(thin.keys, 'great'))).toEqual([])
   })
 
   it('says nothing when the order inside the tier is just noise', () => {
@@ -57,7 +59,24 @@ describe('suggestMoves inside a tier', () => {
     const duels: Duel[] = []
     let flip = 0
     for (let t = 0; t < 6; t++) for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) duels.push({ a: keys[i], b: keys[j], winner: (flip++ * 7919) % 2 ? keys[i] : keys[j] })
+    expect(testCandidates(keys, duels, tiersOf(keys, 'great'))).toEqual([])
+  })
+
+  it('inside-tier results alone never become a move, however clear they are', () => {
+    // the top of any tier wins most of its duels by definition, so proposing on that
+    // would feed games upward without end
+    const { keys, duels } = ladder('g', 8, 3)
     expect(suggestMoves(keys, duels, tiersOf(keys, 'great'))).toEqual([])
+  })
+
+  it('leaves out a game already proposed on boundary evidence', () => {
+    const { keys, duels } = ladder('g', 8, 3)
+    const ups = ['u1', 'u2']
+    const all = { ...tiersOf(keys, 'great'), ...tiersOf(ups, 'top') }
+    const cross: Duel[] = ['u1', 'u2', 'u1', 'u2'].map(u => ({ a: 'g0', b: u, winner: 'g0' }))
+    const withBoundary = [...duels, ...cross]
+    expect(testCandidates([...keys, ...ups], withBoundary, all).map(c => c.key)).not.toContain('g0')
+    expect(suggestMoves([...keys, ...ups], withBoundary, all).map(c => c.key)).toContain('g0')
   })
 })
 
@@ -65,68 +84,95 @@ describe('suggestMoves across a boundary', () => {
   const tiers: Record<string, Tier> = { u1: 'top', u2: 'top', l1: 'great', l2: 'great' }
 
   it('proposes promoting a game that keeps beating the tier above it', () => {
-    const duels: Duel[] = [{ a: 'l1', b: 'u1', winner: 'l1' }, { a: 'l1', b: 'u2', winner: 'l1' }]
-    const s = suggestMoves(Object.keys(tiers), duels, tiers)
-    expect(s.find(x => x.key === 'l1')).toMatchObject({ kind: 'promote', from: 'great', to: 'top', boundary: { for: ['u1', 'u2'], against: [] } })
+    const s = suggestMoves(Object.keys(tiers), wins('l1', ['u1', 'u2', 'u1', 'u2']), tiers)
+    expect(s.find(x => x.key === 'l1')).toMatchObject({ kind: 'promote', from: 'great', to: 'top', boundary: { for: ['u1', 'u2', 'u1', 'u2'], against: [] } })
   })
 
   it('proposes demoting an upper game that keeps losing to the tier below', () => {
-    const duels: Duel[] = [{ a: 'u1', b: 'l1', winner: 'l1' }, { a: 'u1', b: 'l2', winner: 'l2' }]
+    const duels: Duel[] = ['l1', 'l2', 'l1', 'l2'].map(l => ({ a: 'u1', b: l, winner: l }))
     const s = suggestMoves(Object.keys(tiers), duels, tiers)
     expect(s.find(x => x.key === 'u1')).toMatchObject({ kind: 'demote', from: 'top', to: 'great' })
   })
 
-  it('needs two surprising results and a clear majority', () => {
-    expect(suggestMoves(Object.keys(tiers), [{ a: 'l1', b: 'u1', winner: 'l1' }], tiers).filter(s => s.key === 'l1')).toEqual([])
-    const mixed: Duel[] = [{ a: 'l1', b: 'u1', winner: 'l1' }, { a: 'l1', b: 'u2', winner: 'l1' }, { a: 'l1', b: 'u1', winner: 'u1' }, { a: 'l1', b: 'u2', winner: 'u2' }]
-    expect(suggestMoves(Object.keys(tiers), mixed, tiers).filter(s => s.key === 'l1')).toEqual([])
+  it('needs four surprising results and a clear majority', () => {
+    expect(suggestMoves(Object.keys(tiers), wins('l1', ['u1', 'u2', 'u1']), tiers).filter(s => s.key === 'l1')).toEqual([]) // three is not enough
+    const mixed: Duel[] = [...wins('l1', ['u1', 'u2', 'u1', 'u2']), { a: 'l1', b: 'u1', winner: 'u1' }, { a: 'l1', b: 'u2', winner: 'u2' }]
+    expect(suggestMoves(Object.keys(tiers), mixed, tiers).filter(s => s.key === 'l1')).toEqual([]) // 4 of 6 is not a clear majority
+    const mostly: Duel[] = [...wins('l1', ['u1', 'u2', 'u1', 'u2', 'u1', 'u2']), { a: 'l1', b: 'u1', winner: 'u1' }]
+    expect(suggestMoves(Object.keys(tiers), mostly, tiers).map(s => s.key)).toContain('l1') // 6 of 7 is
   })
 
   it('ignores ties and duels between tiers that are not neighbours', () => {
-    const tied: Duel[] = [{ a: 'l1', b: 'u1', winner: null }, { a: 'l1', b: 'u2', winner: null }]
+    const tied: Duel[] = ['u1', 'u2', 'u1', 'u2'].map(u => ({ a: 'l1', b: u, winner: null }))
     expect(suggestMoves(Object.keys(tiers), tied, tiers)).toEqual([])
     const far: Record<string, Tier> = { u: 'top', l: 'good', l2: 'good' }
-    const farDuels: Duel[] = [{ a: 'l', b: 'u', winner: 'l' }, { a: 'l2', b: 'u', winner: 'l2' }, { a: 'l', b: 'u', winner: 'l' }]
+    const farDuels: Duel[] = ['l', 'l2', 'l', 'l2', 'l', 'l2'].map(l => ({ a: l, b: 'u', winner: l }))
     expect(suggestMoves(Object.keys(far), farDuels, far)).toEqual([])
   })
 
-  it('drops a game whose two kinds of evidence disagree', () => {
-    // top of its tier by results inside Great, but it keeps losing to Good games (a demotion signal)
+  it('lets boundary evidence decide over a strong showing inside the tier', () => {
+    // top of its tier by results inside Great, but it keeps losing to Good games
     const { keys, duels } = ladder('g', 8, 3)
     const goods = ['x1', 'x2']
     const all = { ...tiersOf(keys, 'great'), ...tiersOf(goods, 'good') }
-    const cross: Duel[] = [{ a: 'g0', b: 'x1', winner: 'x1' }, { a: 'g0', b: 'x2', winner: 'x2' }]
+    const cross: Duel[] = ['x1', 'x2', 'x1', 'x2'].map(x => ({ a: 'g0', b: x, winner: x }))
     const s = suggestMoves([...keys, ...goods], [...duels, ...cross], all)
-    expect(s.find(x => x.key === 'g0')).toBeUndefined()
+    expect(s.find(x => x.key === 'g0')).toMatchObject({ kind: 'demote', from: 'great', to: 'good' })
+  })
+
+  it('says nothing for a game that both beats the tier above and loses to the tier below', () => {
+    const tiers: Record<string, Tier> = { u1: 'top', u2: 'top', m: 'great', l1: 'good', l2: 'good' }
+    const duels: Duel[] = [
+      ...['u1', 'u2', 'u1', 'u2'].map(u => ({ a: 'm', b: u, winner: 'm' })),
+      ...['l1', 'l2', 'l1', 'l2'].map(l => ({ a: 'm', b: l, winner: l })),
+    ]
+    expect(suggestMoves(Object.keys(tiers), duels, tiers).find(x => x.key === 'm')).toBeUndefined()
+  })
+
+  describe('a tier at its share takes nobody more', () => {
+    const others = (n: number, tier: Tier, prefix: string) => Array.from({ length: n }, (_, i) => `${prefix}${i}`).reduce<Record<string, Tier>>((m, k) => ({ ...m, [k]: tier }), {})
+    const promoted: Duel[] = ['u0', 'u1', 'u0', 'u1'].map(u => ({ a: 'c', b: u, winner: 'c' }))
+
+    it('does not propose into Top once it holds 10% of the ranked games', () => {
+      const tiers: Record<string, Tier> = { ...others(2, 'top', 'u'), ...others(18, 'good', 'g'), c: 'great' } // 2 of 21 ≈ 9.5%: room
+      expect(suggestMoves(Object.keys(tiers), promoted, tiers).map(s => s.key)).toContain('c')
+      const full: Record<string, Tier> = { ...others(3, 'top', 'u'), ...others(17, 'good', 'g'), c: 'great' } // 3 of 21 ≈ 14%: full
+      expect(suggestMoves(Object.keys(full), promoted, full)).toEqual([])
+    })
+
+    it('still lets a full tier lose games, and ignores the limit for a handful of games', () => {
+      const small: Record<string, Tier> = { u0: 'top', u1: 'top', c: 'great' }
+      expect(suggestMoves(Object.keys(small), promoted, small).map(s => s.key)).toContain('c')
+    })
   })
 
   it('merges inside-tier and boundary evidence for the same move', () => {
     const { keys, duels } = ladder('g', 8, 3)
     const ups = ['u1', 'u2']
     const all = { ...tiersOf(keys, 'great'), ...tiersOf(ups, 'top') }
-    const cross: Duel[] = [{ a: 'g0', b: 'u1', winner: 'g0' }, { a: 'g0', b: 'u2', winner: 'g0' }]
+    const cross: Duel[] = ['u1', 'u2', 'u1', 'u2'].map(u => ({ a: 'g0', b: u, winner: 'g0' }))
     const p = suggestMoves([...keys, ...ups], [...duels, ...cross], all).find(x => x.key === 'g0')!
     expect(p.within).toBeDefined()
-    expect(p.boundary?.for).toEqual(['u1', 'u2'])
+    expect(p.boundary?.for).toEqual(['u1', 'u2', 'u1', 'u2'])
   })
 })
 
 describe('dismissed suggestions', () => {
   const tiers: Record<string, Tier> = { u1: 'top', u2: 'top', l1: 'great' }
-  const duels: Duel[] = [{ a: 'l1', b: 'u1', winner: 'l1' }, { a: 'l1', b: 'u2', winner: 'l1' }]
+  const duels: Duel[] = wins('l1', ['u1', 'u2', 'u1', 'u2'])
 
   it('stay hidden while the game is in the same tier and has little new evidence', () => {
-    expect(suggestMoves(Object.keys(tiers), duels, tiers, { l1: { tier: 'great', duels: 2 } })).toEqual([])
+    expect(suggestMoves(Object.keys(tiers), duels, tiers, { l1: { tier: 'great', duels: 4 } })).toEqual([])
   })
 
   it('come back after enough new duels', () => {
     const more: Duel[] = Array.from({ length: 8 }, (_, i) => ({ a: 'l1', b: i % 2 ? 'u1' : 'u2', winner: 'l1' }))
-    const s = suggestMoves(Object.keys(tiers), [...duels, ...more], tiers, { l1: { tier: 'great', duels: 2 } })
+    const s = suggestMoves(Object.keys(tiers), [...duels, ...more], tiers, { l1: { tier: 'great', duels: 4 } })
     expect(s.map(x => x.key)).toContain('l1')
   })
 
   it('come back if the game has moved tier since', () => {
-    expect(suggestMoves(Object.keys(tiers), duels, tiers, { l1: { tier: 'good', duels: 2 } }).map(x => x.key)).toContain('l1')
+    expect(suggestMoves(Object.keys(tiers), duels, tiers, { l1: { tier: 'good', duels: 4 } }).map(x => x.key)).toContain('l1')
   })
 })
 
