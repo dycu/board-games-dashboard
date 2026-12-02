@@ -1,5 +1,5 @@
 'use client'
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { playedKey, PlayedGame } from '@/lib/backlog/played'
 import { Tier, TIERS, TIER_LABELS, tierAbove, nextPair, nextGroup, recheckWeight } from '@/lib/ranking/rating'
@@ -64,6 +64,7 @@ export default function RankPage() {
   const keySig = keys.join('|')
   const ranking = useRanking(keys)
   const [pairSeed, setPairSeed] = useState(0)
+  const workRef = useRef<HTMLDivElement>(null) // the duel / first-sort column, brought into view by "Work on this"
   const [confirmReset, setConfirmReset] = useState<string | null>(null)
   const [mode, setMode] = useState<'duels' | 'split'>('duels')
   const [focus, setFocus] = useState<Tier | 'all'>(() => readPrefs().focus)
@@ -111,6 +112,16 @@ export default function RankPage() {
     [focusKeys, ranking.state?.duels, ready, groupMode, pairSeed],
   )
   const duelCount = ranking.state?.duels.length ?? 0
+
+  // "Work on this" on a tier: duels from just that tier, shown right away. The
+  // boundary style ignores the tier focus, so it switches to pairs.
+  const workOn = (t: Tier) => {
+    setFocus(t)
+    setMode('duels')
+    if (style === 'boundary') setStyle('pairs')
+    setPairSeed(s => s + 1)
+    workRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }
   // Games nudged after a play that this duel is re-checking
   const rechecking = useMemo(() => {
     const pending = recheckWeight(ranking.state?.duels ?? [])
@@ -228,11 +239,17 @@ export default function RankPage() {
   return (
     <div className="flex flex-col h-screen overflow-hidden">
       <TopNav right={<span className="hidden sm:inline">{games.length} played · {duelCount} duels</span>} />
-      <div className="flex-1 overflow-y-auto p-5 max-w-3xl mx-auto w-full">
+      <div className="flex-1 overflow-y-auto p-5 max-w-6xl mx-auto w-full">
         {ranking.error && <p className="mb-3 text-xs bg-red-100 text-red-600 px-2 py-1 rounded-md">⚠ {ranking.error}</p>}
         {(loading || !ranking.state) ? (
           <p className="text-sm text-[var(--text-tertiary)] text-center py-8">Loading…</p>
-        ) : untiered.length > 0 ? (
+        ) : (
+          /* Two columns from lg up: the duels (or the first rough sort) stay in
+             view on the left while the tier overview, suggestions and the long
+             ranking scroll on the right. On a phone the work comes first. */
+          <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2 lg:items-start">
+            <div ref={workRef} className="min-w-0 lg:sticky lg:top-0 scroll-mt-2">
+              {untiered.length > 0 ? (
           <section className="mb-8">
             <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">First, a rough sort ({untiered.length} left)</h2>
             <p className="text-xs text-[var(--text-tertiary)] mb-3">How do you feel about it overall? This only gets games roughly into place; the duels sort out the rest.</p>
@@ -243,71 +260,8 @@ export default function RankPage() {
               ))}
             </div>
           </section>
-        ) : (
-          <>
-            <section className="mb-6" data-testid="tier-status" aria-label="Where each tier stands">
-              <h2 className="text-sm font-medium text-[var(--text-primary)] mb-2">Where each tier stands</h2>
-              <ul className="flex flex-col gap-1.5">
-                {TIERS.map(t => (
-                  <li key={t} className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--bg-muted)] px-3 py-2 text-xs">
-                    <TierBadge tier={t} />
-                    <span className="min-w-0 flex-1 text-[var(--text-secondary)]" data-testid={`status-${t}`}>{statusText(t)}</span>
-                    {(counts[t] ?? 0) >= 3 && (
-                      <button
-                        className="shrink-0 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-0.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
-                        onClick={() => { setFocus(t); setMode('duels') }}
-                        aria-label={`Work on ${TIER_LABELS[t]}`}
-                      >
-                        Work on this
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-
-            {suggestions.length > 0 && (
-              <section className="mb-6" data-testid="suggestions" aria-label="Suggested moves">
-                <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">Suggested moves · {suggestions.length}</h2>
-                <p className="text-xs text-[var(--text-tertiary)] mb-2">From your duels. Nothing moves until you accept; &ldquo;Not now&rdquo; hides a suggestion until there is more evidence.</p>
-                <ul className="flex flex-col gap-1.5">
-                  {(showAllSuggestions ? suggestions : suggestions.slice(0, 5)).map(s => (
-                    <li key={s.key} className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-sm font-medium text-[var(--text-primary)]">{name(s.key)}</span>
-                          <TierBadge tier={s.from} />
-                          <span aria-hidden="true">{s.kind === 'promote' ? '↑' : '↓'}</span>
-                          <TierBadge tier={s.to} />
-                        </div>
-                        <p className="text-[11px] text-[var(--text-tertiary)]">{reasonText(s, name)}</p>
-                      </div>
-                      <button
-                        className="shrink-0 rounded-md border border-[var(--border-default)] bg-[var(--bg-muted)] px-2 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
-                        aria-label={`Move ${name(s.key)} to ${TIER_LABELS[s.to]}`}
-                        onClick={() => ranking.setTier(s.key, s.to)}
-                      >
-                        Move to {TIER_LABELS[s.to]}
-                      </button>
-                      <button
-                        className="shrink-0 px-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
-                        aria-label={`Not now for ${name(s.key)}`}
-                        onClick={() => ranking.dismissSuggestion(s.key, s.from, s.duels)}
-                      >
-                        Not now
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {suggestions.length > 5 && (
-                  <button className="mt-2 text-xs text-[var(--text-secondary)] underline" onClick={() => setShowAllSuggestions(v => !v)}>
-                    {showAllSuggestions ? 'Show fewer' : `Show all ${suggestions.length}`}
-                  </button>
-                )}
-              </section>
-            )}
-
-            <section className="mb-8">
+              ) : (
+            <section>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <button className={chip(mode === 'duels')} onClick={() => setMode('duels')} aria-pressed={mode === 'duels'}>Duels</button>
                 <button className={chip(mode === 'split')} onClick={() => setMode('split')} aria-pressed={mode === 'split'}>Pick your top picks</button>
@@ -457,10 +411,77 @@ export default function RankPage() {
                 </div>
               )}
             </section>
-          </>
-        )}
+              )}
+            </div>
+            <div className="min-w-0 flex flex-col gap-6">
+              {untiered.length === 0 && (
+                <>
+            <section data-testid="tier-status" aria-label="Where each tier stands">
+              <h2 className="text-sm font-medium text-[var(--text-primary)] mb-2">Where each tier stands</h2>
+              <ul className="flex flex-col gap-1.5">
+                {TIERS.map(t => (
+                  <li key={t} className={`flex flex-wrap items-center gap-2 rounded-lg bg-[var(--bg-muted)] px-3 py-2 text-xs ${mode === 'duels' && focus === t && style !== 'boundary' ? 'ring-2 ring-[var(--accent)]' : ''}`}>
+                    <TierBadge tier={t} />
+                    <span className="min-w-0 flex-1 text-[var(--text-secondary)]" data-testid={`status-${t}`}>{statusText(t)}</span>
+                    {(counts[t] ?? 0) >= 3 && (
+                      <button
+                        className="shrink-0 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-0.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
+                        onClick={() => workOn(t)}
+                        aria-label={`Work on ${TIER_LABELS[t]}`}
+                        aria-pressed={mode === 'duels' && focus === t && style !== 'boundary'}
+                      >
+                        {mode === 'duels' && focus === t && style !== 'boundary' ? 'Working on this ✓' : 'Work on this'}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
 
-        {ranking.rated.length > 0 && (
+            {suggestions.length > 0 && (
+              <section data-testid="suggestions" aria-label="Suggested moves">
+                <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">Suggested moves · {suggestions.length}</h2>
+                <p className="text-xs text-[var(--text-tertiary)] mb-2">From your duels. Nothing moves until you accept; &ldquo;Not now&rdquo; hides a suggestion until there is more evidence.</p>
+                <ul className="flex flex-col gap-1.5">
+                  {(showAllSuggestions ? suggestions : suggestions.slice(0, 5)).map(s => (
+                    <li key={s.key} className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-sm font-medium text-[var(--text-primary)]">{name(s.key)}</span>
+                          <TierBadge tier={s.from} />
+                          <span aria-hidden="true">{s.kind === 'promote' ? '↑' : '↓'}</span>
+                          <TierBadge tier={s.to} />
+                        </div>
+                        <p className="text-[11px] text-[var(--text-tertiary)]">{reasonText(s, name)}</p>
+                      </div>
+                      <button
+                        className="shrink-0 rounded-md border border-[var(--border-default)] bg-[var(--bg-muted)] px-2 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)]"
+                        aria-label={`Move ${name(s.key)} to ${TIER_LABELS[s.to]}`}
+                        onClick={() => ranking.setTier(s.key, s.to)}
+                      >
+                        Move to {TIER_LABELS[s.to]}
+                      </button>
+                      <button
+                        className="shrink-0 px-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                        aria-label={`Not now for ${name(s.key)}`}
+                        onClick={() => ranking.dismissSuggestion(s.key, s.from, s.duels)}
+                      >
+                        Not now
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {suggestions.length > 5 && (
+                  <button className="mt-2 text-xs text-[var(--text-secondary)] underline" onClick={() => setShowAllSuggestions(v => !v)}>
+                    {showAllSuggestions ? 'Show fewer' : `Show all ${suggestions.length}`}
+                  </button>
+                )}
+              </section>
+            )}
+
+                </>
+              )}
+              {ranking.rated.length > 0 && (
           <section>
             <h2 className="text-sm font-medium text-[var(--text-primary)] mb-2">Ranking</h2>
             <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Filter by tier">
@@ -497,6 +518,9 @@ export default function RankPage() {
             </ol>
             <Pagination pagination={paging} label="Ranking" className="mt-3" />
           </section>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </div>

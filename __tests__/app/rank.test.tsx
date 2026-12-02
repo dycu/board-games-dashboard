@@ -144,6 +144,24 @@ describe('Rank page: focus, best of 4 and per-tier status', () => {
     expect(screen.getByRole('combobox', { name: 'Tier to work on' })).toHaveValue('good')
   })
 
+  it('shows which tier is being worked on, and brings the duels into view', async () => {
+    const scrollIntoView = jest.fn()
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView
+    render(<RankPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Work on Good' }))
+    expect(screen.getByRole('button', { name: 'Work on Good' })).toHaveTextContent('Working on this ✓')
+    expect(screen.getByRole('button', { name: 'Work on Great' })).toHaveTextContent('Work on this')
+    expect(scrollIntoView).toHaveBeenCalled()
+  })
+
+  it('leaves the boundary style for pairs, since boundary duels ignore the tier focus', async () => {
+    localStorage.setItem('rank-duel-prefs', JSON.stringify({ focus: 'all', style: 'boundary', boundary: 'good' }))
+    render(<RankPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Work on Good' }))
+    expect(screen.getByRole('combobox', { name: 'Tier to work on' })).toHaveValue('good')
+    expect(choiceButtons().length).toBe(2)
+  })
+
   it('pairs only games of the focused tier', async () => {
     render(<RankPage />)
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Tier to work on' }), 'Good')
