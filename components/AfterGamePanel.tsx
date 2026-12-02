@@ -373,8 +373,8 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   )
 }
 
-// Offered when a game ends: a small chip in the corner, so it never pushes the page
-// around or sits over the note prompt at the top
+// Offered when a game ends: a bar under the top menu, floating over the page (so it
+// never pushes anything around) like the note banner, which it gives way to
 export function AfterGameBanner({ game, remaining, onOpen, onDismiss, onDismissAll, onStopAsking }: {
   game: ReviewGame
   remaining: number
@@ -383,22 +383,34 @@ export function AfterGameBanner({ game, remaining, onOpen, onDismiss, onDismissA
   onDismissAll: () => void
   onStopAsking: () => void
 }) {
+  // floats below the top menu, whose height is not a constant (it wraps on a narrow phone)
+  const [topOffset, setTopOffset] = useState(0)
+  useEffect(() => {
+    const nav = document.getElementById('app-top-nav')
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing to the menu's own rendered height, an external DOM read
+    setTopOffset(nav?.getBoundingClientRect().height ?? 0)
+    if (!nav || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => setTopOffset(nav.getBoundingClientRect().height))
+    observer.observe(nav)
+    return () => observer.disconnect()
+  }, [])
   return (
+    // z-[35]: above the Active page's sticky toolbar (z-30) and below the detail panel (z-40)
     <div
       role="status"
-      className="fixed z-40 right-3 sm:right-5 flex flex-col gap-1.5 max-w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 shadow-lg"
-      style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}
+      style={{ top: topOffset }}
+      className="fixed left-0 right-0 z-[35] bg-[var(--accent-tint)] border-b border-[var(--accent-border-hover)] shadow-sm"
     >
-      <div className="flex items-center gap-2">
-        <span className="text-xs text-[var(--text-secondary)] min-w-0 truncate">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 sm:px-5 py-2">
+        <span className="flex-1 min-w-[10rem] text-sm text-[var(--text-secondary)] truncate">
           ✅ <b className="text-[var(--text-primary)]">{game.gameType || game.gameName}</b> finished{remaining > 1 ? ` · 1 of ${remaining}` : ''}
         </span>
-        <button onClick={onOpen} className="ml-auto shrink-0 text-xs font-semibold px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">Rate it</button>
-        <button onClick={onDismiss} aria-label="Dismiss" className="shrink-0 text-xs text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">✕</button>
-      </div>
-      <div className="flex items-center gap-3 text-[11px] text-[var(--text-tertiary)]">
-        {remaining > 1 && <button onClick={onDismissAll} className="hover:text-[var(--text-primary)] underline">Dismiss all {remaining}</button>}
-        <button onClick={onStopAsking} className="ml-auto hover:text-[var(--text-primary)] underline" title="Turn this off. Settings brings it back; History cards keep their Rate button">Stop asking</button>
+        <div className="flex items-center gap-3 text-xs">
+          {remaining > 1 && <button onClick={onDismissAll} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] underline">Dismiss all {remaining}</button>}
+          <button onClick={onStopAsking} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] underline" title="Turn this off. Settings brings it back; History cards keep their Rate button">Stop asking</button>
+          <button onClick={onOpen} className="font-semibold px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">Rate it</button>
+          <button onClick={onDismiss} aria-label="Dismiss" className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] text-sm leading-none px-1">✕</button>
+        </div>
       </div>
     </div>
   )

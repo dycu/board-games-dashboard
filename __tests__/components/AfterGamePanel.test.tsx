@@ -110,11 +110,14 @@ describe('AfterGamePanel', () => {
 describe('AfterGameBanner', () => {
   const noop = () => {}
 
-  it('floats in the corner instead of sitting in the page, so it cannot cover or push anything', () => {
+  it('floats under the top menu over the page, like the note banner, so it pushes nothing', () => {
     render(<AfterGameBanner game={game} remaining={1} onOpen={noop} onDismiss={noop} onDismissAll={noop} onStopAsking={noop} />)
-    const chip = screen.getByRole('status')
-    expect(chip.className).toMatch(/\bfixed\b/)
-    expect(chip.className).not.toMatch(/\btop-0\b/)
+    const bar = screen.getByRole('status')
+    expect(bar.className).toMatch(/\bfixed\b/)
+    expect(bar.className).toMatch(/\bleft-0\b/)
+    expect(bar.getAttribute('style')).toContain('top')
+    // above the Active page's sticky toolbar (z-30), below the detail panel (z-40)
+    expect(bar.className).toContain('z-[35]')
   })
 
   it('offers Dismiss all only when several are waiting, and Stop asking always', async () => {

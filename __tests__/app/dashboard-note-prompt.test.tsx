@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import DashboardPage from '@/app/page'
 import { Game, GamesApiResponse } from '@/lib/types'
 
@@ -14,13 +14,13 @@ const game = (id: string, myTurn: boolean): Game => ({
   gameUrl: 'https://x', platformUrl: 'https://x', players: ['alice'],
 })
 
-function setup({ openedAgo, fetchAgo }: { openedAgo: number; fetchAgo: number }) {
+function setup({ openedAgo, fetchAgo, departed = [] }: { openedAgo: number; fetchAgo: number; departed?: unknown[] }) {
   const now = Date.now()
   localStorage.setItem('dismissed-games', JSON.stringify({ 'bga:1': { openedAt: now - openedAgo } }))
   const data: GamesApiResponse = { games: [game('bga:1', false)], errors: [], fetchedAt: new Date().toISOString() } as GamesApiResponse
   useGamesDataMock.mockReturnValue({
     displayedData: data, isRefreshing: false, lastError: null, platformStatuses: {}, cachedAt: null,
-    freshDataVersion: 1, freshDataStartedAt: now - fetchAgo, triggerRefresh: jest.fn(), departedGames: [],
+    freshDataVersion: 1, freshDataStartedAt: now - fetchAgo, triggerRefresh: jest.fn(), departedGames: departed,
   })
 }
 
@@ -40,5 +40,22 @@ describe('Dashboard note prompt', () => {
     setup({ openedAgo: 5 * 60_000, fetchAgo: 60_000 })
     render(<DashboardPage />)
     expect(await screen.findByRole('button', { name: /Note for Wingspan/ })).toBeInTheDocument()
+  })
+
+  const ended = [{ id: 'bga:2', gameName: 'Azul', platform: 'bga', gameUrl: 'https://x/2', players: ['bob'] }]
+
+  it('offers to rate a game that just finished, at the top', async () => {
+    setup({ openedAgo: 0, fetchAgo: 0, departed: ended })
+    localStorage.removeItem('dismissed-games')
+    render(<DashboardPage />)
+    const rate = await screen.findByRole('button', { name: 'Rate it' })
+    expect(rate.closest('[role="status"]')?.className).toMatch(/\bfixed\b/)
+  })
+
+  it('gives way to the note prompt instead of sitting on top of it', async () => {
+    setup({ openedAgo: 60_000, fetchAgo: 5_000, departed: ended })
+    render(<DashboardPage />)
+    expect(await screen.findByRole('button', { name: /Note for Wingspan/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Rate it' })).toBeNull()
   })
 })
