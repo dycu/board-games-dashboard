@@ -20,10 +20,10 @@ this repo evolves fast and features get redesigned, not just extended.
    new commits matter.
 
 ## When asked to commit to master / deploy
-The default rule is: develop on the dev branch, push only there without
-explicit permission. When the user explicitly says to commit to `master`
-and/or push to Vercel, that IS the explicit permission for that one request
-— just do it (checkout master, fetch latest, implement, test, commit, push).
+**Standing permission (from the repo owner): you may always commit and push
+directly to `master`** — no need to ask first or wait for a PR, for any
+request. The dev-branch default below is only a fallback. When the user
+explicitly says to commit to `master` and/or push to Vercel, just do it (checkout master, fetch latest, implement, test, commit, push).
 Don't re-ask or wait for a PR in that case.
 
 - Always do the real investigation and fix against `master`'s current code
