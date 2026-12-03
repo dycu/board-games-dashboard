@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AfterGamePanel, { AfterGameBanner } from '@/components/AfterGamePanel'
 import { OpponentsProvider } from '@/components/OpponentsProvider'
@@ -88,9 +88,62 @@ describe('AfterGamePanel', () => {
     expect(standing).toHaveTextContent('Sail · BGA')
     expect(standing).toHaveTextContent('Brass · BGA')
     expect(standing).toHaveTextContent('Azul · BGA')
-    expect(standing).not.toHaveTextContent('Catan') // lower tier, not a neighbour
+    // a lower tier is not a neighbour; it is shown separately as the tier below
+    expect(within(screen.getByLabelText('Neighbours in its tier')).queryByText(/Catan/)).toBeNull()
+    expect(within(screen.getByTestId('adjacent-tiers')).getByText(/Catan/)).toBeInTheDocument()
     expect(standing).toHaveTextContent(/place \d+ of \d+ in its tier/)
     expect(standing.querySelector('[aria-current="true"]')).toHaveTextContent('Oracle of Delphi')
+  })
+
+  describe('the tiers next to its own', () => {
+    const tiers = {
+      'yucata:oracle of delphi': 'great',
+      'bga:t1': 'top', 'bga:t2': 'top', 'bga:t3': 'top', 'bga:t4': 'top', 'bga:t5': 'top',
+      'bga:o1': 'good', 'bga:o2': 'good',
+    }
+    const duels = [
+      { a: 'bga:t1', b: 'bga:t2', winner: 'bga:t1' }, { a: 'bga:t2', b: 'bga:t3', winner: 'bga:t2' },
+      { a: 'bga:t3', b: 'bga:t4', winner: 'bga:t3' }, { a: 'bga:t4', b: 'bga:t5', winner: 'bga:t4' },
+      { a: 'bga:o1', b: 'bga:o2', winner: 'bga:o1' },
+    ]
+    beforeEach(() => {
+      const base = global.fetch as jest.Mock
+      global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/ranking' && !init?.method) return { ok: true, json: async () => ({ tiers, duels, reactions: {} }) }
+        return base(url, init)
+      }) as unknown as typeof fetch
+    })
+
+    it('shows a few games of the tier above (its weakest) and below (its best), and how many more there are', async () => {
+      render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+      const adjacent = await screen.findByTestId('adjacent-tiers')
+      expect(adjacent).toHaveTextContent('Tier above')
+      expect(adjacent).toHaveTextContent('T5 · BGA, T4 · BGA, T3 · BGA')
+      expect(adjacent).not.toHaveTextContent('T1 · BGA')
+      expect(adjacent).toHaveTextContent('+2 more')
+      expect(adjacent).toHaveTextContent('Tier below')
+      expect(adjacent).toHaveTextContent('O1 · BGA, O2 · BGA')
+    })
+
+    it('opens every game of a tier in a popup, which closes without closing the panel', async () => {
+      const onClose = jest.fn()
+      render(<AfterGamePanel game={game} onClose={onClose} onDone={() => {}} />)
+      await userEvent.click(await screen.findByRole('button', { name: /Show all 5 games in Top picks/ }))
+      const popup = await screen.findByRole('dialog', { name: 'Games in Top picks' })
+      expect(within(popup).getAllByRole('listitem')).toHaveLength(5)
+      expect(within(popup).getByText('T1 · BGA')).toBeInTheDocument() // the best, which the short list leaves out
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('dialog', { name: 'Games in Top picks' })).toBeNull()
+      expect(onClose).not.toHaveBeenCalled()
+      expect(screen.getByTestId('standing')).toBeInTheDocument()
+    })
+  })
+
+  it('has no note field: notes are for judging the next move of a running game', async () => {
+    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+    await screen.findByRole('button', { name: 'Save' })
+    expect(screen.queryByLabelText('Note')).toBeNull()
+    expect(screen.queryByPlaceholderText(/optional, e\.g\./)).toBeNull()
   })
 
   it('says a game with no tier is not ranked yet', async () => {

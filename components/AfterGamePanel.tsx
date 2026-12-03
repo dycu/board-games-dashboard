@@ -4,13 +4,13 @@ import { PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { ReviewGame, reviewKey } from '@/lib/afterGame'
 import { Reaction, REACTIONS, TIER_LABELS, Tier, Duel, bandLabel } from '@/lib/ranking/rating'
-import { Ladder, standingLadder } from '@/lib/ranking/ladder'
+import { Ladder, TierSample, standingLadder } from '@/lib/ranking/ladder'
+import TierGamesPopup from '@/components/TierGamesPopup'
 import { playedKey } from '@/lib/backlog/played'
 import { readCache } from '@/hooks/useGamesData'
 import TierBadge from '@/components/TierBadge'
 import { useBacklog } from '@/hooks/useBacklog'
 import { useRankingAttention } from '@/components/RankingAttentionProvider'
-import { useNotes } from '@/hooks/useNotes'
 import { useOpponentsContext } from '@/components/OpponentsProvider'
 import BacklogListChips from '@/components/BacklogListChips'
 import TagEditor from '@/components/TagEditor'
@@ -88,6 +88,7 @@ function useNameOf(): (key: string) => string {
 // Where the game stands right now: its tier, score and place, and the games just
 // above and below it in the tier, so a + or − is clearly "past which game"
 function StandingLadder({ ladder, nameOf, thisGame }: { ladder: Ladder | null; nameOf: (key: string) => string; thisGame: string }) {
+  const [openTier, setOpenTier] = useState<TierSample | null>(null)
   if (!ladder) {
     return <p className="text-xs text-[var(--text-secondary)]">Not ranked yet. Your answer below sets its first tier.</p>
   }
@@ -118,6 +119,28 @@ function StandingLadder({ ladder, nameOf, thisGame }: { ladder: Ladder | null; n
         {ladder.below.map(g => row(g, 'below'))}
         {ladder.below.length === 0 && <li className="px-2 py-0.5 text-[11px] text-[var(--text-tertiary)]">bottom of its tier</li>}
       </ul>
+      {(ladder.upper || ladder.lower) && (
+        <div className="flex flex-col gap-1 pt-1" data-testid="adjacent-tiers">
+          {([['Tier above', ladder.upper], ['Tier below', ladder.lower]] as const).map(([label, sample]) => sample && (
+            <div key={label} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
+              <span className="w-[4.5rem] shrink-0 text-[var(--text-tertiary)]">{label}</span>
+              <TierBadge tier={sample.tier} />
+              <span className="min-w-0 flex-1">
+                {sample.examples.map(g => nameOf(g.key)).join(', ')}
+                {sample.all.length > sample.examples.length && <span className="text-[var(--text-tertiary)]"> · +{sample.all.length - sample.examples.length} more</span>}
+              </span>
+              <button
+                onClick={() => setOpenTier(sample)}
+                aria-label={`Show all ${sample.all.length} games in ${TIER_LABELS[sample.tier]}`}
+                className="shrink-0 underline text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                all {sample.all.length}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {openTier && <TierGamesPopup sample={openTier} nameOf={nameOf} onClose={() => setOpenTier(null)} />}
     </div>
   )
 }
@@ -177,8 +200,9 @@ function TurnsSection({ gameId }: { gameId: string }) {
 
 // One panel for everything worth saying about a play that just ended: how it
 // felt (nudges the game's position inside its tier), which backlog lists the
-// game belongs in, tags for the people at the table, and a note. Lists and tags
-// save as they are clicked; the rating and note save with the button.
+// game belongs in, and tags for the people at the table. (No note here: notes
+// are for judging the next move of a running game, not for the game itself.)
+// Lists and tags save as they are clicked; the rating saves with the button.
 export default function AfterGamePanel({ game, onClose, onDone }: {
   game: ReviewGame
   onClose: () => void // closed without saving (Skip, Escape, backdrop)
@@ -187,15 +211,12 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   const title = game.gameType || game.gameName
   const key = reviewKey(game)
   const backlog = useBacklog()
-  const { notes, saveNote } = useNotes()
   const opponents = useOpponentsContext()
   const rankingAttention = useRankingAttention()
   const [reaction, setReaction] = useState<Reaction | null>(null)
   const [ranking, setRanking] = useState<{ tiers: Record<string, Tier>; duels: Duel[] }>({ tiers: {}, duels: [] })
   const nameOf = useNameOf()
   const [saved, setSaved] = useState<Reaction | null>(null)
-  const [note, setNote] = useState('')
-  const [noteTouched, setNoteTouched] = useState(false)
   const [saving, setSaving] = useState(false)
   const [refreshTick, setRefreshTick] = useState(0) // re-reads the ranking after a save, so the neighbours show where the game moved to
   const [error, setError] = useState<string | null>(null)
@@ -221,8 +242,6 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   }, [onClose])
 
   const ladder = useMemo(() => standingLadder(key, ranking.tiers, ranking.duels), [key, ranking])
-  const existingNote = notes[game.id] ?? ''
-  const noteText = noteTouched ? note : existingNote
 
   // every tag already used on any platform, so the ones made for people elsewhere can be picked here too
   const allTags = [...new Set(Object.values(opponents.byPlatform ?? {}).flatMap(entries => Object.values(entries ?? {}).flatMap(e => e.tags)))].sort()
@@ -251,7 +270,6 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
         setRefreshTick(n => n + 1)
         setSaved(reaction)
       }
-      if (noteTouched && noteText.trim() !== existingNote) await saveNote(game.id, noteText)
       if (reaction === saved) { onDone(); return }
       if (!reaction) { onDone(); return }
     } catch (e) {
@@ -348,17 +366,6 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
         )}
 
         <TurnsSection gameId={game.id} />
-
-        <div className="px-4 py-3 flex flex-col gap-1.5">
-          <label htmlFor="after-game-note" className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">Note</label>
-          <input
-            id="after-game-note"
-            value={noteText}
-            onChange={e => { setNote(e.target.value); setNoteTouched(true) }}
-            placeholder="optional, e.g. too long with 4 players"
-            className="text-sm bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-md px-2.5 py-1.5 text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
-          />
-        </div>
 
         {error && <p className="px-4 pb-2 text-xs text-red-600">⚠ {error}</p>}
         <div className="px-4 py-3 bg-[var(--bg-muted)] flex items-center justify-end gap-2 sticky bottom-0">
