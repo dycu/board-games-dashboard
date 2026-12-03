@@ -14,6 +14,7 @@ import TagFilterChips from '@/components/TagFilterChips'
 import { useGameTagsContext } from '@/components/GameTagsProvider'
 import { gameTagsOf, allGameTags } from '@/lib/gameTags/match'
 import { useBacklog } from '@/hooks/useBacklog'
+import { useReactions } from '@/hooks/useReactions'
 import { useBgaPlayTotals, totalsOf } from '@/hooks/useBgaPlayTotals'
 import { aggregatePlayed, playedKey, playedNote } from '@/lib/backlog/played'
 import { readCache } from '@/hooks/useGamesData'
@@ -39,11 +40,14 @@ function toReviewGame(g: FinishedGame): ReviewGame {
   }
 }
 
+const REACTION_SIGN: Record<string, string> = { '-': '−', '+': '+', '++': '++' }
+
 export default function OverviewPage() {
   const { data, isLoading, lastError, platformStatuses, refresh } = useFinishedGamesData()
   const { prefs, updatePrefs } = usePrefs()
   const backlog = useBacklog()
   const [rating, setRating] = useState<ReviewGame | null>(null)
+  const { reactions, reload: reloadReactions } = useReactions()
   const bgaTotals = useBgaPlayTotals()
   const [search, setSearch] = useState('')
   // Catches a goal crossed between visits here and the Achievements page —
@@ -155,7 +159,7 @@ export default function OverviewPage() {
     <div className="flex flex-col h-screen overflow-hidden">
       <TopNav right={navRight} />
       {rating && (
-        <AfterGamePanel game={rating} onClose={() => setRating(null)} onDone={() => setRating(null)} />
+        <AfterGamePanel game={rating} onClose={() => { setRating(null); reloadReactions() }} onDone={() => { setRating(null); reloadReactions() }} />
       )}
       <NotificationTray>
         {isLoading && <FetchProgress platformStatuses={platformStatuses} compact />}
@@ -241,7 +245,12 @@ export default function OverviewPage() {
                         {/* elsewhere the game's page is this table, already linked by View */}
                         {gameUrl !== g.gameUrl && <GameLink url={gameUrl} platform={g.platform} />}
                         <InviteAgainButton platform={g.platform} gameName={g.gameType || g.gameName} url={gameUrl} />
-                        <button onClick={() => setRating(toReviewGame(g))} title="Rate it, add it to lists, tag the players" className={`shrink-0 ${SMALL_BUTTON}`}>Rate</button>
+                        {reactions[g.id] ? (
+                          // already rated: greyed out, but still there to change it
+                          <button onClick={() => setRating(toReviewGame(g))} title={`You rated this game ${REACTION_SIGN[reactions[g.id]]}. Click to change it, add it to lists, tag the players`} aria-label={`Rate ${g.gameType || g.gameName} again`} data-rated className={`shrink-0 ${SMALL_BUTTON} opacity-50`}>Rated {REACTION_SIGN[reactions[g.id]]}</button>
+                        ) : (
+                          <button onClick={() => setRating(toReviewGame(g))} title="Rate it, add it to lists, tag the players" className={`shrink-0 ${SMALL_BUTTON}`}>Rate</button>
+                        )}
                         {backlog.items && (
                           <BacklogListChips
                             lists={backlog.listsFor(g.platform, g.gameType || g.gameName)}

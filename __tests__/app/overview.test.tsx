@@ -235,3 +235,31 @@ describe('OverviewPage pagination and period placement', () => {
     expect(pickers[0].compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
+
+describe('OverviewPage Rate button', () => {
+  it('is greyed out, and says how it was rated, for a game that already has a rating', async () => {
+    global.fetch = jest.fn(async (url: string) => ({
+      ok: true,
+      json: async () => (url === '/api/ranking' ? { reactions: { '1': '++', '3': '-' } } : { recent: null }),
+    })) as unknown as typeof fetch
+    render(<OverviewPage />)
+    const rated = await screen.findByRole('button', { name: 'Rate Pax again' })
+    expect(rated).toHaveTextContent('Rated ++')
+    expect(rated).toHaveClass('opacity-50')
+    expect(await screen.findByRole('button', { name: 'Rate Maria again' })).toHaveTextContent('Rated −')
+    // the one without a rating keeps the ordinary button
+    const plain = screen.getAllByRole('button', { name: 'Rate' })
+    expect(plain).toHaveLength(1)
+    expect(plain[0]).not.toHaveClass('opacity-50')
+  })
+
+  it('stays clickable, so the rating can be changed', async () => {
+    global.fetch = jest.fn(async (url: string) => ({
+      ok: true,
+      json: async () => (url === '/api/ranking' ? { reactions: { '1': '+' } } : { recent: null }),
+    })) as unknown as typeof fetch
+    render(<OverviewPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Rate Pax again' }))
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument()
+  })
+})
