@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { useBacklog } from '@/hooks/useBacklog'
@@ -18,7 +18,7 @@ import TagEditor from '@/components/TagEditor'
 import HistoryLink from '@/components/HistoryLink'
 import BacklogListChips from '@/components/BacklogListChips'
 import TierBadge from '@/components/TierBadge'
-import { Tier, TIERS, TIER_LABELS } from '@/lib/ranking/rating'
+import { Tier, TIERS, TIER_LABELS, Band } from '@/lib/ranking/rating'
 import Pagination, { usePagination } from '@/components/Pagination'
 
 const BADGE_FALLBACK = 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
@@ -92,13 +92,21 @@ export default function GamesPage() {
       return !tagFilter || tags.includes(tagFilter)
     })
     if (sort !== 'score') return sortPlayed(filtered, sort)
-    // best score first; unscored games last, A–Z
-    return sortPlayed(filtered, 'name').sort((a, b) => (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1))
+    // In the Rank tab's order, so the games of one place stay together (each place is listed under
+    // a header, alphabetically inside it); games with no rating last, A–Z
+    const placeOf = (g: PlayedGame) => { const r = ranking.byKey.get(playedKey(g)); return r ? (r.band?.first ?? r.rank) : Infinity }
+    return sortPlayed(filtered, 'name').sort((a, b) => placeOf(a) - placeOf(b))
   },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [games, selectedPlatforms, q, untaggedOnly, tagFilter, tierFilter, gameTags.byPlatform, sort, ranking.byKey, ranking.tiers])
   const paging = usePagination(visible, 50, `${q}|${sort}|${tagFilter}|${tierFilter}|${untaggedOnly}|${selectedPlatforms.join(',')}`)
 
+  // The group a game belongs to when sorted by Score: its place in its tier, as on the Rank tab
+  const placeGroup = (g: PlayedGame): { id: string; tier?: Tier; band?: Band; rated: boolean } => {
+    const r = ranking.byKey.get(playedKey(g))
+    if (!r) return { id: 'unrated', rated: false }
+    return { id: `${r.tier ?? 'none'}:${r.band?.index ?? 'none'}`, tier: r.tier, band: r.band, rated: true }
+  }
   const loading = backlog.items === null && !finished.data && finished.isLoading
 
   return (
@@ -151,8 +159,32 @@ export default function GamesPage() {
         ) : (
           <>
           <ul className="flex flex-col divide-y divide-[var(--border-subtle)]">
-            {paging.pageItems.map(g => (
-              <li key={playedKey(g)} className="flex flex-wrap items-center gap-2 py-2.5">
+            {paging.pageItems.map((g, i) => {
+              const group = placeGroup(g)
+              const header = sort === 'score' && (i === 0 || placeGroup(paging.pageItems[i - 1]).id !== group.id)
+              return (
+              <Fragment key={playedKey(g)}>
+              {header && (
+                <li role="presentation" data-testid="games-place" className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-3 pb-1 text-xs text-[var(--text-secondary)]">
+                  {!group.rated ? (
+                    <span className="text-[var(--text-tertiary)]">Not ranked</span>
+                  ) : (
+                    <>
+                      {group.tier && <TierBadge tier={group.tier} />}
+                      {group.band ? (
+                        <>
+                          <b className="text-[var(--text-primary)]">Place {group.band.index} of {group.band.count}</b>
+                          <span>{group.band.size === 1 ? `rank #${group.band.first}` : `${group.band.size} games, ranks ≈ #${group.band.first}–#${group.band.last}`}</span>
+                          <span className="tabular-nums">★ {scoreOf(g)!.toFixed(1)}</span>
+                        </>
+                      ) : (
+                        <span className="text-[var(--text-tertiary)]">no duels yet</span>
+                      )}
+                    </>
+                  )}
+                </li>
+              )}
+              <li className="flex flex-wrap items-center gap-2 py-2.5">
                 <Badge platform={g.platform} />
                 <div className="min-w-[140px] flex-1">
                   <p className="text-sm text-[var(--text-primary)] truncate">{g.gameName}</p>
@@ -179,7 +211,9 @@ export default function GamesPage() {
                   onSave={tags => gameTags.saveTags(g.platform, g.gameName, tags)}
                 />
               </li>
-            ))}
+              </Fragment>
+              )
+            })}
           </ul>
           <Pagination pagination={paging} label="Games" className="mt-4" />
           </>

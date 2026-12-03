@@ -133,3 +133,61 @@ describe('GamesPage', () => {
     })))
   })
 })
+
+describe('GamesPage sorted by Score', () => {
+  // Alpha beats everyone, Zulu loses to everyone, M1..M3 are level: three places in one tier
+  const names = ['Alpha', 'M1', 'M2', 'M3', 'Zulu']
+  const key = (n: string) => `bga:${n.toLowerCase()}`
+  const duels: { a: string; b: string; winner: string }[] = []
+  for (let r = 0; r < 6; r++) for (const n of names.slice(1)) duels.push({ a: key('Alpha'), b: key(n), winner: key('Alpha') })
+  for (let r = 0; r < 6; r++) for (const n of names.slice(0, -1)) duels.push({ a: key(n), b: key('Zulu'), winner: key(n) })
+  for (let r = 0; r < 2; r++) for (const [x, y] of [['M1', 'M2'], ['M1', 'M3'], ['M2', 'M3']]) { duels.push({ a: key(x), b: key(y), winner: key(x) }); duels.push({ a: key(y), b: key(x), winner: key(y) }) }
+  const tiers = Object.fromEntries(names.map(n => [key(n), 'great']))
+
+  beforeEach(() => {
+    currentFinishedGames = names.map((n, i) => fg(String(i), 'bga', n))
+    mockFetch()
+    const base = global.fetch as jest.Mock
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/ranking') return { ok: true, json: async () => ({ tiers, duels, dismissed: {} }) }
+      return base(url, init)
+    }) as unknown as typeof fetch
+  })
+
+  it('groups the games by place, as the Rank tab does, each with a header', async () => {
+    renderPage()
+    await screen.findByText('Alpha')
+    await userEvent.click(screen.getByRole('button', { name: 'Score' }))
+    const headers = await screen.findAllByTestId('games-place')
+    expect(headers.map(h => h.textContent)).toEqual([
+      expect.stringMatching(/Great.*Place 1 of 3.*rank #1.*★ 10\.0/),
+      expect.stringMatching(/Great.*Place 2 of 3.*3 games, ranks ≈ #2–#4/),
+      expect.stringMatching(/Great.*Place 3 of 3.*rank #5.*★ 1\.0/),
+    ])
+  })
+
+  it('lists the games of one place together, alphabetically, whatever order they were played in', async () => {
+    renderPage()
+    await screen.findByText('Alpha')
+    await userEvent.click(screen.getByRole('button', { name: 'Score' }))
+    await screen.findAllByTestId('games-place')
+    const text = Array.from(document.querySelectorAll('ul > li')).map(li => li.textContent ?? '')
+    const order = text.map(t => /Alpha|M1|M2|M3|Zulu/.exec(t)?.[0]).filter((n, i) => n && !/Place \d of/.test(text[i]))
+    expect(order).toEqual(['Alpha', 'M1', 'M2', 'M3', 'Zulu'])
+  })
+
+  it('puts games with no rating last, under their own header', async () => {
+    currentFinishedGames = [...currentFinishedGames, fg('9', 'yucata', 'Navegador')]
+    renderPage()
+    await screen.findByText('Navegador')
+    await userEvent.click(screen.getByRole('button', { name: 'Score' }))
+    const headers = await screen.findAllByTestId('games-place')
+    expect(headers[headers.length - 1]).toHaveTextContent('Not ranked')
+  })
+
+  it('shows no headers under the other sorts', async () => {
+    renderPage()
+    await screen.findByText('Alpha')
+    expect(screen.queryAllByTestId('games-place')).toHaveLength(0)
+  })
+})
