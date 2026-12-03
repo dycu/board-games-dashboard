@@ -13,7 +13,7 @@ import FetchProgress from '@/components/FetchProgress'
 import NewGamesPopup from '@/components/NewGamesPopup'
 import NotePromptPopup from '@/components/NotePromptPopup'
 import AfterGamePanel, { AfterGameBanner } from '@/components/AfterGamePanel'
-import { ReviewGame, readQueue, enqueueFinished, markHandled, markAllHandled, isOffered, setOffered } from '@/lib/afterGame'
+import { ReviewGame, readQueue, enqueueFinished, markHandled, markAllHandled, isOffered, setOffered, syncAfterGame } from '@/lib/afterGame'
 import NotificationTray from '@/components/NotificationTray'
 import NoticeToasts from '@/components/NoticeToasts'
 
@@ -142,8 +142,14 @@ export default function DashboardPage() {
   // tags for the people at the table). The queue survives a reload.
   const [reviewQueue, setReviewQueue] = useState<ReviewGame[]>([])
   const [reviewOpen, setReviewOpen] = useState(false)
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage isn't readable during the server render, so the saved queue loads on mount
-  useEffect(() => { setReviewQueue(isOffered() ? readQueue() : []) }, [])
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage isn't readable during the server render, so the saved queue loads on mount
+    setReviewQueue(isOffered() ? readQueue() : [])
+    // then in line with the server, so a game rated (or "Stop asking") on another device is not asked about again here
+    let cancelled = false
+    syncAfterGame().then(r => { if (r && !cancelled) setReviewQueue(r.offered ? r.queue : []) })
+    return () => { cancelled = true }
+  }, [])
   useEffect(() => {
     if (departedGames.length === 0 || !isOffered()) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- departedGames comes from the fetch hook, and the queue also lives in localStorage

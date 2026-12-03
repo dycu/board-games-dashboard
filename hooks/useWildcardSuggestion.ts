@@ -1,10 +1,11 @@
 'use client'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BacklogItem } from '@/lib/backlog/list'
 import { WildcardMode, pickWildcard, seededRng, wildcardDue, wildcardModeForDay } from '@/lib/backlog/wildcard'
 import { useFinishedSnapshot } from '@/hooks/useFinishedSnapshot'
 import { aggregatePlayed } from '@/lib/backlog/played'
 import { useRankLookup } from '@/hooks/useRankLookup'
+import { fetchNudgeState, pushNudge } from '@/lib/nudgeState'
 
 const DISMISS_KEY = 'wildcard-dismissed'
 // The database has a monthly budget, and finding out whether a wildcard is due
@@ -50,7 +51,21 @@ export function useWildcardSuggestion(candidates: BacklogItem[], exclude?: strin
   const dismiss = useCallback(() => {
     setDismissed(true)
     try { localStorage.setItem(DISMISS_KEY, today()) } catch { /* storage unavailable */ }
+    pushNudge({ action: 'wildcard', day: today() }) // so the other devices leave it alone today too
   }, [])
+
+  // Dismissed today on another device? Asked once the check has run (so it costs one small read
+  // each time the ranking is looked at, not on every visit).
+  useEffect(() => {
+    if (!enabled || !ready) return
+    let cancelled = false
+    fetchNudgeState().then(s => {
+      if (cancelled || s?.wildcardDismissed !== today()) return
+      try { localStorage.setItem(DISMISS_KEY, today()) } catch { /* storage unavailable */ }
+      setDismissed(true)
+    })
+    return () => { cancelled = true }
+  }, [enabled, ready])
 
   const ids = candidates.map(c => c.id).join('|')
   return useMemo(() => {

@@ -1,8 +1,18 @@
-import { enqueueFinished, markHandled, markAllHandled, readQueue, isOffered, setOffered, QUEUE_MAX_AGE_MS, ReviewGame } from '../afterGame'
+import { enqueueFinished, markHandled, markAllHandled, readQueue, isOffered, setOffered, syncAfterGame, QUEUE_MAX_AGE_MS, ReviewGame } from '../afterGame'
 
 const game = (id: string): ReviewGame => ({ id, platform: 'bga', gameName: `Game ${id}`, gameUrl: `https://x/${id}`, players: ['bob'] })
 
-beforeEach(() => localStorage.clear())
+let serverState: { handled: string[]; off: boolean | null; wildcardDismissed: string | null }
+let posts: Record<string, unknown>[]
+beforeEach(() => {
+  localStorage.clear()
+  serverState = { handled: [], off: null, wildcardDismissed: null }
+  posts = []
+  global.fetch = jest.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') { posts.push(JSON.parse(String(init.body))); return { ok: true, json: async () => ({ ok: true }) } }
+    return { ok: true, json: async () => serverState }
+  }) as unknown as typeof fetch
+})
 
 describe('after-game queue', () => {
   it('queues newly ended games once', () => {
@@ -46,5 +56,60 @@ describe('after-game queue housekeeping', () => {
     expect(isOffered()).toBe(false)
     setOffered(true)
     expect(isOffered()).toBe(true)
+  })
+})
+
+describe('after-game state shared between devices', () => {
+  it('tells the server what was handled and switched off', () => {
+    enqueueFinished([game('bga:1'), game('bga:2'), game('bga:3')])
+    markHandled('bga:1')
+    markAllHandled()
+    setOffered(false)
+    expect(posts).toEqual([
+      { action: 'handled', ids: ['bga:1'] },
+      { action: 'handled', ids: ['bga:2', 'bga:3'] },
+      { action: 'off', off: true },
+    ])
+  })
+
+  it('a game handled on another device leaves this one\'s queue, and is not queued again', async () => {
+    enqueueFinished([game('bga:1'), game('bga:2')])
+    serverState.handled = ['bga:1']
+    const synced = await syncAfterGame()
+    expect(synced!.queue.map(g => g.id)).toEqual(['bga:2'])
+    expect(enqueueFinished([game('bga:1')]).map(g => g.id)).toEqual(['bga:2'])
+  })
+
+  it('tells the server about games only this device handled', async () => {
+    markHandled('bga:7')
+    posts = []
+    serverState.handled = ['bga:1']
+    await syncAfterGame()
+    expect(posts).toEqual([{ action: 'handled', ids: ['bga:7'] }])
+  })
+
+  it('takes the server\'s on/off switch once it has one', async () => {
+    expect(isOffered()).toBe(true)
+    serverState.off = true
+    expect((await syncAfterGame())!.offered).toBe(false)
+    expect(isOffered()).toBe(false)
+    serverState.off = false
+    expect((await syncAfterGame())!.offered).toBe(true)
+    expect(isOffered()).toBe(true)
+  })
+
+  it('keeps this device\'s "stop asking" when the server never heard of one, and tells it', async () => {
+    setOffered(false)
+    posts = []
+    serverState.off = null
+    expect((await syncAfterGame())!.offered).toBe(false)
+    expect(posts).toEqual([{ action: 'off', off: true }])
+  })
+
+  it('leaves the local copy alone when the server can\'t be reached', async () => {
+    enqueueFinished([game('bga:1')])
+    global.fetch = jest.fn(async () => { throw new Error('offline') }) as unknown as typeof fetch
+    expect(await syncAfterGame()).toBeNull()
+    expect(readQueue()).toHaveLength(1)
   })
 })

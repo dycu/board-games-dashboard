@@ -1,5 +1,6 @@
 import { Platform } from './types'
 import { playedKey } from './backlog/played'
+import { fetchNudgeState, pushNudge } from './nudgeState'
 
 // A game that just ended, waiting for the after-game panel (rating, lists, tags
 // for the people at the table, a note). Kept in localStorage so a closed tab
@@ -37,10 +38,34 @@ function write(key: string, value: unknown) {
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* storage unavailable — the queue just won't persist */ }
 }
 
-// Whether finished games are offered for the after-game panel at all (per device)
+// Whether finished games are offered for the after-game panel at all. Kept on this
+// device for speed, and on the server so every device agrees (see syncAfterGame)
 export const isOffered = (): boolean => read<boolean>(OFF_KEY, false) !== true
 export function setOffered(on: boolean): void {
   write(OFF_KEY, !on)
+  pushNudge({ action: 'off', off: !on })
+}
+
+// Brings this device in line with the server: games handled on any device are
+// handled here too (and the other way round for ones only this device knew), the
+// on/off switch is the server's once it has one, and the queue loses what was
+// handled elsewhere. Null when the server can't be reached: the local copy stands.
+export async function syncAfterGame(): Promise<{ offered: boolean; queue: ReviewGame[] } | null> {
+  const server = await fetchNudgeState()
+  if (!server) return null
+  const local = read<string[]>(HANDLED_KEY, [])
+  const handled = [...new Set([...server.handled, ...local])].slice(-HANDLED_LIMIT)
+  write(HANDLED_KEY, handled)
+  const unknownToServer = local.filter(id => !server.handled.includes(id))
+  if (unknownToServer.length > 0) pushNudge({ action: 'handled', ids: unknownToServer })
+  const localOff = read<boolean>(OFF_KEY, false) === true
+  const off = server.off ?? localOff
+  if (server.off === null && localOff) pushNudge({ action: 'off', off: true }) // this device's choice, the first the server hears of
+  write(OFF_KEY, off)
+  const done = new Set(handled)
+  const queue = readQueue().filter(g => !done.has(g.id))
+  write(QUEUE_KEY, queue)
+  return { offered: !off, queue }
 }
 
 // The queue without anything older than a day (entries from before dates were
@@ -67,6 +92,7 @@ export function enqueueFinished(games: ReviewGame[]): ReviewGame[] {
 export function markHandled(id: string): ReviewGame[] {
   const handled = [...read<string[]>(HANDLED_KEY, []).filter(h => h !== id), id].slice(-HANDLED_LIMIT)
   write(HANDLED_KEY, handled)
+  pushNudge({ action: 'handled', ids: [id] })
   const next = readQueue().filter(g => g.id !== id)
   write(QUEUE_KEY, next)
   return next
@@ -74,8 +100,10 @@ export function markHandled(id: string): ReviewGame[] {
 
 // Dismisses everything waiting at once
 export function markAllHandled(): ReviewGame[] {
-  const handled = [...new Set([...read<string[]>(HANDLED_KEY, []), ...readQueue().map(g => g.id)])].slice(-HANDLED_LIMIT)
+  const waiting = readQueue().map(g => g.id)
+  const handled = [...new Set([...read<string[]>(HANDLED_KEY, []), ...waiting])].slice(-HANDLED_LIMIT)
   write(HANDLED_KEY, handled)
+  if (waiting.length > 0) pushNudge({ action: 'handled', ids: waiting })
   write(QUEUE_KEY, [])
   return []
 }

@@ -440,6 +440,32 @@ describe('GameGrid favorite suggestions', () => {
       expect(await screen.findByTestId('wildcard-suggestion')).toBeInTheDocument()
     })
 
+    it('stays hidden when it was dismissed today on another device', async () => {
+      seedFinished()
+      const today = new Date().toISOString().slice(0, 10)
+      global.fetch = jest.fn(async (url) => ({
+        ok: true,
+        json: async () => (url === '/api/ranking' ? { tiers: tiersOf(['top', 'top', 'great', 'top', 'great']), duels: [], dismissed: {} }
+          : url === '/api/finished-games/snapshot' ? { games: snapshot }
+            : url === '/api/nudge-state' ? { handled: [], off: null, wildcardDismissed: today }
+              : { notes: {}, items: backlogItems }),
+      })) as unknown as typeof fetch
+      renderGrid([])
+      await waitFor(() => expect((global.fetch as jest.Mock).mock.calls.some(c => c[0] === '/api/nudge-state')).toBe(true))
+      await act(async () => { await new Promise(r => setTimeout(r, 0)) })
+      expect(screen.queryByTestId('wildcard-suggestion')).toBeNull()
+    })
+
+    it('tells the server when it is dismissed, so the other devices leave it alone too', async () => {
+      seedFinished()
+      mockFetch(tiersOf(['top', 'top', 'great', 'top', 'great']))
+      renderGrid([])
+      await screen.findByTestId('wildcard-suggestion')
+      await userEvent.click(screen.getByRole('button', { name: /Dismiss the wildcard/i }))
+      const post = (global.fetch as jest.Mock).mock.calls.find(c => c[0] === '/api/nudge-state' && c[1]?.method === 'POST')
+      expect(JSON.parse(post![1].body)).toEqual({ action: 'wildcard', day: new Date().toISOString().slice(0, 10) })
+    })
+
     it('stays away when the recent games were varied', async () => {
       seedFinished()
       mockFetch(tiersOf(['top', 'good', 'great', 'okay', 'great']))
