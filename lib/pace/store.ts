@@ -1,8 +1,10 @@
 import { kv } from '@vercel/kv'
 import { Turn, TurnState, TotalTurnState } from './bgaTurns'
+import { versionedCache } from '../kvVersionedCache'
 
 const PREFIX = 'pace:v1:'
 const TABLES_KEY = `${PREFIX}bga:tables`
+const TABLES_VERSION_KEY = `${PREFIX}bga:tables:version`
 const META_KEY = `${PREFIX}meta`
 const turnsKey = (id: string) => `${PREFIX}bga:turns:${id}`
 
@@ -54,13 +56,20 @@ export async function setMeta(meta: PaceMeta): Promise<void> {
   await kv.set(META_KEY, meta)
 }
 
-export async function getTables(): Promise<Record<string, PaceTable>> {
-  return (await kv.hgetall<Record<string, PaceTable>>(TABLES_KEY)) ?? {}
+const loadTables = async (): Promise<Record<string, PaceTable>> => (await kv.hgetall<Record<string, PaceTable>>(TABLES_KEY)) ?? {}
+// The whole hash is ~0.5 MB and many requests read it (every dashboard fetch, twice
+// for BGA), but only putTables changes it: see lib/kvVersionedCache.ts
+const tablesCache = versionedCache(TABLES_VERSION_KEY, loadTables)
+
+// fresh: straight from the database, for the sync's own read-modify-write
+export async function getTables(opts?: { fresh?: boolean }): Promise<Record<string, PaceTable>> {
+  return opts?.fresh ? loadTables() : tablesCache.read()
 }
 
 export async function putTables(tables: PaceTable[]): Promise<void> {
   if (tables.length === 0) return
   await kv.hset(TABLES_KEY, Object.fromEntries(tables.map(t => [t.id, t])))
+  await tablesCache.written()
 }
 
 export async function appendTurns(id: string, turns: Turn[]): Promise<void> {

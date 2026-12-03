@@ -67,7 +67,7 @@ export async function syncBga(username: string, password: string, budgetMs: numb
 
   // Listing running tables doubles as the check that the cached session still works
   const { session, active } = await withBgaSession(username, password, async s => ({ session: s, active: await fetchBgaTables(s) }))
-  const [meta, tables] = await Promise.all([getMeta(), getTables()])
+  const [meta, tables] = await Promise.all([getMeta(), getTables({ fresh: true })])
   const changed = new Set<string>()
   const upsert = (t: PaceTable) => { tables[t.id] = t; changed.add(t.id) }
 

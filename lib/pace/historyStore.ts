@@ -1,6 +1,10 @@
 import { kv } from '@vercel/kv'
+import { versionedCache } from '../kvVersionedCache'
 
 const KEY = 'pace:v1:bga:history-rows'
+// ~2 MB, read whole by every finished-games fetch but changed only by
+// putHistoryRows: see lib/kvVersionedCache.ts
+const cache = versionedCache(`${KEY}:version`, async () => (await kv.hgetall<Record<string, RawBgaRow>>(KEY)) ?? {})
 
 // One raw getGames.html row per finished table (table_id, game_name, start,
 // end, players, ranks, scores, elo_after, ...) — enough for bgaFinishedRow()
@@ -16,13 +20,15 @@ export type RawBgaRow = Record<string, unknown>
 // empty and callers fall back to a live fetch.
 export async function putHistoryRows(rows: Record<string, RawBgaRow>): Promise<void> {
   if (Object.keys(rows).length === 0) return
-  try { await kv.hset(KEY, rows) } catch { /* best-effort */ }
+  try {
+    await kv.hset(KEY, rows)
+    await cache.written()
+  } catch { /* best-effort */ }
 }
 
 export async function getAllHistoryRows(): Promise<RawBgaRow[]> {
   try {
-    const all = await kv.hgetall<Record<string, RawBgaRow>>(KEY)
-    return all ? Object.values(all) : []
+    return Object.values(await cache.read())
   } catch {
     return []
   }
