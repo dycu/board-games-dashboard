@@ -87,14 +87,15 @@ export async function undoDuels(count = 1): Promise<void> {
   await kv.rpop(DUELS_KEY, count)
 }
 
+type BandInfo = { index: number; count: number; size: number }
 export interface ReactionResult {
   tier?: Tier
-  before?: Pick<RatedGame, 'rank' | 'score' | 'tier'>
-  after?: Pick<RatedGame, 'rank' | 'score' | 'tier'>
+  before?: Pick<RatedGame, 'rank' | 'score' | 'tier'> & { band?: BandInfo }
+  after?: Pick<RatedGame, 'rank' | 'score' | 'tier'> & { band?: BandInfo }
   total: number
 }
 
-const standing = (g: RatedGame | undefined) => g && { rank: g.rank, score: g.score, tier: g.tier }
+const standing = (g: RatedGame | undefined) => g && { rank: g.rank, score: g.score, tier: g.tier, band: g.band && { index: g.band.index, count: g.band.count, size: g.band.size } }
 const allKeys = (tiers: Record<string, Tier>, duels: Duel[], key: string) =>
   [...new Set([...Object.keys(tiers), ...duels.flatMap(d => [d.a, d.b]), key])]
 

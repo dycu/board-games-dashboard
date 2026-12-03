@@ -1,4 +1,4 @@
-import { rate, nextPair, nextGroup, withoutGame, tierAbove, TIERS, Duel, Tier, reactionOutcome, recheckWeight } from '../rating'
+import { rate, nextPair, nextGroup, withoutGame, tierAbove, TIERS, Duel, Tier, reactionOutcome, recheckWeight, bandLabel } from '../rating'
 
 const keys = ['a', 'b', 'c', 'd']
 
@@ -367,5 +367,57 @@ describe('score follows how sure the order is', () => {
   it('games with no duels keep a score from their own place', () => {
     const r = rate(['a', 'b', 'c'], [], { a: 'great', b: 'great', c: 'great' })
     expect(r.map(x => x.score)).toEqual([10, 5.5, 1])
+  })
+})
+
+describe('bands', () => {
+  const real = (x: string, y: string): Duel => ({ a: x, b: y, winner: x })
+  const ks = Array.from({ length: 12 }, (_, i) => `g${String(i).padStart(2, '0')}`)
+  const tiers: Record<string, Tier> = Object.fromEntries(ks.map(k => [k, 'great' as Tier]))
+  // a settled order g00 > g01 > ..., each pair meeting `rounds` times (sparser for far-apart pairs)
+  const duelsFor = (rounds: number): Duel[] => {
+    const d: Duel[] = []
+    for (let r = 0; r < rounds; r++) for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < Math.min(ks.length, i + 4); j++) d.push(real(ks[i], ks[j]))
+    return d
+  }
+
+  it('split a tier into contiguous groups that cover every dueled game once', () => {
+    const rated = rate(ks, duelsFor(3), tiers)
+    const bands = rated.map(r => r.band!)
+    expect(bands.every(b => !!b)).toBe(true)
+    let expectedFirst = 1
+    for (const b of [...new Set(bands)]) { expect(b.first).toBe(expectedFirst); expectedFirst = b.last + 1 }
+    expect(expectedFirst).toBe(ks.length + 1)
+    expect(bands[0].index).toBe(1)
+    expect(bands[bands.length - 1].index).toBe(bands[0].count)
+  })
+
+  it('games in one band share one score, and a lower band never scores higher', () => {
+    const rated = rate(ks, duelsFor(2), tiers)
+    for (const r of rated) for (const o of rated) if (r.band === o.band) expect(r.score).toBe(o.score)
+    for (let i = 1; i < rated.length; i++) expect(rated[i].score).toBeLessThanOrEqual(rated[i - 1].score)
+  })
+
+  it('more duels make more, narrower bands', () => {
+    const few = rate(ks, duelsFor(1), tiers), many = rate(ks, duelsFor(12), tiers)
+    expect(many[0].band!.count).toBeGreaterThan(few[0].band!.count)
+    const widest = (rs: typeof few) => Math.max(...rs.map(r => r.band!.size))
+    expect(widest(many)).toBeLessThanOrEqual(widest(few))
+  })
+
+  it('a game with no duels is in no band, and tiers are never mixed in one band', () => {
+    const t: Record<string, Tier> = { a: 'top', b: 'okay', c: 'okay', d: 'okay' }
+    const rated = rate(['a', 'b', 'c', 'd'], [real('b', 'c')], t)
+    expect(rated.find(r => r.key === 'd')!.band).toBeUndefined()
+    expect(rated.find(r => r.key === 'a')).toBeDefined()
+    const b = rated.find(r => r.key === 'b')!, c = rated.find(r => r.key === 'c')!
+    expect(b.band!.last).toBeLessThanOrEqual(3)
+    expect(c.band!.first).toBeGreaterThanOrEqual(2)
+  })
+
+  it('names a band, or says there are no duels yet', () => {
+    const rated = rate(ks, duelsFor(2), tiers)
+    expect(bandLabel(rated[0])).toMatch(/^Great · band 1 of \d+$/)
+    expect(bandLabel({})).toBe('no duels yet')
   })
 })

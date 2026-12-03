@@ -1,13 +1,12 @@
 'use client'
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { playedKey, PlayedGame } from '@/lib/backlog/played'
-import { Tier, TIERS, TIER_LABELS, tierAbove, tierBelow, nextPair, nextGroup, recheckWeight } from '@/lib/ranking/rating'
+import { Tier, TIERS, TIER_LABELS, tierAbove, tierBelow, nextPair, nextGroup, recheckWeight, Band, RatedGame } from '@/lib/ranking/rating'
 import { suggestMoves, testCandidates, moveStatus, boundaryPair, Suggestion } from '@/lib/ranking/suggest'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useRanking } from '@/hooks/useRanking'
 import { recentMoves, MoveEvent, MovedGame } from '@/lib/ranking/moves'
-import { rankRanges } from '@/lib/ranking/noise'
 import { formatTimeAgo } from '@/lib/connectors/utils'
 import { tierReliability, reliabilityLabel, TIER_TARGET } from '@/lib/ranking/reliability'
 import TopNav from '@/components/TopNav'
@@ -76,23 +75,44 @@ function moveTitle(m: MoveEvent, name: (k: string) => string): string {
 
 // "Echo ▲2 · ★ 6.4 → 8.2": places gained or lost and the score before and after
 function MovedGameLine({ g, name, tier }: { g: MovedGame; name: string; tier?: Tier }) {
-  const arrow = g.rankChange > 0 ? '▲' : g.rankChange < 0 ? '▼' : '•'
-  const color = g.rankChange > 0 ? 'text-green-600' : g.rankChange < 0 ? 'text-red-500' : 'text-[var(--text-tertiary)]'
-  const moved = `${arrow}${Math.abs(g.rankChange)}`
+  const up = g.rankChange > 0
+  const color = up ? 'text-green-600' : g.rankChange < 0 ? 'text-red-500' : 'text-[var(--text-tertiary)]'
+  const band = g.bandAfter !== null ? `band ${g.bandAfter}` : ''
+  let move: React.ReactNode
+  if (g.rankBefore === null) move = <span className="text-[var(--text-secondary)]">new{band && ` · ${band}`}</span>
+  else if (g.noise) {
+    move = (
+      <span className="text-[var(--text-tertiary)]" title="Its place changed, but only within its own band: the duels can't tell those places apart, so nothing really moved">
+        same band{band && ` (${g.bandAfter})`}
+      </span>
+    )
+  } else if (g.rankChange === 0) move = <span className={color}>no move{band && ` · ${band}`}</span>
+  else if (g.bandBefore !== null && g.bandAfter !== null) move = <span className={color}>{up ? '▲' : '▼'} band {g.bandBefore} → {g.bandAfter}</span>
+  else move = <span className={color}>{up ? '▲' : '▼'} {band || 'moved'}</span>
   return (
     <span className="whitespace-nowrap" data-testid="moved-game">
       <b className="text-[var(--text-primary)]">{name}</b>{' '}
       {tier && <><TierBadge tier={tier} />{' '}</>}
-      {g.noise ? (
-        <span className="text-[var(--text-tertiary)]" title={`Moved ${moved}, but that is within the uncertainty of its place${g.range ? ` (about #${g.range.best}–#${g.range.worst})` : ''}`}>within noise</span>
-      ) : (
-        <span className={color}>{g.rankBefore === null ? 'new' : g.rankChange === 0 ? 'no move' : moved}</span>
-      )}
+      {move}
       {' · '}
       {g.scoreBefore === null || g.scoreBefore === g.scoreAfter ? `★ ${g.scoreAfter.toFixed(1)}` : `★ ${g.scoreBefore.toFixed(1)} → ${g.scoreAfter.toFixed(1)}`}
-      {' · '}#{g.rankAfter}
     </span>
   )
+}
+
+// The page of the ranking as groups: one per band (games the duels can't tell
+// apart, in no meaningful order, so alphabetical), plus a group of games with no duels yet
+interface RankGroup { id: string; tier?: Tier; band?: Band; games: RatedGame[] }
+function groupRated(items: RatedGame[], name: (k: string) => string): RankGroup[] {
+  const out: RankGroup[] = []
+  for (const r of items) {
+    const id = `${r.tier ?? 'none'}:${r.band?.index ?? 'none'}`
+    const last = out[out.length - 1]
+    if (last && last.id === id) last.games.push(r)
+    else out.push({ id, tier: r.tier, band: r.band, games: [r] })
+  }
+  for (const g of out) g.games.sort((x, y) => name(x.key).localeCompare(name(y.key)))
+  return out
 }
 
 export default function RankPage() {
@@ -284,9 +304,6 @@ export default function RankPage() {
 
   const shown = useMemo(() => (tierFilter === 'all' ? ranking.rated : ranking.rated.filter(r => r.tier === tierFilter)), [ranking.rated, tierFilter])
   const paging = usePagination(shown, RANK_PAGE_SIZE, tierFilter)
-  // How sure each place is, from the ratings' uncertainty; deferred like the rest of the heavy stats
-  const deferredRated = useDeferredValue(ranking.rated)
-  const ranges = useMemo(() => rankRanges(deferredRated), [deferredRated])
 
   const name = (k: string) => byKey.get(k)?.gameName ?? k
 
@@ -685,46 +702,51 @@ export default function RankPage() {
               )}
             </div>
             <ol className="flex flex-col divide-y divide-[var(--border-subtle)]">
-              {paging.pageItems.map(r => (
-                <li
-                  key={r.key}
-                  ref={el => { if (el) rowRefs.current.set(r.key, el); else rowRefs.current.delete(r.key) }}
-                  data-highlighted={highlight === r.key || undefined}
-                  className={`flex items-center gap-3 py-2 text-sm ${highlight === r.key ? 'rounded-md bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]' : ''}`}
-                >
-                  <span className="w-7 text-right text-[var(--text-tertiary)]">{r.rank}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[var(--text-primary)]">{name(r.key)}</span>
-                    {ranges.get(r.key) && ranges.get(r.key)!.best < ranges.get(r.key)!.worst && (
-                      <span
-                        className="block text-[11px] text-[var(--text-tertiary)]"
-                        title="Games this close in rating can't be told apart: one more duel could put this game anywhere in this range"
-                        data-testid="rank-range"
-                      >
-                        ≈ #{ranges.get(r.key)!.best}–#{ranges.get(r.key)!.worst}
-                      </span>
+              {groupRated(paging.pageItems, name).map(grp => (
+                <Fragment key={grp.id}>
+                  <li role="presentation" className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-3 pb-1 text-xs text-[var(--text-secondary)]" data-testid="rank-band">
+                    {grp.tier && <TierBadge tier={grp.tier} />}
+                    {grp.band ? (
+                      <>
+                        <b className="text-[var(--text-primary)]">Band {grp.band.index} of {grp.band.count}</b>
+                        <span>{grp.band.size === 1 ? `place #${grp.band.first}` : `${grp.band.size} games, places ≈ #${grp.band.first}–#${grp.band.last}`}</span>
+                        <span className="tabular-nums">★ {grp.games[0].score.toFixed(1)}</span>
+                        {grp.band.size > 1 && <span className="text-[var(--text-tertiary)]" title="The duels can't tell these games apart yet, so they are listed alphabetically and share a score">· can&apos;t be told apart yet</span>}
+                      </>
+                    ) : (
+                      <span className="text-[var(--text-tertiary)]" title="Placed at the bottom of its tier until it has a duel">no duels yet</span>
                     )}
-                  </span>
-                  {r.tier && <TierBadge tier={r.tier} gameName={name(r.key)} onChange={t => ranking.setTier(r.key, t)} />}
-                  {r.duels === 0 && <span className="text-[11px] text-[var(--text-tertiary)]" title="Placed at the bottom of its tier until it has a duel">no duels yet</span>}
-                  <span className="text-xs text-[var(--text-tertiary)]" title={`${r.duels} duels`}>{CONFIDENCE_DOTS[r.confidence]}</span>
-                  <span className="w-10 text-right font-medium text-[var(--text-primary)]" title="Games whose order the duels can't separate share a score; it differs only where the order is backed by results">{r.score.toFixed(1)}</span>
-                  {confirmReset === r.key ? (
-                    <span className="flex gap-1 text-xs">
-                      <button className="px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-primary)]" onClick={() => { ranking.resetGame(r.key); setConfirmReset(null) }}>Forget its duels</button>
-                      <button className="px-2 py-0.5 text-[var(--text-tertiary)]" onClick={() => setConfirmReset(null)}>Cancel</button>
-                    </span>
-                  ) : (
-                    <button
-                      className="text-xs px-2 py-0.5 rounded border border-transparent text-[var(--text-tertiary)] hover:border-[var(--border-default)] hover:text-[var(--text-primary)]"
-                      title="Changed your mind? Forget this game's tier and duels and place it again"
-                      aria-label={`Re-rank ${name(r.key)}`}
-                      onClick={() => setConfirmReset(r.key)}
-                    >
-                      ↺ Re-rank
-                    </button>
-                  )}
-                </li>
+                  </li>
+                  {grp.games.map(r => (
+                  <li
+                    key={r.key}
+                    ref={el => { if (el) rowRefs.current.set(r.key, el); else rowRefs.current.delete(r.key) }}
+                    data-highlighted={highlight === r.key || undefined}
+                    className={`flex items-center gap-3 py-1.5 pl-3 text-sm ${highlight === r.key ? 'rounded-md bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]' : ''}`}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-[var(--text-primary)]">{name(r.key)}</span>
+                    {r.tier && <TierBadge tier={r.tier} gameName={name(r.key)} onChange={t => ranking.setTier(r.key, t)} />}
+                    {r.duels === 0 && <span className="text-[11px] text-[var(--text-tertiary)]" title="Placed at the bottom of its tier until it has a duel">no duels yet</span>}
+                    <span className="text-xs text-[var(--text-tertiary)]" title={`${r.duels} duels`}>{CONFIDENCE_DOTS[r.confidence]}</span>
+                    <span className="w-10 text-right font-medium text-[var(--text-primary)]" title="Games whose order the duels can't separate share a score; it differs only where the order is backed by results">{r.score.toFixed(1)}</span>
+                    {confirmReset === r.key ? (
+                      <span className="flex gap-1 text-xs">
+                        <button className="px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-primary)]" onClick={() => { ranking.resetGame(r.key); setConfirmReset(null) }}>Forget its duels</button>
+                        <button className="px-2 py-0.5 text-[var(--text-tertiary)]" onClick={() => setConfirmReset(null)}>Cancel</button>
+                      </span>
+                    ) : (
+                      <button
+                        className="text-xs px-2 py-0.5 rounded border border-transparent text-[var(--text-tertiary)] hover:border-[var(--border-default)] hover:text-[var(--text-primary)]"
+                        title="Changed your mind? Forget this game's tier and duels and place it again"
+                        aria-label={`Re-rank ${name(r.key)}`}
+                        onClick={() => setConfirmReset(r.key)}
+                      >
+                        ↺ Re-rank
+                      </button>
+                    )}
+                  </li>
+                  ))}
+                </Fragment>
               ))}
             </ol>
             <Pagination pagination={paging} label="Ranking" className="mt-3" />

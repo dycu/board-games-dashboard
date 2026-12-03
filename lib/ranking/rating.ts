@@ -51,8 +51,9 @@ export interface RatedGame {
   duels: number
   confidence: Confidence
   rank: number // 1 = best
-  score: number // 1..10, spread by rank percentile
+  score: number // 1..10, from the middle of its band's places; games in one band share it
   tier?: Tier
+  band?: Band // the group of games it can't be told apart from; none until it has a duel
 }
 
 const ITERATIONS = 60
@@ -146,56 +147,77 @@ export function rate(keys: string[], duels: Duel[], tiers: Record<string, Tier>)
   rated.sort((x, y) => tierValue(x.key) - tierValue(y.key) || unduelled(x) - unduelled(y) || y.rating - x.rating || x.key.localeCompare(y.key))
   const n = rated.length
   const ranked = rated.map((r, i) => ({ ...r, ...(tiers[r.key] && { tier: tiers[r.key] }), rank: i + 1 }))
-  // The score says how high a game stands, not just which place it holds: it is
-  // taken from the middle of the places the game could fill (see rankRanges), so
-  // games too close to tell apart share a score, and scores differ only where
-  // the order is backed by the duels. It never rises going down the list.
-  const ranges = rankRanges(ranked)
-  let floor = 0
+  // Games the duels can't tell apart form a band, and share one score taken from
+  // the middle of its places: the score differs only where the order is backed by
+  // the results, and never rises going down the list. A game with no duels yet
+  // is in no band and scores from its own place.
+  const bands = bandsOf(ranked)
   return ranked.map(r => {
-    const range = ranges.get(r.key)
-    const standing = Math.max(floor, range ? (range.best + range.worst) / 2 : r.rank)
-    floor = standing
+    const band = bands.get(r.key)
+    const standing = band ? (band.first + band.last) / 2 : r.rank
     return {
       ...r,
+      ...(band && { band }),
       confidence: confidenceOf(r.duels),
       score: n === 1 ? 5.5 : Math.round((1 + 9 * (1 - (standing - 1) / (n - 1))) * 10) / 10,
     }
   })
 }
 
-// How sure a place is. Two games in the same tier can't be told apart when their
-// ratings differ by less than NOISE_Z standard errors of that difference (about
-// one sigma at 1): their order is a coin flip that one more duel can reverse.
-// A game's range is the places it could fill without passing a game that is
-// clearly above or below it. Tiers always rank above one another, so they are
-// never mixed, and a game with no duels yet has no range (it only has its tier).
+// Two games in the same tier can't be told apart when their ratings differ by
+// less than NOISE_Z standard errors of that difference (about one sigma at 1):
+// their order is a coin flip that one more duel can reverse. Going down a tier,
+// a band starts at its best game (the anchor) and takes every following game
+// that can't be told apart from it; the next game starts the next band. So a
+// band never chains into one huge group, and more duels (smaller errors) make
+// more, narrower bands. Tiers always rank above one another, so they are never
+// mixed, and a game with no duels yet has no band (it only has its tier).
 export const NOISE_Z = 1
 
-export interface RankRange { best: number; worst: number }
+export interface Band {
+  index: number // 1 = the best band of its tier
+  count: number // bands in its tier
+  first: number // places it covers
+  last: number
+  size: number // games in it
+}
 
-export function rankRanges(ranked: { key: string; tier?: Tier; rank: number; rating: number; se: number; duels: number }[]): Map<string, RankRange> {
-  const out = new Map<string, RankRange>()
+export function bandsOf(ranked: { key: string; tier?: Tier; rank: number; rating: number; se: number; duels: number }[]): Map<string, Band> {
   const byTier = new Map<string, typeof ranked>()
-  for (const r of ranked) {
+  for (const r of [...ranked].sort((x, y) => x.rank - y.rank)) {
     if (r.duels <= 0) continue
     const t = r.tier ?? 'none'
     if (!byTier.has(t)) byTier.set(t, [])
     byTier.get(t)!.push(r)
   }
+  const out = new Map<string, Band>()
   for (const group of byTier.values()) {
-    for (const i of group) {
-      let above = 0, below = 0
-      for (const j of group) {
-        if (j === i) continue
-        if (Math.abs(j.rating - i.rating) > NOISE_Z * Math.sqrt(i.se ** 2 + j.se ** 2)) continue
-        if (j.rank < i.rank) above++
-        else below++
-      }
-      out.set(i.key, { best: i.rank - above, worst: i.rank + below })
+    const bands: (typeof ranked)[] = []
+    let anchor: (typeof ranked)[number] | null = null
+    for (const r of group) {
+      if (anchor && Math.abs(anchor.rating - r.rating) <= NOISE_Z * Math.sqrt(anchor.se ** 2 + r.se ** 2)) bands[bands.length - 1].push(r)
+      else { bands.push([r]); anchor = r }
     }
+    bands.forEach((members, i) => {
+      const band: Band = { index: i + 1, count: bands.length, first: members[0].rank, last: members[members.length - 1].rank, size: members.length }
+      for (const m of members) out.set(m.key, band)
+    })
   }
   return out
+}
+
+export interface RankRange { best: number; worst: number }
+
+// The places a game could fill: those of its band
+export function rankRanges(ranked: Parameters<typeof bandsOf>[0]): Map<string, RankRange> {
+  return new Map([...bandsOf(ranked)].map(([k, b]) => [k, { best: b.first, worst: b.last }]))
+}
+
+// "Great · band 3 of 6", or that it has no duels yet
+export function bandLabel(g: { tier?: Tier; band?: Band }): string {
+  if (!g.band) return 'no duels yet'
+  const where = g.tier ? `${TIER_LABELS[g.tier]} · ` : ''
+  return `${where}band ${g.band.index} of ${g.band.count}`
 }
 
 // Forgets everything said about one game, so it can be placed afresh after

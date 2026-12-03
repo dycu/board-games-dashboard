@@ -10,7 +10,7 @@ import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useSlidePanel } from '@/hooks/useSlidePanel'
 import { useRanking } from '@/hooks/useRanking'
 import { playedKey } from '@/lib/backlog/played'
-import { Tier } from '@/lib/ranking/rating'
+import { Tier, bandLabel } from '@/lib/ranking/rating'
 import type { RatedGame } from '@/lib/ranking/rating'
 import TierBadge from './TierBadge'
 import { gamesOf, gameStats, gameHistoryHref } from '@/lib/gameStats'
@@ -255,7 +255,7 @@ function RankScore({ rank }: { rank: GameRank }) {
       <>
         {rank.tier && <TierBadge tier={rank.tier} />}
         <span className="font-semibold text-[var(--text-primary)]" title="Score from your pairwise ranking, 1–10">★ {rated.score.toFixed(1)}</span>
-        <span className="text-[var(--text-secondary)]">#{rated.rank} of {rank.total} ranked</span>
+        <span className="text-[var(--text-secondary)]" title={rated.band && rated.band.size > 1 ? `Shares its band with ${rated.band.size - 1} other game${rated.band.size === 2 ? '' : 's'} the duels can't tell apart yet (places ≈ #${rated.band.first}–#${rated.band.last})` : undefined}>{rated.band && rated.band.size === 1 ? `${bandLabel(rated)} · place #${rated.rank}` : bandLabel(rated)} · {rank.total} ranked</span>
         <span className="text-[var(--text-tertiary)]" title={`${rated.duels} duels`}>{CONFIDENCE_DOTS[rated.confidence]}</span>
       </>
     )

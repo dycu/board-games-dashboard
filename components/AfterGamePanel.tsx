@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { ReviewGame, reviewKey } from '@/lib/afterGame'
-import { Reaction, REACTIONS, TIER_LABELS, Tier, Duel } from '@/lib/ranking/rating'
+import { Reaction, REACTIONS, TIER_LABELS, Tier, Duel, bandLabel } from '@/lib/ranking/rating'
 import { Ladder, standingLadder } from '@/lib/ranking/ladder'
 import { playedKey } from '@/lib/backlog/played'
 import { readCache } from '@/hooks/useGamesData'
@@ -24,10 +24,17 @@ import Link from 'next/link'
 const REACTION_LABEL: Record<Reaction, string> = { '-': 'lower', '+': 'higher', '++': 'much higher' }
 const REACTION_SIGN: Record<Reaction, string> = { '-': '−', '+': '+', '++': '++' }
 
-interface Standing { rank: number; score: number; tier?: Tier }
+interface Standing { rank: number; score: number; tier?: Tier; band?: { index: number; count: number; size: number } }
 interface ReactionResult { tier?: Tier; before?: Standing; after?: Standing; total: number }
 
 const fmt = (n: number) => n.toFixed(1)
+
+// "band 3 → 2", or just where it is now when it was in no band before or changed tier
+function bandMove(before: Standing, after: Standing): string {
+  if (!after.band) return 'no duels yet'
+  if (before.band && before.tier === after.tier && before.band.index !== after.band.index) return `band ${before.band.index} → ${after.band.index} of ${after.band.count}`
+  return `band ${after.band.index} of ${after.band.count}${before.band && before.tier === after.tier ? ', same band' : ''}`
+}
 
 // How long one opponent took to answer my moves, oldest on the left, with the
 // axis in time and the typical wait as a dashed line — the samples are the
@@ -100,8 +107,8 @@ function StandingLadder({ ladder, nameOf, thisGame }: { ladder: Ladder | null; n
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
         {ladder.self.tier && <TierBadge tier={ladder.self.tier} />}
         <span>
-          score <b className="text-[var(--text-primary)] tabular-nums">{ladder.self.score.toFixed(1)}</b> · #{ladder.self.rank} of {ladder.total}
-          <span className="text-[var(--text-tertiary)]"> · {ladder.tierPos} of {ladder.tierSize} in its tier</span>
+          score <b className="text-[var(--text-primary)] tabular-nums">{ladder.self.score.toFixed(1)}</b>
+          <span className="text-[var(--text-tertiary)]"> · {ladder.self.band ? `band ${ladder.self.band.index} of ${ladder.self.band.count} in its tier` : 'no duels yet'}</span>
         </span>
       </div>
       <ul className="flex flex-col gap-0.5" aria-label="Neighbours in its tier">
@@ -301,9 +308,9 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
             <div className="text-xs rounded-md bg-[var(--bg-muted)] px-3 py-2 text-[var(--text-secondary)]" aria-live="polite">
               {result.tier && <>Placed in <b>{TIER_LABELS[result.tier]}</b>. </>}
               {result.before && result.after && (result.before.rank !== result.after.rank || result.before.score !== result.after.score) ? (
-                <>Score {fmt(result.before.score)} → <b>{fmt(result.after.score)}</b> · #{result.before.rank} → #{result.after.rank} of {result.total}</>
+                <>Score {fmt(result.before.score)} → <b>{fmt(result.after.score)}</b> · {bandMove(result.before, result.after)}</>
               ) : result.after ? (
-                <>Score <b>{fmt(result.after.score)}</b> · #{result.after.rank} of {result.total}{result.before ? ', unchanged' : ''}</>
+                <>Score <b>{fmt(result.after.score)}</b> · {result.after.band ? bandLabel(result.after as Parameters<typeof bandLabel>[0] & Standing) : 'no duels yet'}{result.before ? ', unchanged' : ''}</>
               ) : null}
               {!result.tier && (
                 <> <Link href="/rank" className="font-medium text-[var(--accent)] hover:underline">A few duels will place it properly →</Link></>

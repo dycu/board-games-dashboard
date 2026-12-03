@@ -16,7 +16,7 @@ beforeEach(() => {
   global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST' || init?.method === 'PUT') posts.push({ url, body: JSON.parse(String(init.body)) })
     if (url === '/api/ranking' && init?.method === 'POST') {
-      return { ok: true, json: async () => ({ ok: true, result: { before: { rank: 34, score: 7.4 }, after: { rank: 27, score: 7.9 }, total: 296 } }) }
+      return { ok: true, json: async () => ({ ok: true, result: { before: { rank: 34, score: 7.4, tier: 'great', band: { index: 4, count: 6, size: 3 } }, after: { rank: 27, score: 7.9, tier: 'great', band: { index: 3, count: 6, size: 2 } }, total: 296 } }) }
     }
     if (url === '/api/opponents') return { ok: true, json: async () => ({ byPlatform: { yucata: { Bob: { tags: ['slow'], responseSamples: [3600, 7200, 5400, 10800] } }, bga: { Zed: { tags: ['friend'], responseSamples: [] } } } }) }
     if (url === '/api/backlog') return { ok: true, json: async () => ({ items: [] }) }
@@ -39,7 +39,7 @@ describe('AfterGamePanel', () => {
     await waitFor(() => expect(screen.getByText(/7\.9/)).toBeInTheDocument())
     const reaction = posts.find(p => p.url === '/api/ranking')!
     expect(reaction.body).toEqual({ action: 'reaction', ref: 'yucata:77', key: 'yucata:oracle of delphi', reaction: '++' })
-    expect(screen.getByText(/#34 → #27 of 296/)).toBeInTheDocument()
+    expect(screen.getByText(/band 4 → 3 of 6/)).toBeInTheDocument()
   })
 
   it('shows the nudge already given after this play', async () => {
@@ -89,7 +89,7 @@ describe('AfterGamePanel', () => {
     expect(standing).toHaveTextContent('Brass · BGA')
     expect(standing).toHaveTextContent('Azul · BGA')
     expect(standing).not.toHaveTextContent('Catan') // lower tier, not a neighbour
-    expect(standing).toHaveTextContent('3 of 4 in its tier')
+    expect(standing).toHaveTextContent(/band \d+ of \d+ in its tier/)
     expect(standing.querySelector('[aria-current="true"]')).toHaveTextContent('Oracle of Delphi')
   })
 

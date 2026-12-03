@@ -1,4 +1,4 @@
-import { Duel, Tier, rate } from './rating'
+import { Band, Duel, Tier, rate } from './rating'
 import { RankRange, rankRanges, withinNoise } from './noise'
 
 // What the latest answers did to the ranking: for each answer or tier change,
@@ -22,7 +22,10 @@ export interface MovedGame {
   scoreAfter: number
   rankChange: number // places gained (positive = up); 0 when new
   scoreChange: number // after − before; 0 when new
-  range?: RankRange // the places it could fill after this step (see noise.ts)
+  range?: RankRange // the places of its band after this step
+  bandBefore: number | null // its band in its tier (1 = best); null if it had none, or was in another tier
+  bandAfter: number | null
+  bandCount: number | null // bands in its tier after this step
   noise: boolean // the move stays inside that range: not a real change
 }
 
@@ -90,14 +93,14 @@ export function recentMoves(keys: string[], duels: Duel[], tiers: Record<string,
     snapshots.push(next)
   }
 
-  const cache = new Map<string, Map<string, { rank: number; score: number; range?: RankRange }>>()
+  const cache = new Map<string, Map<string, { rank: number; score: number; range?: RankRange; band?: Band }>>()
   const state = (n: number, v: number) => {
     const id = `${n}:${v}`
     let s = cache.get(id)
     if (!s) {
       const rated = rate(keys, duels.slice(0, n), snapshots[v])
       const ranges = rankRanges(rated)
-      s = new Map(rated.map(r => [r.key, { rank: r.rank, score: r.score, range: ranges.get(r.key) }]))
+      s = new Map(rated.map(r => [r.key, { rank: r.rank, score: r.score, range: ranges.get(r.key), band: r.band }]))
       cache.set(id, s)
     }
     return s
@@ -139,6 +142,9 @@ export function recentMoves(keys: string[], duels: Duel[], tiers: Record<string,
         rankChange: b ? b.rank - a.rank : 0,
         scoreChange: b ? Math.round((a.score - b.score) * 10) / 10 : 0,
         ...(a.range && { range: a.range }),
+        bandBefore: b?.band && snapshots[v0][key] === snapshots[v][key] ? b.band.index : null,
+        bandAfter: a.band?.index ?? null,
+        bandCount: a.band?.count ?? null,
         // a change of tier is a real move whatever the places say
         noise: item.kind === 'duels' && withinNoise(b?.rank ?? null, a.rank, a.range),
       })
