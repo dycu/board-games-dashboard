@@ -11,10 +11,14 @@ const hgetall = jest.fn(async (key: string) => store[key] ?? null)
 jest.mock('@vercel/kv', () => ({ kv: { hmget: (...a: [string, ...string[]]) => hmget(...a), hset: (...a: [string, Record<string, unknown>]) => hset(...a), hgetall: (k: string) => hgetall(k) } }))
 import { platformSnapshot, REFRESH_AFTER_MS, MEMO_MS } from '../platformSnapshot'
 
-const snap = platformSnapshot<{ id: string }>('test:snapshot')
+let snap = platformSnapshot<{ id: string }>('test:snapshot')
 const T0 = Date.UTC(2026, 11, 3, 12, 0, 0)
 
-beforeEach(() => { for (const k of Object.keys(store)) delete store[k]; hmget.mockClear(); hset.mockClear(); hgetall.mockClear(); jest.restoreAllMocks() })
+beforeEach(() => {
+  for (const k of Object.keys(store)) delete store[k]
+  hmget.mockClear(); hset.mockClear(); hgetall.mockClear(); jest.restoreAllMocks()
+  snap = platformSnapshot<{ id: string }>('test:snapshot') // a fresh instance: it remembers nothing of the database it had before
+})
 
 describe('platformSnapshot', () => {
   it('is empty before anything was saved', async () => {
@@ -93,6 +97,36 @@ describe('platformSnapshot', () => {
       expect((await fresh.get()).items).toHaveLength(1)
       await fresh.saveMany({ bga: [{ id: 'b1' }, { id: 'b2' }] }, T0 + 1000)
       expect((await fresh.get()).items).toHaveLength(2)
+    })
+  })
+
+  describe('what this instance remembers', () => {
+    it('does not touch the database at all when it just saved the same data', async () => {
+      const mine = platformSnapshot<{ id: string }>('test:remember')
+      await mine.saveMany({ bga: [{ id: 'b1' }], yucata: [{ id: 'y1' }] }, T0)
+      hmget.mockClear(); hset.mockClear()
+      await mine.saveMany({ bga: [{ id: 'b1' }], yucata: [{ id: 'y1' }] }, T0 + 60_000)
+      await mine.saveMany({ bga: [{ id: 'b1' }], yucata: [{ id: 'y1' }] }, T0 + 120_000)
+      expect(hmget).not.toHaveBeenCalled()
+      expect(hset).not.toHaveBeenCalled()
+    })
+
+    it('looks only at the platforms that changed', async () => {
+      const mine = platformSnapshot<{ id: string }>('test:remember2')
+      await mine.saveMany({ bga: [{ id: 'b1' }], yucata: [{ id: 'y1' }] }, T0)
+      hmget.mockClear(); hset.mockClear()
+      await mine.saveMany({ bga: [{ id: 'b1' }], yucata: [{ id: 'y1' }, { id: 'y2' }] }, T0 + 60_000)
+      expect(hmget).toHaveBeenCalledTimes(1)
+      expect(hmget.mock.calls[0].slice(1)).toEqual(['yucata#digest'])
+      expect(Object.keys(hset.mock.calls[0][1])).toEqual(['yucata', 'yucata#digest'])
+    })
+
+    it('still refreshes after the refresh time, even with nothing changed', async () => {
+      const mine = platformSnapshot<{ id: string }>('test:remember3')
+      await mine.saveMany({ bga: [{ id: 'b1' }] }, T0)
+      hset.mockClear()
+      await mine.saveMany({ bga: [{ id: 'b1' }] }, T0 + REFRESH_AFTER_MS + 1000)
+      expect(hset).toHaveBeenCalledTimes(1)
     })
   })
 })

@@ -11,6 +11,9 @@ import type { Platform } from './types'
 // frugal: all the platforms of one fetch go in with one read of their digests and
 // at most one write, and a platform whose data did not change is not written again
 // (only refreshed after REFRESH_AFTER_MS, so "last fetched" stays roughly right).
+// A warm server instance also remembers what it saved last, and then does not
+// even read the digests: refreshing every minute costs the database nothing while
+// nothing changes.
 interface Stored<T> { items: T[]; at: string }
 
 const DIGEST = '#digest'
@@ -35,20 +38,26 @@ function fingerprint(s: string): string {
 
 export function platformSnapshot<T>(key: string): PlatformSnapshot<T> {
   let memo: { at: number; value: { items: T[]; fetchedAt: string | null } } | null = null
+  const lastSaved = new Map<string, { print: string; at: number }>() // this instance's own record of what the database holds
   return {
     async saveMany(byPlatform, now = Date.now()) {
-      const platforms = Object.keys(byPlatform) as Platform[]
-      if (platforms.length === 0) return
-      const stored = (await kv.hmget<Record<string, string>>(key, ...platforms.map(p => p + DIGEST))) ?? {}
+      const prints = new Map<Platform, string>()
+      for (const p of Object.keys(byPlatform) as Platform[]) prints.set(p, fingerprint(JSON.stringify(byPlatform[p] ?? [])))
+      // what this instance itself saved a moment ago needs no look at the database
+      const unsure = [...prints.keys()].filter(p => {
+        const known = lastSaved.get(p)
+        return !(known && known.print === prints.get(p) && now - known.at < REFRESH_AFTER_MS)
+      })
+      if (unsure.length === 0) return
+      const stored = (await kv.hmget<Record<string, string>>(key, ...unsure.map(p => p + DIGEST))) ?? {}
       const fields: Record<string, unknown> = {}
-      for (const p of platforms) {
-        const items = byPlatform[p] ?? []
-        const print = fingerprint(JSON.stringify(items))
+      for (const p of unsure) {
+        const print = prints.get(p)!
         const [oldPrint, oldAt] = String(stored[p + DIGEST] ?? '').split('|')
-        const fresh = oldPrint === print && now - Number(oldAt) < REFRESH_AFTER_MS
-        if (fresh) continue
-        fields[p] = { items, at: new Date(now).toISOString() } satisfies Stored<T>
+        if (oldPrint === print && now - Number(oldAt) < REFRESH_AFTER_MS) { lastSaved.set(p, { print, at: Number(oldAt) }); continue }
+        fields[p] = { items: byPlatform[p] ?? [], at: new Date(now).toISOString() } satisfies Stored<T>
         fields[p + DIGEST] = `${print}|${now}`
+        lastSaved.set(p, { print, at: now })
       }
       if (Object.keys(fields).length > 0) { await kv.hset(key, fields); memo = null }
     },
