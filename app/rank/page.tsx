@@ -722,9 +722,10 @@ export default function RankPage() {
                     key={r.key}
                     ref={el => { if (el) rowRefs.current.set(r.key, el); else rowRefs.current.delete(r.key) }}
                     data-highlighted={highlight === r.key || undefined}
-                    className={`flex items-center gap-3 py-1.5 pl-3 text-sm ${highlight === r.key ? 'rounded-md bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]' : ''}`}
+                    className={`flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pl-3 text-sm ${highlight === r.key ? 'rounded-md bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]' : ''}`}
                   >
-                    <span className="min-w-0 flex-1 truncate text-[var(--text-primary)]">{name(r.key)}</span>
+                    {/* On a phone the name gets a line of its own (and may wrap), the tier, score and Re-rank under it; from sm up it is one line */}
+                    <span className="min-w-0 basis-full break-words text-[var(--text-primary)] sm:flex-1 sm:basis-0 sm:truncate">{name(r.key)}</span>
                     {r.tier && <TierBadge tier={r.tier} gameName={name(r.key)} onChange={t => ranking.setTier(r.key, t)} />}
                     {r.duels === 0 && <span className="text-[11px] text-[var(--text-tertiary)]" title="Placed at the bottom of its tier until it has a duel">no duels yet</span>}
                     <span className="text-xs text-[var(--text-tertiary)]" title={`${r.duels} duels`}>{CONFIDENCE_DOTS[r.confidence]}</span>
