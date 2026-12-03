@@ -50,7 +50,7 @@ const UNCONFIRMED_POLL_MS = 60 * 1000
 
 export default function DashboardPage() {
   const { prefs, updatePrefs } = usePrefs()
-  const { notes, saveNote } = useNotes()
+  const { notes, notesLoaded, saveNote } = useNotes()
   const [opened, setOpened] = useState<Opened>({})
 
   // Which opened game (if any) should get a "plan for next round?" popup —
@@ -332,12 +332,18 @@ export default function DashboardPage() {
           why it floats over the page (fixed) rather than pushing it down:
           a push-down version could appear mid-click, shifting the grid
           under the pointer right as it's tapped. */}
-      {promptGame && (
+      {/* Only once the notes have loaded: until then the game's note is just missing from `notes`, and a prompt
+          that closed itself (it times out) would save its empty draft over the real note, deleting it. */}
+      {promptGame && notesLoaded && (
         <NotePromptPopup
           game={promptGame}
           note={notes[promptGame.id]}
           shownAt={opened[promptGame.id]?.movedSeenAt}
-          onSave={text => { saveNote(promptGame.id, text); dismissNotePrompt(promptGame.id) }}
+          onSave={text => {
+            // Closing the prompt unchanged is not a reason to write the note again, least of all an empty one
+            if (text.trim() !== (notes[promptGame.id] ?? '')) saveNote(promptGame.id, text)
+            dismissNotePrompt(promptGame.id)
+          }}
         />
       )}
       {reviewGame && !promptGame && (

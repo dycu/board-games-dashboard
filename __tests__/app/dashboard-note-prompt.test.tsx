@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import DashboardPage from '@/app/page'
 import { Game, GamesApiResponse } from '@/lib/types'
 
@@ -57,5 +58,59 @@ describe('Dashboard note prompt', () => {
     render(<DashboardPage />)
     expect(await screen.findByRole('button', { name: /Note for Wingspan/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Rate it' })).toBeNull()
+  })
+
+  describe('a note that already exists', () => {
+    const puts = () => (global.fetch as jest.Mock).mock.calls.filter(c => c[1]?.method === 'PUT')
+    const withNote = (notes: Record<string, string>, delayNotes?: Promise<void>) => {
+      global.fetch = jest.fn(async (url: string) => {
+        if (url === '/api/notes' && delayNotes) await delayNotes
+        return { ok: true, json: async () => ({ notes, items: [] }) }
+      }) as unknown as typeof fetch
+    }
+
+    it('is left alone when the prompt is dismissed unchanged', async () => {
+      withNote({ 'bga:1': 'build the farm first' })
+      setup({ openedAgo: 60_000, fetchAgo: 5_000 })
+      render(<DashboardPage />)
+      await userEvent.click(await screen.findByRole('button', { name: /Note for Wingspan/ }))
+      expect(await screen.findByDisplayValue('build the farm first')).toBeInTheDocument()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByDisplayValue('build the farm first')).toBeNull())
+      expect(puts()).toHaveLength(0) // nothing was written, so nothing could be lost
+    })
+
+    it('is not shown a prompt for before the notes have loaded, so an empty draft can never delete it', async () => {
+      let release!: () => void
+      withNote({ 'bga:1': 'build the farm first' }, new Promise<void>(r => { release = r }))
+      setup({ openedAgo: 60_000, fetchAgo: 5_000 })
+      render(<DashboardPage />)
+      await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+      expect(screen.queryByRole('button', { name: /Note for Wingspan/ })).toBeNull()
+      await act(async () => { release() })
+      expect(await screen.findByRole('button', { name: /Note for Wingspan/ })).toBeInTheDocument()
+      expect(puts()).toHaveLength(0)
+    })
+
+    it('can still be changed and deleted from the prompt on purpose', async () => {
+      withNote({ 'bga:1': 'build the farm first' })
+      setup({ openedAgo: 60_000, fetchAgo: 5_000 })
+      render(<DashboardPage />)
+      await userEvent.click(await screen.findByRole('button', { name: /Note for Wingspan/ }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete the note on Wingspan' }))
+      await waitFor(() => expect(puts()).toHaveLength(1))
+      expect(JSON.parse(puts()[0][1].body)).toEqual({ id: 'bga:1', text: '' })
+    })
+
+    it('a new note typed into the prompt is saved', async () => {
+      withNote({})
+      setup({ openedAgo: 60_000, fetchAgo: 5_000 })
+      render(<DashboardPage />)
+      await userEvent.click(await screen.findByRole('button', { name: /Note for Wingspan/ }))
+      await userEvent.type(await screen.findByRole('textbox'), 'take the long route')
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() => expect(puts()).toHaveLength(1))
+      expect(JSON.parse(puts()[0][1].body)).toEqual({ id: 'bga:1', text: 'take the long route' })
+    })
   })
 })

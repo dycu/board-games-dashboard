@@ -13,6 +13,9 @@ function sameNotes(a: Record<string, string>, b: Record<string, string>) {
 // note banner on a game page (bga-userscripts/game-notes-banner.user.js).
 export function useNotes() {
   const [notes, setNotes] = useState<Record<string, string>>({})
+  // False until the first read has answered (or failed): until then `notes` is just empty,
+  // which must not be mistaken for "this game has no note"
+  const [loaded, setLoaded] = useState(false)
   // Saves in flight: a re-read answered meanwhile may predate the save and
   // would briefly undo the note just typed, so it's dropped — the save's own
   // response brings the server's copy anyway.
@@ -25,6 +28,7 @@ export function useNotes() {
       fetch('/api/notes').then(r => r.json()).then(json => {
         if (cancelled || !json.notes || savingRef.current > 0) return
         setNotes(prev => (sameNotes(prev, json.notes) ? prev : json.notes))
+        setLoaded(true)
       }).catch(() => {})
     }
     load()
@@ -67,5 +71,5 @@ export function useNotes() {
     }
   }, [])
 
-  return { notes, saveNote }
+  return { notes, notesLoaded: loaded, saveNote }
 }
