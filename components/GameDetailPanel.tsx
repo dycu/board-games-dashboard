@@ -1,11 +1,11 @@
 'use client'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Game, Tournament, PLATFORM_LABELS } from '@/lib/types'
 import { BacklogList } from '@/lib/backlog/list'
 import { formatDuration, formatTimeRemaining } from '@/lib/connectors/utils'
 import { formatDurationShort } from '@/lib/waitScale'
 import { sampleTier } from '@/lib/sampleConfidence'
-import { readFinishedGamesCache } from '@/hooks/useFinishedGamesData'
+import { useFinishedSnapshot } from '@/hooks/useFinishedSnapshot'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useSlidePanel } from '@/hooks/useSlidePanel'
 import { useRanking } from '@/hooks/useRanking'
@@ -178,6 +178,8 @@ function ProgressSection({ game }: { game: Game }) {
   )
 }
 
+const NO_GAMES: never[] = [] // a stable empty list, so memos don't rerun while the history loads
+
 function PlayersSection({ game }: { game: Game }) {
   const { byPlatform, saveTags } = useOpponentsContext()
   // every tag already used for anyone, on any platform, so one made elsewhere can be picked here
@@ -185,7 +187,7 @@ function PlayersSection({ game }: { game: Game }) {
     () => [...new Set(Object.values(byPlatform ?? {}).flatMap(entries => Object.values(entries ?? {}).flatMap(e => e.tags)))].sort(),
     [byPlatform],
   )
-  const [finished] = useState(() => readFinishedGamesCache()?.games ?? [])
+  const finished = useFinishedSnapshot() ?? NO_GAMES
   const people = useMemo(() => (byPlatform ? globalOpponents(finished, byPlatform) : []), [finished, byPlatform])
   if (game.players.length === 0) return null
   return (
@@ -270,11 +272,11 @@ function RankScore({ rank }: { rank: GameRank }) {
   )
 }
 
-// What the finished games of this title say, from whatever the browser already
-// has cached — the full BGA history is on the title's own page
+// What the finished games of this title say, from the server's copy of the history
+// (the same on every device) — the full BGA history is on the title's own page
 function TitleHistory({ game, rank }: { game: Game; rank: GameRank }) {
   const title = game.gameType || game.gameName
-  const [finished] = useState(() => readFinishedGamesCache()?.games ?? [])
+  const finished = useFinishedSnapshot() ?? NO_GAMES
   const stats = useMemo(() => gameStats(gamesOf(finished, game.platform, title)), [finished, game.platform, title])
   const href = gameHistoryHref({ platform: game.platform, gameName: game.gameName, gameType: game.gameType, gameKey: game.gameKey })
   return (

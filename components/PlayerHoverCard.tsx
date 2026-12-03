@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Platform } from '@/lib/types'
 import { playerHref, medianResponseSeconds, gamesWith } from '@/lib/opponents/stats'
 import { formatDuration } from '@/lib/connectors/utils'
-import { readFinishedGamesCache } from '@/hooks/useFinishedGamesData'
+import { useFinishedSnapshot } from '@/hooks/useFinishedSnapshot'
 import { useOpponentsContext } from './OpponentsProvider'
 import PlayerAvatar from './PlayerAvatar'
 
@@ -47,14 +47,13 @@ export default function PlayerHoverCard({ platform, name, avatarUrl, highlighted
   const median = entry ? medianResponseSeconds(entry.responseSamples) : null
   const cardAvatar = avatarUrl ?? entry?.avatarUrl
 
-  // Reads whatever finished-games cache the browser already has (from a past
-  // History/Players visit) rather than triggering its own fetch — this card
-  // is mounted dozens of times on the Active page alone, so it stays on the
-  // "cheap data only" side of the line medianResponseSeconds already draws.
-  // Computed lazily (only while open) since it's not needed until then.
+  // The server's copy of the finished games (the same on every device), asked
+  // for only once a card is opened — this card is mounted dozens of times on
+  // the Active page alone, and the request is shared by all of them.
+  const finished = useFinishedSnapshot(open)
   const gamesTogether = useMemo(
-    () => (open ? gamesWith(readFinishedGamesCache()?.games ?? [], platform, name).length : null),
-    [open, platform, name],
+    () => (open && finished ? gamesWith(finished, platform, name).length : null),
+    [open, finished, platform, name],
   )
 
   // The card is portaled to <body> (see below) so an ancestor's `truncate`/

@@ -1,5 +1,6 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import PlayerHoverCard from '@/components/PlayerHoverCard'
+import { resetFinishedSnapshotCache } from '@/hooks/useFinishedSnapshot'
 
 let mockByPlatform: Record<string, Record<string, { tags: string[]; responseSamples: number[]; avatarUrl?: string }>> | null = null
 
@@ -16,18 +17,19 @@ function setPointerCoarse(coarse: boolean) {
   }))
 }
 
+// The server's copy of the finished games, as /api/finished-games/snapshot answers it
+let snapshotGames: unknown[] = []
 function setFinishedGamesCache(games: { platform: string; opponents: { name: string }[] }[]) {
-  localStorage.setItem('finished-games-cache', JSON.stringify({
-    games: games.map((g, i) => ({ id: `g${i}`, gameName: 'Test Game', completedAt: '2026-01-01T00:00:00.000Z', completedAgo: '1 day ago', gameUrl: 'https://x', ...g })),
-    errors: [],
-    fetchedAt: '2026-01-01T00:00:00.000Z',
-  }))
+  snapshotGames = games.map((g, i) => ({ id: `g${i}`, gameName: 'Test Game', completedAt: '2026-01-01T00:00:00.000Z', completedAgo: '1 day ago', gameUrl: 'https://x', ...g }))
 }
 
 beforeEach(() => {
   mockByPlatform = null
   setPointerCoarse(false)
   localStorage.clear()
+  snapshotGames = []
+  resetFinishedSnapshotCache()
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ games: snapshotGames }) })) as unknown as typeof fetch
 })
 
 describe('PlayerHoverCard', () => {
@@ -56,7 +58,7 @@ describe('PlayerHoverCard', () => {
     expect(screen.getByText(/Typically replies in ~2 hours/)).toBeInTheDocument()
   })
 
-  it('shows a games-together count from whatever finished-games cache is already in localStorage', () => {
+  it('shows a games-together count from the server\'s copy of the finished games', async () => {
     setFinishedGamesCache([
       { platform: 'bga', opponents: [{ name: 'alice' }] },
       { platform: 'bga', opponents: [{ name: 'alice' }] },
@@ -65,13 +67,22 @@ describe('PlayerHoverCard', () => {
     ])
     render(<PlayerHoverCard platform="bga" name="alice" />)
     fireEvent.mouseEnter(screen.getByRole('link', { name: 'alice' }))
-    expect(screen.getByText('2 games together')).toBeInTheDocument()
+    expect(await screen.findByText('2 games together')).toBeInTheDocument()
   })
 
-  it('shows nothing for the games-together count when no finished-games cache exists yet', () => {
+  it('shows nothing for the games-together count when the server has no history yet', async () => {
     render(<PlayerHoverCard platform="bga" name="alice" />)
     fireEvent.mouseEnter(screen.getByRole('link', { name: 'alice' }))
+    await screen.findByRole('tooltip')
     expect(screen.queryByText(/games? together/)).toBeNull()
+  })
+
+  it('asks the server for the history only once a card is opened', async () => {
+    render(<PlayerHoverCard platform="bga" name="alice" />)
+    await act(async () => { await Promise.resolve() })
+    expect(global.fetch).not.toHaveBeenCalled()
+    fireEvent.mouseEnter(screen.getByRole('link', { name: 'alice' }))
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/finished-games/snapshot'))
   })
 
   it('a click on a mouse device navigates normally, without opening the card first', () => {

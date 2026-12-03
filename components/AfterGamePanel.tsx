@@ -15,7 +15,7 @@ import { useOpponentsContext } from '@/components/OpponentsProvider'
 import BacklogListChips from '@/components/BacklogListChips'
 import TagEditor from '@/components/TagEditor'
 import { TableMovesView, useTableMoves, summarizeMoves } from '@/components/TableMovesPopup'
-import { readFinishedGamesCache } from '@/hooks/useFinishedGamesData'
+import { useFinishedSnapshot } from '@/hooks/useFinishedSnapshot'
 import { globalOpponents, medianResponseSeconds, playerHref } from '@/lib/opponents/stats'
 import { formatDuration } from '@/lib/connectors/utils'
 import { niceTimeMax, formatDurationShort } from '@/lib/waitScale'
@@ -68,13 +68,14 @@ function WaitChart({ samples }: { samples: number[] }) {
   )
 }
 
-// Display names for ranking keys ("bga:the oracle of delphi"), from the games
-// already cached on this device; anything unknown falls back to the key's own text
+// Display names for ranking keys ("bga:the oracle of delphi"), from the finished
+// games on the server; anything unknown falls back to the key's own text
 function useNameOf(): (key: string) => string {
+  const finished = useFinishedSnapshot()
   return useMemo(() => {
     const names = new Map<string, string>()
     const add = (g: { platform: ReviewGame['platform']; gameName: string; gameType?: string }) => names.set(playedKey(g), g.gameType || g.gameName)
-    readFinishedGamesCache()?.games.forEach(add)
+    finished?.forEach(add)
     readCache()?.data.games.forEach(add)
     return (key: string) => {
       const [platform, ...rest] = key.split(':')
@@ -82,7 +83,7 @@ function useNameOf(): (key: string) => string {
       const short = PLATFORM_SHORT_LABELS[platform as keyof typeof PLATFORM_SHORT_LABELS]
       return short ? `${name} · ${short}` : name
     }
-  }, [])
+  }, [finished])
 }
 
 // Where the game stands right now: its tier, score and place, and the places just
@@ -215,6 +216,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   const [reaction, setReaction] = useState<Reaction | null>(null)
   const [ranking, setRanking] = useState<{ tiers: Record<string, Tier>; duels: Duel[] }>({ tiers: {}, duels: [] })
   const nameOf = useNameOf()
+  const finishedGames = useFinishedSnapshot()
   const [saved, setSaved] = useState<Reaction | null>(null)
   const [saving, setSaving] = useState(false)
   const [refreshTick, setRefreshTick] = useState(0) // re-reads the ranking after a save, so the neighbours show where the game moved to
@@ -246,8 +248,8 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
   const allTags = [...new Set(Object.values(opponents.byPlatform ?? {}).flatMap(entries => Object.values(entries ?? {}).flatMap(e => e.tags)))].sort()
   // Records against each person, from the finished games already loaded on this device
   const records = useMemo(
-    () => globalOpponents(readFinishedGamesCache()?.games ?? [], opponents.byPlatform ?? {}).filter(o => o.platform === game.platform),
-    [opponents.byPlatform, game.platform],
+    () => globalOpponents(finishedGames ?? [], opponents.byPlatform ?? {}).filter(o => o.platform === game.platform),
+    [finishedGames, opponents.byPlatform, game.platform],
   )
   const statOf = (name: string) => records.find(o => o.name.toLowerCase() === name.toLowerCase())
   const tagsOf = (name: string) => opponents.byPlatform?.[game.platform]?.[name]?.tags ?? []

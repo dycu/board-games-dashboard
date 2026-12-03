@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import GameGrid from '@/components/GameGrid'
 import { GamesApiResponse, DEFAULT_PREFS, PLATFORM_URLS, Game, UserPrefs } from '@/lib/types'
 import { backlogId } from '@/lib/backlog/list'
+import { resetFinishedSnapshotCache } from '@/hooks/useFinishedSnapshot'
 
 beforeEach(() => {
   // notes and backlog load on mount
@@ -382,18 +383,19 @@ describe('GameGrid favorite suggestions', () => {
   describe('wildcard suggestion', () => {
     const backlogItems = ['Alpha', 'Beta', 'Gamma'].map(n => ({ id: `bga:${n.toLowerCase()}`, platform: 'bga', gameName: n, playUrl: `https://x/${n}`, addedAt: '', lists: ['play'] }))
     const finishedNames = ['One', 'Two', 'Three', 'Four', 'Five']
-    const seedFinished = () => localStorage.setItem('finished-games-cache', JSON.stringify({
-      errors: [], fetchedAt: '',
-      games: finishedNames.map((n, i) => ({ id: `bga:${i}`, platform: 'bga', gameName: n, completedAt: new Date(Date.UTC(2026, 11, 1, 12 - i)).toISOString(), completedAgo: '', gameUrl: 'x' })),
-    }))
+    // the server's copy of the finished games, answered by the snapshot endpoint
+    let snapshot: unknown[] = []
+    const seedFinished = () => {
+      snapshot = finishedNames.map((n, i) => ({ id: `bga:${i}`, platform: 'bga', gameName: n, completedAt: new Date(Date.UTC(2026, 11, 1, 12 - i)).toISOString(), completedAgo: '', gameUrl: 'x' }))
+    }
     const mockFetch = (tiers: Record<string, string>) => {
       global.fetch = jest.fn(async (url) => ({
         ok: true,
-        json: async () => (url === '/api/ranking' ? { tiers, duels: [], dismissed: {} } : { notes: {}, items: backlogItems }),
+        json: async () => (url === '/api/ranking' ? { tiers, duels: [], dismissed: {} } : url === '/api/finished-games/snapshot' ? { games: snapshot } : { notes: {}, items: backlogItems }),
       })) as unknown as typeof fetch
     }
     const tiersOf = (list: string[]) => Object.fromEntries(finishedNames.map((n, i) => [`bga:${n.toLowerCase()}`, list[i]]))
-    beforeEach(() => localStorage.clear())
+    beforeEach(() => { localStorage.clear(); snapshot = []; resetFinishedSnapshotCache() })
     afterAll(() => localStorage.clear())
 
     it('shows after a run of top-tier games, and can be dismissed for the day', async () => {

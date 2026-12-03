@@ -2,7 +2,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { BacklogItem } from '@/lib/backlog/list'
 import { WildcardMode, pickWildcard, seededRng, wildcardDue, wildcardModeForDay } from '@/lib/backlog/wildcard'
-import { readFinishedGamesCache } from '@/hooks/useFinishedGamesData'
+import { useFinishedSnapshot } from '@/hooks/useFinishedSnapshot'
 import { aggregatePlayed } from '@/lib/backlog/played'
 import { useRankLookup } from '@/hooks/useRankLookup'
 
@@ -15,7 +15,7 @@ function readDismissed(): boolean {
 
 // Now and then — when the latest finished games were nearly all top-tier —
 // a game from the Play list picked in a way that isn't "best first". Uses only
-// what is already cached (no extra history fetch) plus my ranking. `candidates`
+// the server's copy of the finished games (the same on every device) plus my ranking. `candidates`
 // are the Play-list games that could be started right now; `exclude` is a
 // game already suggested another way.
 export function useWildcardSuggestion(candidates: BacklogItem[], exclude?: string): {
@@ -24,7 +24,8 @@ export function useWildcardSuggestion(candidates: BacklogItem[], exclude?: strin
   dismiss: () => void
 } {
   const [dismissed, setDismissed] = useState(readDismissed)
-  const finished = useMemo(() => readFinishedGamesCache()?.games ?? [], [])
+  const snapshot = useFinishedSnapshot()
+  const finished = useMemo(() => snapshot ?? [], [snapshot])
   const played = useMemo(() => aggregatePlayed([], finished).filter(g => g.plays > 0), [finished])
   const { lookup, ready } = useRankLookup(played)
 
