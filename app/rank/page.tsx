@@ -6,6 +6,7 @@ import { Tier, TIERS, TIER_LABELS, tierAbove, tierBelow, nextPair, nextGroup, re
 import { suggestMoves, testCandidates, moveStatus, boundaryPair, Suggestion } from '@/lib/ranking/suggest'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useRanking } from '@/hooks/useRanking'
+import { recentMoves, MoveEvent, MovedGame } from '@/lib/ranking/moves'
 import { tierReliability, reliabilityLabel, TIER_TARGET } from '@/lib/ranking/reliability'
 import TopNav from '@/components/TopNav'
 import TierBadge from '@/components/TierBadge'
@@ -53,6 +54,28 @@ function reasonText(s: Suggestion, name: (k: string) => string): string {
       : `lost to ${s.boundary.for.length} of ${n} ${TIER_LABELS[s.to]} games it was matched against (${who})`)
   }
   return parts.join('; ')
+}
+
+function moveTitle(m: MoveEvent, name: (k: string) => string): string {
+  const others = m.others.map(name).join(', ')
+  if (m.kind === 'nudge') return `Nudge after a play: ${name(m.winner!)} (set against ${others})`
+  if (m.kind === 'tie') return `Tie: ${name(m.winner!)} and ${others}`
+  return `${name(m.winner!)} beat ${others}`
+}
+
+// "Echo ▲2 · ★ 6.4 → 8.2": places gained or lost and the score before and after
+function MovedGameLine({ g, name }: { g: MovedGame; name: string }) {
+  const arrow = g.rankChange > 0 ? '▲' : g.rankChange < 0 ? '▼' : '•'
+  const color = g.rankChange > 0 ? 'text-green-600' : g.rankChange < 0 ? 'text-red-500' : 'text-[var(--text-tertiary)]'
+  return (
+    <span className="whitespace-nowrap" data-testid="moved-game">
+      <b className="text-[var(--text-primary)]">{name}</b>{' '}
+      <span className={color}>{g.rankBefore === null ? 'new' : g.rankChange === 0 ? 'no move' : `${arrow}${Math.abs(g.rankChange)}`}</span>
+      {' · '}
+      {g.scoreBefore === null || g.scoreBefore === g.scoreAfter ? `★ ${g.scoreAfter.toFixed(1)}` : `★ ${g.scoreBefore.toFixed(1)} → ${g.scoreAfter.toFixed(1)}`}
+      {' · '}#{g.rankAfter}
+    </span>
+  )
 }
 
 export default function RankPage() {
@@ -157,6 +180,13 @@ export default function RankPage() {
   // How settled the order inside each tier is — two random halves of that tier's
   // own duels, ranked separately and compared. Deferred, so answering stays snappy.
   const deferredDuels = useDeferredValue(ranking.state?.duels)
+  // What the latest answers did to the order: who moved, by how many places and how much score
+  const moves = useMemo(
+    () => (deferredDuels && deferredDuels.length > 0 ? recentMoves(keys, deferredDuels, tiers, 8) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [keySig, tiers, deferredDuels],
+  )
+
   const tierStats = useMemo(() => {
     if (!deferredDuels) return null
     const out = {} as Record<Tier, ReturnType<typeof tierReliability>>
@@ -433,6 +463,21 @@ export default function RankPage() {
                     </div>
                   ) : (
                     <p className="text-sm text-[var(--text-tertiary)]">Nothing to compare in {focus === 'all' ? 'the list' : TIER_LABELS[focus]} yet.</p>
+                  )}
+                  {moves.length > 0 && (
+                    <details open className="mt-5" data-testid="recent-moves">
+                      <summary className="cursor-pointer text-sm font-medium text-[var(--text-primary)]">Recent moves</summary>
+                      <ul className="mt-2 flex flex-col gap-2">
+                        {moves.map((m, i) => (
+                          <li key={i} className="rounded-lg bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+                            <p className="mb-1">{moveTitle(m, name)}</p>
+                            <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+                              {m.games.map(g => <MovedGameLine key={g.key} g={g} name={name(g.key)} />)}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
                   )}
               </>
             </section>

@@ -483,3 +483,30 @@ describe('Rank page: nudged games waiting to be re-placed', () => {
     expect(screen.queryByTestId('recheck-banner')).toBeNull()
   })
 })
+
+describe('Rank page: recent moves', () => {
+  beforeEach(() => {
+    played = ['Alpha', 'Bravo', 'Charlie'].map(game)
+    serverState = { tiers: { 'bga:alpha': 'great', 'bga:bravo': 'great', 'bga:charlie': 'great' }, duels: [] }
+  })
+
+  it('is not shown before any duel', async () => {
+    render(<RankPage />)
+    await screen.findByText('Which do you prefer?')
+    expect(screen.queryByTestId('recent-moves')).toBeNull()
+  })
+
+  it('lists who beat whom and how each game moved', async () => {
+    serverState.duels = [
+      { a: 'bga:alpha', b: 'bga:bravo', winner: 'bga:alpha' },
+      { a: 'bga:charlie', b: 'bga:alpha', winner: 'bga:charlie' },
+    ]
+    render(<RankPage />)
+    const moves = await screen.findByTestId('recent-moves')
+    expect(moves).toHaveTextContent('Charlie beat Alpha')
+    expect(moves).toHaveTextContent('Alpha beat Bravo')
+    const rows = within(moves).getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('Charlie') // newest first
+    expect(within(rows[0]).getAllByTestId('moved-game')).toHaveLength(2)
+  })
+})
