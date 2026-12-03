@@ -63,7 +63,10 @@ function timeline(duels: Duel[], tierLog: TierChange[]): Item[] {
   return items
 }
 
-export function recentMoves(keys: string[], duels: Duel[], tiers: Record<string, Tier>, limit = 8, tierLog: TierChange[] = []): MoveEvent[] {
+export function recentMoves(keys: string[], duels: Duel[], tiers: Record<string, Tier>, limit = 8, fullTierLog: TierChange[] = []): MoveEvent[] {
+  // A change to a game that is not on the list (e.g. an old entry being cleaned up) has nothing to show
+  const onList = new Set(keys)
+  const tierLog = fullTierLog.filter(c => onList.has(c.key))
   const items = timeline(duels, tierLog)
   if (items.length === 0) return []
 

@@ -90,4 +90,9 @@ describe('recentMoves with tier changes', () => {
     const moves = recentMoves(keys, [win('a', 'b')], { a: 'great', b: 'great', c: 'great' }, 8, [ch('c', 'good', 'great', 5)])
     expect(moves.map(m => m.kind)).toEqual(['tier', 'duel'])
   })
+
+  it('ignores tier changes of games that are not on the list', () => {
+    const moves = recentMoves(keys, [win('a', 'b')], { a: 'great', b: 'great' }, 8, [ch('old', 'great', null, 0)])
+    expect(moves.map(m => m.kind)).toEqual(['duel'])
+  })
 })
