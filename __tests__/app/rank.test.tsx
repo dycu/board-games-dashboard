@@ -445,3 +445,41 @@ describe('Rank page: boundary duels', () => {
     expect(screen.getByTestId('boundary-duel')).toBeInTheDocument()
   })
 })
+
+describe('Rank page: nudged games waiting to be re-placed', () => {
+  const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot']
+  const key = (n: string) => `bga:${n.toLowerCase()}`
+
+  beforeEach(() => {
+    played = names.map(game)
+    // Alpha, Bravo, Charlie are Great; Delta, Echo, Foxtrot are Good. Echo was nudged after a play.
+    serverState = {
+      tiers: Object.fromEntries(names.map((n, i) => [key(n), i < 3 ? 'great' : 'good'])),
+      duels: [{ a: key('Echo'), b: key('Delta'), winner: key('Echo'), w: 1, ref: 'bga:9' }],
+    }
+  })
+
+  it('lists the nudged game with its tier, and nothing else', async () => {
+    render(<RankPage />)
+    const banner = await screen.findByTestId('recheck-banner')
+    expect(within(banner).getAllByRole('button')).toHaveLength(1)
+    expect(banner).toHaveTextContent('Echo')
+    expect(banner).toHaveTextContent('Good')
+  })
+
+  it('"Duel" on it builds the next duels around it, even with another tier in focus', async () => {
+    localStorage.setItem('rank-duel-prefs', JSON.stringify({ focus: 'great', style: 'pairs', boundary: 'great' }))
+    render(<RankPage />)
+    const banner = await screen.findByTestId('recheck-banner')
+    await userEvent.click(within(banner).getByRole('button'))
+    expect(within(banner).getByRole('button')).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByTestId('recheck-note')).toHaveTextContent('Echo')
+  })
+
+  it('shows no banner when nothing was nudged', async () => {
+    serverState.duels = []
+    render(<RankPage />)
+    await screen.findByText('Which do you prefer?')
+    expect(screen.queryByTestId('recheck-banner')).toBeNull()
+  })
+})

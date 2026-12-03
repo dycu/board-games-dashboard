@@ -187,8 +187,10 @@ export function nextPair(
   duels: Duel[],
   tiers: Record<string, Tier>,
   random: () => number = Math.random,
+  must?: string, // only pairs with this game (when it is among `keys`), e.g. one to re-place after a nudge
 ): [string, string] | null {
   if (keys.length < 2) return null
+  if (must && !keys.includes(must)) must = undefined
   const f = fit(keys, duels, tiers)
   const seen = new Set(duels.map(d => pairId(d.a, d.b)))
   const recheck = recheckWeight(duels)
@@ -199,6 +201,7 @@ export function nextPair(
     for (let j = i + 1; j < keys.length; j++) {
       const a = keys[i], b = keys[j]
       if (tiers[a] !== tiers[b]) continue
+      if (must && a !== must && b !== must) continue
       const pa = f.strength.get(a)!, pb = f.strength.get(b)!
       const pWin = pa / (pa + pb)
       const uncertainty = 1 / f.info.get(a)! + 1 / f.info.get(b)!
@@ -226,7 +229,9 @@ export function nextGroup(
   tiers: Record<string, Tier>,
   size = 4,
   random: () => number = Math.random,
+  must?: string, // the game the group is built around (when it is among `keys`)
 ): string[] | null {
+  if (must && !keys.includes(must)) must = undefined
   const byTier = new Map<string, string[]>()
   for (const k of keys) {
     const t = tiers[k] ?? 'none'
@@ -245,6 +250,7 @@ export function nextGroup(
     if (group.length < 3) continue
     const n = Math.min(size, group.length)
     for (const anchor of group) {
+      if (must && anchor !== must) continue
       const value = (1 / f.info.get(anchor)!) * (1 + RECHECK_BOOST * (recheck.get(anchor) ?? 0)) * (0.9 + 0.2 * random())
       if (best && value <= best.value) continue
       const la = Math.log(f.strength.get(anchor)!)

@@ -73,6 +73,8 @@ export default function RankPage() {
   const groupMode = style === 'group'
   const [undoStack, setUndoStack] = useState<number[]>([]) // how many duels each answer recorded
   const [tierFilter, setTierFilter] = useState<Tier | 'all'>('all')
+  // A nudged game the duels are being built around right now (see the banner below)
+  const [recheckGame, setRecheckGame] = useState<string | null>(null)
 
   useEffect(() => {
     try { localStorage.setItem(PREFS_KEY, JSON.stringify({ focus, style, boundary })) } catch { /* storage unavailable */ }
@@ -86,25 +88,41 @@ export default function RankPage() {
   }, [ranking.rated])
   const untiered = games.filter(g => !tiers[playedKey(g)]).sort((a, b) => a.gameName.localeCompare(b.gameName))
 
-  // The games the duels work on: everything, or just one tier
-  const focusKeys = useMemo(
-    () => keys.filter(k => focus === 'all' || ranking.state?.tiers[k] === focus),
+  // Games nudged after a play that deliberate duels haven't re-placed yet, most pending first
+  const pendingRecheck = useMemo(() => {
+    const pending = recheckWeight(ranking.state?.duels ?? [])
+    return [...pending.entries()]
+      .filter(([k]) => byKey.has(k) && ranking.state?.tiers[k])
+      .sort((a, b) => b[1] - a[1])
+      .map(([k]) => k)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [keySig, focus, ranking.state?.tiers],
+  }, [keySig, ranking.state?.duels, ranking.state?.tiers])
+  // Settles by itself: once its duels are played the game drops out of the pending list
+  const activeRecheck = recheckGame && pendingRecheck.includes(recheckGame) ? recheckGame : null
+
+  // The games the duels work on: everything, or just one tier (the nudged
+  // game's own tier while one is being re-placed, whatever "Work on" says)
+  const focusKeys = useMemo(
+    () => {
+      const tier = activeRecheck ? ranking.state?.tiers[activeRecheck] : null
+      return keys.filter(k => (tier ? ranking.state?.tiers[k] === tier : focus === 'all' || ranking.state?.tiers[k] === focus))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [keySig, focus, ranking.state?.tiers, activeRecheck],
   )
 
   // Duels start once every game has a tier. `pairSeed` re-picks after a skip
   // without touching the log; the pick is otherwise a function of the log.
   const ready = !!ranking.state && untiered.length === 0
   const pair = useMemo(
-    () => (ready && !groupMode ? nextPair(focusKeys, ranking.state!.duels, ranking.state!.tiers) : null),
+    () => (ready && !groupMode ? nextPair(focusKeys, ranking.state!.duels, ranking.state!.tiers, Math.random, activeRecheck ?? undefined) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [focusKeys, ranking.state?.duels, ready, groupMode, pairSeed],
+    [focusKeys, ranking.state?.duels, ready, groupMode, pairSeed, activeRecheck],
   )
   const group = useMemo(
-    () => (ready && groupMode ? nextGroup(focusKeys, ranking.state!.duels, ranking.state!.tiers, GROUP_SIZE) : null),
+    () => (ready && groupMode ? nextGroup(focusKeys, ranking.state!.duels, ranking.state!.tiers, GROUP_SIZE, Math.random, activeRecheck ?? undefined) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [focusKeys, ranking.state?.duels, ready, groupMode, pairSeed],
+    [focusKeys, ranking.state?.duels, ready, groupMode, pairSeed, activeRecheck],
   )
   const duelCount = ranking.state?.duels.length ?? 0
 
@@ -115,6 +133,12 @@ export default function RankPage() {
     if (style === 'boundary') setStyle('pairs')
     setPairSeed(s => s + 1)
     workRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }
+  const toggleRecheck = (k: string) => {
+    if (recheckGame === k) { setRecheckGame(null); return }
+    setRecheckGame(k)
+    if (style === 'boundary') setStyle('pairs') // boundary duels don't take a tier or a game
+    setPairSeed(n => n + 1)
   }
   // Games nudged after a play that this duel is re-checking
   const rechecking = useMemo(() => {
@@ -290,6 +314,25 @@ export default function RankPage() {
                       <button className={chip(style === 'boundary')} aria-pressed={style === 'boundary'} onClick={() => setStyle('boundary')} title="Test whether a game belongs in the tier above, or an upper game in the one below">Boundary</button>
                     </span>
                   </div>
+
+                  {pendingRecheck.length > 0 && (
+                    <div className="mb-3 rounded-lg bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--text-secondary)]" data-testid="recheck-banner">
+                      <p className="mb-1.5">↻ You nudged {pendingRecheck.length === 1 ? 'this game' : 'these games'} after a play. Duels with {pendingRecheck.length === 1 ? 'it' : 'them'} re-place {pendingRecheck.length === 1 ? 'it' : 'them'}:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {pendingRecheck.map(k => (
+                          <button
+                            key={k}
+                            className={chip(activeRecheck === k)}
+                            aria-pressed={activeRecheck === k}
+                            onClick={() => toggleRecheck(k)}
+                            title={activeRecheck === k ? 'Stop building duels around it' : 'Build the next duels around it'}
+                          >
+                            {name(k)} <span className="opacity-70">· {TIER_LABELS[tiers[k]]}</span>{activeRecheck === k ? ' ✓' : ''}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <h2 className="text-sm font-medium text-[var(--text-primary)] mb-1">{groupMode ? 'Which is your favourite?' : 'Which do you prefer?'}</h2>
                   {testGame && style === 'boundary' && (

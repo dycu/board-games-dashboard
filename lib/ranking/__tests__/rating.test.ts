@@ -255,6 +255,17 @@ describe('re-checking a nudged game', () => {
       expect(nextGroup(keys, [...settled, nudge('e', 'd', 1)], tiers, 4, fixed)).toContain('e')
     })
 
+    it('`must` forces the pair and the group to include that game', () => {
+      for (const k of keys) {
+        expect(nextPair(keys, settled, tiers, Math.random, k)).toContain(k)
+        expect(nextGroup(keys, settled, tiers, 4, Math.random, k)).toContain(k)
+      }
+    })
+
+    it('`must` is ignored when the game is not among the keys', () => {
+      expect(nextPair(keys, settled, tiers, Math.random, 'zzz')).not.toBeNull()
+    })
+
     it('goes back to normal once the re-checking duels were played', () => {
       const after = [...settled, nudge('d', 'c', 1), real('d', 'a'), real('d', 'b')]
       expect(recheckWeight(after).has('d')).toBe(false)
