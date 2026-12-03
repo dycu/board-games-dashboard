@@ -392,7 +392,7 @@ describe('bands', () => {
     expect(bands[bands.length - 1].index).toBe(bands[0].count)
   })
 
-  it('games in one band share one score, and a lower band never scores higher', () => {
+  it('games in one place share one score, and a lower place never scores higher', () => {
     const rated = rate(ks, duelsFor(2), tiers)
     for (const r of rated) for (const o of rated) if (r.band === o.band) expect(r.score).toBe(o.score)
     for (let i = 1; i < rated.length; i++) expect(rated[i].score).toBeLessThanOrEqual(rated[i - 1].score)
@@ -405,7 +405,7 @@ describe('bands', () => {
     expect(widest(many)).toBeLessThanOrEqual(widest(few))
   })
 
-  it('a game with no duels is in no band, and tiers are never mixed in one band', () => {
+  it('a game with no duels is in no place, and tiers are never mixed in one place', () => {
     const t: Record<string, Tier> = { a: 'top', b: 'okay', c: 'okay', d: 'okay' }
     const rated = rate(['a', 'b', 'c', 'd'], [real('b', 'c')], t)
     expect(rated.find(r => r.key === 'd')!.band).toBeUndefined()
@@ -415,9 +415,9 @@ describe('bands', () => {
     expect(c.band!.first).toBeGreaterThanOrEqual(2)
   })
 
-  it('names a band, or says there are no duels yet', () => {
+  it('names a place, or says there are no duels yet', () => {
     const rated = rate(ks, duelsFor(2), tiers)
-    expect(bandLabel(rated[0])).toMatch(/^Great · band 1 of \d+$/)
+    expect(bandLabel(rated[0])).toMatch(/^Great · place 1 of \d+$/)
     expect(bandLabel({})).toBe('no duels yet')
   })
 })

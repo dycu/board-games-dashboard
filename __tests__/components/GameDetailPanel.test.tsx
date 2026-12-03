@@ -233,7 +233,7 @@ describe('GameDetailPanel rank score', () => {
     render(<GameDetailPanel {...panelProps()} />)
     const box = await screen.findByTestId('rank-score')
     expect(await within(box).findByText(/^★ \d+\.\d$/)).toBeInTheDocument()
-    expect(within(box).getByText(/band 1 of \d+.* · 3 ranked$/)).toBeInTheDocument()
+    expect(within(box).getByText(/place 1 of \d+.* · 3 ranked$/)).toBeInTheDocument()
     expect(within(box).getByRole('link', { name: 'Rank tab →' })).toHaveAttribute('href', '/rank')
   })
 

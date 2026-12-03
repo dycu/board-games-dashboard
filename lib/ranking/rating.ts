@@ -213,11 +213,12 @@ export function rankRanges(ranked: Parameters<typeof bandsOf>[0]): Map<string, R
   return new Map([...bandsOf(ranked)].map(([k, b]) => [k, { best: b.first, worst: b.last }]))
 }
 
-// "Great · band 3 of 6", or that it has no duels yet
+// "Great · place 3 of 6", or that it has no duels yet. (A band is shown to the user as a
+// "place"; the positions inside it are "ranks".)
 export function bandLabel(g: { tier?: Tier; band?: Band }): string {
   if (!g.band) return 'no duels yet'
   const where = g.tier ? `${TIER_LABELS[g.tier]} · ` : ''
-  return `${where}band ${g.band.index} of ${g.band.count}`
+  return `${where}place ${g.band.index} of ${g.band.count}`
 }
 
 // Forgets everything said about one game, so it can be placed afresh after

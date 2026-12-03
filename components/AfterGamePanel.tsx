@@ -29,11 +29,11 @@ interface ReactionResult { tier?: Tier; before?: Standing; after?: Standing; tot
 
 const fmt = (n: number) => n.toFixed(1)
 
-// "band 3 → 2", or just where it is now when it was in no band before or changed tier
+// "place 3 → 2", or just where it is now when it was in no place before or changed tier
 function bandMove(before: Standing, after: Standing): string {
   if (!after.band) return 'no duels yet'
-  if (before.band && before.tier === after.tier && before.band.index !== after.band.index) return `band ${before.band.index} → ${after.band.index} of ${after.band.count}`
-  return `band ${after.band.index} of ${after.band.count}${before.band && before.tier === after.tier ? ', same band' : ''}`
+  if (before.band && before.tier === after.tier && before.band.index !== after.band.index) return `place ${before.band.index} → ${after.band.index} of ${after.band.count}`
+  return `place ${after.band.index} of ${after.band.count}${before.band && before.tier === after.tier ? ', same place' : ''}`
 }
 
 // How long one opponent took to answer my moves, oldest on the left, with the
@@ -108,7 +108,7 @@ function StandingLadder({ ladder, nameOf, thisGame }: { ladder: Ladder | null; n
         {ladder.self.tier && <TierBadge tier={ladder.self.tier} />}
         <span>
           score <b className="text-[var(--text-primary)] tabular-nums">{ladder.self.score.toFixed(1)}</b>
-          <span className="text-[var(--text-tertiary)]"> · {ladder.self.band ? `band ${ladder.self.band.index} of ${ladder.self.band.count} in its tier` : 'no duels yet'}</span>
+          <span className="text-[var(--text-tertiary)]"> · {ladder.self.band ? `place ${ladder.self.band.index} of ${ladder.self.band.count} in its tier` : 'no duels yet'}</span>
         </span>
       </div>
       <ul className="flex flex-col gap-0.5" aria-label="Neighbours in its tier">

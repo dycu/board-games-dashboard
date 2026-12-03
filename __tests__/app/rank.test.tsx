@@ -596,7 +596,7 @@ describe('Rank page: games with no duels yet', () => {
     render(<RankPage />)
     await screen.findByRole('combobox', { name: 'Tier of Alpha' })
     const names = rows().map(t => /Alpha|Bravo|Charlie/.exec(t)?.[0]).filter(Boolean)
-    // Bravo and Charlie are in one band (listed alphabetically); Alpha, with no duel, is last
+    // Bravo and Charlie are in one place (listed alphabetically); Alpha, with no duel, is last
     expect(names).toEqual(['Bravo', 'Charlie', 'Alpha'])
     expect(rows().find(t => t.includes('Alpha'))).toContain('no duels yet')
     expect(rows().find(t => t.includes('Bravo'))).not.toContain('no duels yet')
@@ -620,23 +620,23 @@ describe('Rank page: how sure a place is', () => {
     }
   })
 
-  it('groups games that cannot be told apart under one band header, with their places and one score', async () => {
+  it('groups games that cannot be told apart under one place header, with their ranks and one score', async () => {
     render(<RankPage />)
     await screen.findByRole('combobox', { name: 'Tier of Alpha' })
     const headers = await screen.findAllByTestId('rank-band')
-    const shared = headers.find(h => /games, places ≈ #\d+–#\d+/.test(h.textContent ?? ''))
+    const shared = headers.find(h => /games, ranks ≈ #\d+–#\d+/.test(h.textContent ?? ''))
     expect(shared).toBeDefined()
-    expect(shared!.textContent).toMatch(/Band \d+ of \d+/)
+    expect(shared!.textContent).toMatch(/Place \d+ of \d+/)
     expect(shared!.textContent).toMatch(/★ \d+\.\d/)
   })
 
-  it('lists the games of a band alphabetically, without a number for each', async () => {
+  it('lists the games of a place alphabetically, without a number for each', async () => {
     render(<RankPage />)
     await screen.findByRole('combobox', { name: 'Tier of Alpha' })
     const names = rows().map(t => /Alpha|Bravo|Charlie|Delta|Echo|Foxtrot/.exec(t)?.[0]).filter(Boolean) as string[]
     expect(names).toHaveLength(6)
     const sorted = [...names].sort()
-    // every band is in alphabetical order inside itself: the whole list is never sorted by rating alone
+    // every place is in alphabetical order inside itself: the whole list is never sorted by rating alone
     expect(rows().some(t => /^\d+/.test(t))).toBe(false)
     expect(new Set(names).size).toBe(6)
     expect(sorted).toHaveLength(6)

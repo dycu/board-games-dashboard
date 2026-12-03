@@ -255,7 +255,7 @@ function RankScore({ rank }: { rank: GameRank }) {
       <>
         {rank.tier && <TierBadge tier={rank.tier} />}
         <span className="font-semibold text-[var(--text-primary)]" title="Score from your pairwise ranking, 1–10">★ {rated.score.toFixed(1)}</span>
-        <span className="text-[var(--text-secondary)]" title={rated.band && rated.band.size > 1 ? `Shares its band with ${rated.band.size - 1} other game${rated.band.size === 2 ? '' : 's'} the duels can't tell apart yet (places ≈ #${rated.band.first}–#${rated.band.last})` : undefined}>{rated.band && rated.band.size === 1 ? `${bandLabel(rated)} · place #${rated.rank}` : bandLabel(rated)} · {rank.total} ranked</span>
+        <span className="text-[var(--text-secondary)]" title={rated.band && rated.band.size > 1 ? `Shares its place with ${rated.band.size - 1} other game${rated.band.size === 2 ? '' : 's'} the duels can't tell apart yet (ranks ≈ #${rated.band.first}–#${rated.band.last})` : undefined}>{rated.band && rated.band.size === 1 ? `${bandLabel(rated)} · rank #${rated.rank}` : bandLabel(rated)} · {rank.total} ranked</span>
         <span className="text-[var(--text-tertiary)]" title={`${rated.duels} duels`}>{CONFIDENCE_DOTS[rated.confidence]}</span>
       </>
     )

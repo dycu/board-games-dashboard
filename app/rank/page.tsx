@@ -73,21 +73,21 @@ function moveTitle(m: MoveEvent, name: (k: string) => string): string {
   return `${name(m.winner!)} beat ${others}`
 }
 
-// "Echo ▲2 · ★ 6.4 → 8.2": places gained or lost and the score before and after
+// "Echo ▲ place 3 → 2 · ★ 6.4 → 8.2": the move between places and the score before and after
 function MovedGameLine({ g, name, tier }: { g: MovedGame; name: string; tier?: Tier }) {
   const up = g.rankChange > 0
   const color = up ? 'text-green-600' : g.rankChange < 0 ? 'text-red-500' : 'text-[var(--text-tertiary)]'
-  const band = g.bandAfter !== null ? `band ${g.bandAfter}` : ''
+  const band = g.bandAfter !== null ? `place ${g.bandAfter}` : ''
   let move: React.ReactNode
   if (g.rankBefore === null) move = <span className="text-[var(--text-secondary)]">new{band && ` · ${band}`}</span>
   else if (g.noise) {
     move = (
-      <span className="text-[var(--text-tertiary)]" title="Its place changed, but only within its own band: the duels can't tell those places apart, so nothing really moved">
-        same band{band && ` (${g.bandAfter})`}
+      <span className="text-[var(--text-tertiary)]" title="Its rank changed, but only within its own place: the duels can't tell those ranks apart, so nothing really moved">
+        same place{band && ` (${g.bandAfter})`}
       </span>
     )
   } else if (g.rankChange === 0) move = <span className={color}>no move{band && ` · ${band}`}</span>
-  else if (g.bandBefore !== null && g.bandAfter !== null) move = <span className={color}>{up ? '▲' : '▼'} band {g.bandBefore} → {g.bandAfter}</span>
+  else if (g.bandBefore !== null && g.bandAfter !== null) move = <span className={color}>{up ? '▲' : '▼'} place {g.bandBefore} → {g.bandAfter}</span>
   else move = <span className={color}>{up ? '▲' : '▼'} {band || 'moved'}</span>
   return (
     <span className="whitespace-nowrap" data-testid="moved-game">
@@ -100,7 +100,7 @@ function MovedGameLine({ g, name, tier }: { g: MovedGame; name: string; tier?: T
   )
 }
 
-// The page of the ranking as groups: one per band (games the duels can't tell
+// The page of the ranking as groups: one per place (games the duels can't tell
 // apart, in no meaningful order, so alphabetical), plus a group of games with no duels yet
 interface RankGroup { id: string; tier?: Tier; band?: Band; games: RatedGame[] }
 function groupRated(items: RatedGame[], name: (k: string) => string): RankGroup[] {
@@ -708,8 +708,8 @@ export default function RankPage() {
                     {grp.tier && <TierBadge tier={grp.tier} />}
                     {grp.band ? (
                       <>
-                        <b className="text-[var(--text-primary)]">Band {grp.band.index} of {grp.band.count}</b>
-                        <span>{grp.band.size === 1 ? `place #${grp.band.first}` : `${grp.band.size} games, places ≈ #${grp.band.first}–#${grp.band.last}`}</span>
+                        <b className="text-[var(--text-primary)]">Place {grp.band.index} of {grp.band.count}</b>
+                        <span>{grp.band.size === 1 ? `rank #${grp.band.first}` : `${grp.band.size} games, ranks ≈ #${grp.band.first}–#${grp.band.last}`}</span>
                         <span className="tabular-nums">★ {grp.games[0].score.toFixed(1)}</span>
                         {grp.band.size > 1 && <span className="text-[var(--text-tertiary)]" title="The duels can't tell these games apart yet, so they are listed alphabetically and share a score">· can&apos;t be told apart yet</span>}
                       </>
