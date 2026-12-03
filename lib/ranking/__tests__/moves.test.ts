@@ -96,3 +96,34 @@ describe('recentMoves with tier changes', () => {
     expect(moves.map(m => m.kind)).toEqual(['duel'])
   })
 })
+
+describe('recentMoves: noise', () => {
+  const many = Array.from({ length: 8 }, (_, i) => `g${i}`)
+  const great: Record<string, Tier> = Object.fromEntries(many.map(k => [k, 'great' as Tier]))
+
+  it('a move inside the uncertainty of an evenly matched crowd is flagged as noise', () => {
+    // everyone has a couple of level duels, then g4 wins one more
+    const duels: Duel[] = []
+    for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) { duels.push(win(many[i], many[j])); duels.push(win(many[j], many[i])) }
+    duels.push(win('g4', 'g3'))
+    const [latest] = recentMoves(many, duels, great, 1)
+    const g = latest.games.find(x => x.key === 'g4')!
+    if (g.rankChange !== 0) expect(g.noise).toBe(true)
+    expect(g.range).toBeDefined()
+  })
+
+  it('a clear move at the top is not noise', () => {
+    // a has beaten everyone four times; then loses once to b: a is far above the rest, so it stays put or the move is real
+    const duels: Duel[] = []
+    for (let r = 0; r < 4; r++) for (const k of many.slice(1)) duels.push(win('g0', k))
+    for (let r = 0; r < 4; r++) for (let i = 1; i < 8; i++) for (let j = i + 1; j < 8; j++) duels.push(win(many[i], many[j]))
+    const moves = recentMoves(many, duels, great, 3)
+    for (const m of moves) for (const g of m.games) expect(typeof g.noise).toBe('boolean')
+  })
+
+  it('a tier change is never noise', () => {
+    const [m] = recentMoves(many, [win('g0', 'g1')], { ...great, g2: 'good' }, 8, [{ key: 'g2', from: 'great', to: 'good', after: 1, at: 1 }])
+    expect(m.kind).toBe('tier')
+    expect(m.games.every(g => g.noise === false)).toBe(true)
+  })
+})

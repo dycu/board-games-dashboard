@@ -7,6 +7,7 @@ import { suggestMoves, testCandidates, moveStatus, boundaryPair, Suggestion } fr
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useRanking } from '@/hooks/useRanking'
 import { recentMoves, MoveEvent, MovedGame } from '@/lib/ranking/moves'
+import { rankRanges } from '@/lib/ranking/noise'
 import { formatTimeAgo } from '@/lib/connectors/utils'
 import { tierReliability, reliabilityLabel, TIER_TARGET } from '@/lib/ranking/reliability'
 import TopNav from '@/components/TopNav'
@@ -77,11 +78,16 @@ function moveTitle(m: MoveEvent, name: (k: string) => string): string {
 function MovedGameLine({ g, name, tier }: { g: MovedGame; name: string; tier?: Tier }) {
   const arrow = g.rankChange > 0 ? '▲' : g.rankChange < 0 ? '▼' : '•'
   const color = g.rankChange > 0 ? 'text-green-600' : g.rankChange < 0 ? 'text-red-500' : 'text-[var(--text-tertiary)]'
+  const moved = `${arrow}${Math.abs(g.rankChange)}`
   return (
     <span className="whitespace-nowrap" data-testid="moved-game">
       <b className="text-[var(--text-primary)]">{name}</b>{' '}
       {tier && <><TierBadge tier={tier} />{' '}</>}
-      <span className={color}>{g.rankBefore === null ? 'new' : g.rankChange === 0 ? 'no move' : `${arrow}${Math.abs(g.rankChange)}`}</span>
+      {g.noise ? (
+        <span className="text-[var(--text-tertiary)]" title={`Moved ${moved}, but that is within the uncertainty of its place${g.range ? ` (about #${g.range.best}–#${g.range.worst})` : ''}`}>within noise</span>
+      ) : (
+        <span className={color}>{g.rankBefore === null ? 'new' : g.rankChange === 0 ? 'no move' : moved}</span>
+      )}
       {' · '}
       {g.scoreBefore === null || g.scoreBefore === g.scoreAfter ? `★ ${g.scoreAfter.toFixed(1)}` : `★ ${g.scoreBefore.toFixed(1)} → ${g.scoreAfter.toFixed(1)}`}
       {' · '}#{g.rankAfter}
@@ -278,6 +284,9 @@ export default function RankPage() {
 
   const shown = useMemo(() => (tierFilter === 'all' ? ranking.rated : ranking.rated.filter(r => r.tier === tierFilter)), [ranking.rated, tierFilter])
   const paging = usePagination(shown, RANK_PAGE_SIZE, tierFilter)
+  // How sure each place is, from the ratings' uncertainty; deferred like the rest of the heavy stats
+  const deferredRated = useDeferredValue(ranking.rated)
+  const ranges = useMemo(() => rankRanges(deferredRated), [deferredRated])
 
   const name = (k: string) => byKey.get(k)?.gameName ?? k
 
@@ -684,7 +693,18 @@ export default function RankPage() {
                   className={`flex items-center gap-3 py-2 text-sm ${highlight === r.key ? 'rounded-md bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]' : ''}`}
                 >
                   <span className="w-7 text-right text-[var(--text-tertiary)]">{r.rank}</span>
-                  <span className="flex-1 truncate text-[var(--text-primary)]">{name(r.key)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[var(--text-primary)]">{name(r.key)}</span>
+                    {ranges.get(r.key) && ranges.get(r.key)!.best < ranges.get(r.key)!.worst && (
+                      <span
+                        className="block text-[11px] text-[var(--text-tertiary)]"
+                        title="Games this close in rating can't be told apart: one more duel could put this game anywhere in this range"
+                        data-testid="rank-range"
+                      >
+                        ≈ #{ranges.get(r.key)!.best}–#{ranges.get(r.key)!.worst}
+                      </span>
+                    )}
+                  </span>
                   {r.tier && <TierBadge tier={r.tier} gameName={name(r.key)} onChange={t => ranking.setTier(r.key, t)} />}
                   {r.duels === 0 && <span className="text-[11px] text-[var(--text-tertiary)]" title="Placed at the bottom of its tier until it has a duel">no duels yet</span>}
                   <span className="text-xs text-[var(--text-tertiary)]" title={`${r.duels} duels`}>{CONFIDENCE_DOTS[r.confidence]}</span>

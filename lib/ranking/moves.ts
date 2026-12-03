@@ -1,4 +1,5 @@
 import { Duel, Tier, rate } from './rating'
+import { RankRange, rankRanges, withinNoise } from './noise'
 
 // What the latest answers did to the ranking: for each answer or tier change,
 // which games it involved and how far each moved. The log holds no answer
@@ -21,6 +22,8 @@ export interface MovedGame {
   scoreAfter: number
   rankChange: number // places gained (positive = up); 0 when new
   scoreChange: number // after − before; 0 when new
+  range?: RankRange // the places it could fill after this step (see noise.ts)
+  noise: boolean // the move stays inside that range: not a real change
 }
 
 export interface MoveEvent {
@@ -87,12 +90,14 @@ export function recentMoves(keys: string[], duels: Duel[], tiers: Record<string,
     snapshots.push(next)
   }
 
-  const cache = new Map<string, Map<string, { rank: number; score: number }>>()
+  const cache = new Map<string, Map<string, { rank: number; score: number; range?: RankRange }>>()
   const state = (n: number, v: number) => {
     const id = `${n}:${v}`
     let s = cache.get(id)
     if (!s) {
-      s = new Map(rate(keys, duels.slice(0, n), snapshots[v]).map(r => [r.key, { rank: r.rank, score: r.score }]))
+      const rated = rate(keys, duels.slice(0, n), snapshots[v])
+      const ranges = rankRanges(rated)
+      s = new Map(rated.map(r => [r.key, { rank: r.rank, score: r.score, range: ranges.get(r.key) }]))
       cache.set(id, s)
     }
     return s
@@ -133,6 +138,9 @@ export function recentMoves(keys: string[], duels: Duel[], tiers: Record<string,
         scoreAfter: a.score,
         rankChange: b ? b.rank - a.rank : 0,
         scoreChange: b ? Math.round((a.score - b.score) * 10) / 10 : 0,
+        ...(a.range && { range: a.range }),
+        // a change of tier is a real move whatever the places say
+        noise: item.kind === 'duels' && withinNoise(b?.rank ?? null, a.rank, a.range),
       })
     }
     events.push({ ...event, games })

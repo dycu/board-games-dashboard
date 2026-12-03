@@ -601,3 +601,29 @@ describe('Rank page: games with no duels yet', () => {
     expect(rows().find(t => t.includes('Bravo'))).not.toContain('no duels yet')
   })
 })
+
+describe('Rank page: how sure a place is', () => {
+  const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot']
+  const key = (n: string) => `bga:${n.toLowerCase()}`
+  beforeEach(() => {
+    played = names.map(game)
+    serverState = {
+      tiers: Object.fromEntries(names.map(n => [key(n), 'great'])),
+      // a few level duels: nobody can be told apart from their neighbours
+      duels: [
+        { a: key('Alpha'), b: key('Bravo'), winner: key('Alpha') }, { a: key('Bravo'), b: key('Alpha'), winner: key('Bravo') },
+        { a: key('Charlie'), b: key('Delta'), winner: key('Charlie') }, { a: key('Delta'), b: key('Charlie'), winner: key('Delta') },
+        { a: key('Echo'), b: key('Foxtrot'), winner: key('Echo') }, { a: key('Foxtrot'), b: key('Echo'), winner: key('Foxtrot') },
+        { a: key('Bravo'), b: key('Charlie'), winner: key('Bravo') }, { a: key('Delta'), b: key('Echo'), winner: key('Delta') },
+      ],
+    }
+  })
+
+  it('shows a range of places under a game whose place is not certain', async () => {
+    render(<RankPage />)
+    await screen.findByRole('combobox', { name: 'Tier of Alpha' })
+    const ranges = await screen.findAllByTestId('rank-range')
+    expect(ranges.length).toBeGreaterThan(0)
+    expect(ranges[0].textContent).toMatch(/^≈ #\d+–#\d+$/)
+  })
+})
