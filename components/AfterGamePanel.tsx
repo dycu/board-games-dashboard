@@ -3,9 +3,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { ReviewGame, reviewKey } from '@/lib/afterGame'
-import { Reaction, REACTIONS, TIER_LABELS, Tier, Duel, bandLabel } from '@/lib/ranking/rating'
-import { Ladder, TierSample, standingLadder } from '@/lib/ranking/ladder'
-import TierGamesPopup from '@/components/TierGamesPopup'
+import { Reaction, REACTIONS, TIER_LABELS, Tier, Duel, bandLabel, RatedGame } from '@/lib/ranking/rating'
+import { Ladder, PlaceSample, standingLadder } from '@/lib/ranking/ladder'
+import PlaceGamesPopup from '@/components/PlaceGamesPopup'
 import { playedKey } from '@/lib/backlog/played'
 import { readCache } from '@/hooks/useGamesData'
 import TierBadge from '@/components/TierBadge'
@@ -85,62 +85,61 @@ function useNameOf(): (key: string) => string {
   }, [])
 }
 
-// Where the game stands right now: its tier, score and place, and the games just
-// above and below it in the tier, so a + or − is clearly "past which game"
+// Where the game stands right now: its tier, score and place, and the places just
+// above and below it. Games in one place can't be told apart, so a place is shown
+// by a few of its games and a popup with all of them, not as a ladder of single games.
 function StandingLadder({ ladder, nameOf, thisGame }: { ladder: Ladder | null; nameOf: (key: string) => string; thisGame: string }) {
-  const [openTier, setOpenTier] = useState<TierSample | null>(null)
+  const [open, setOpen] = useState<{ title: string; tier?: Tier; games: RatedGame[] } | null>(null)
   if (!ladder) {
     return <p className="text-xs text-[var(--text-secondary)]">Not ranked yet. Your answer below sets its first tier.</p>
   }
-  const row = (g: { key: string; score: number }, kind: 'above' | 'self' | 'below') => (
-    <li
-      key={g.key}
-      className={`flex items-center gap-2 px-2 py-1 rounded-md text-xs ${kind === 'self' ? 'bg-[var(--accent-tint)] font-semibold text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`}
-      aria-current={kind === 'self' ? 'true' : undefined}
-    >
-      <span aria-hidden="true" className="w-3 shrink-0 text-center text-[var(--text-tertiary)]">{kind === 'above' ? '↑' : kind === 'below' ? '↓' : '▸'}</span>
-      <span className="flex-1 min-w-0 truncate">{kind === 'self' ? thisGame : nameOf(g.key)}</span>
-      <span className="tabular-nums shrink-0 text-[var(--text-tertiary)]">{g.score.toFixed(1)}</span>
-    </li>
-  )
+  const tier = ladder.self.tier
+  const placeRow = (kind: 'above' | 'same' | 'below', p: PlaceSample) => {
+    const more = p.all.length - p.examples.length
+    const label = kind === 'same' ? 'Shares its place with' : kind === 'above' ? 'Place above' : 'Place below'
+    return (
+      <li key={kind} data-testid={`place-${kind}`} className="flex items-start gap-2 px-2 py-1 rounded-md text-xs text-[var(--text-secondary)]">
+        <span aria-hidden="true" className="w-3 shrink-0 text-center text-[var(--text-tertiary)]">{kind === 'above' ? '↑' : kind === 'below' ? '↓' : ''}</span>
+        <span className="flex-1 min-w-0">
+          <span className="text-[var(--text-tertiary)]">{label}{kind !== 'same' && ` (place ${p.index})`}: </span>
+          {p.examples.map(g => nameOf(g.key)).join(', ')}
+          {more > 0 && <span className="text-[var(--text-tertiary)]"> · +{more} more</span>}
+        </span>
+        {more > 0 && (
+          <button
+            onClick={() => setOpen({ title: kind === 'same' ? `Your place ${p.index} of ${p.count}` : `Place ${p.index} of ${p.count}`, tier, games: p.all })}
+            aria-label={`Show all ${p.all.length} games in ${kind === 'same' ? 'your place' : `place ${p.index}`}`}
+            className="shrink-0 underline text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            all {p.all.length}
+          </button>
+        )}
+        {kind !== 'same' && <span className="tabular-nums shrink-0 text-[var(--text-tertiary)]">{p.score.toFixed(1)}</span>}
+      </li>
+    )
+  }
   return (
     <div className="flex flex-col gap-1.5" data-testid="standing">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
-        {ladder.self.tier && <TierBadge tier={ladder.self.tier} />}
+        {tier && <TierBadge tier={tier} />}
         <span>
           score <b className="text-[var(--text-primary)] tabular-nums">{ladder.self.score.toFixed(1)}</b>
           <span className="text-[var(--text-tertiary)]"> · {ladder.self.band ? `place ${ladder.self.band.index} of ${ladder.self.band.count} in its tier` : 'no duels yet'}</span>
         </span>
       </div>
-      <ul className="flex flex-col gap-0.5" aria-label="Neighbours in its tier">
-        {ladder.above.length === 0 && <li className="px-2 py-0.5 text-[11px] text-[var(--text-tertiary)]">top of its tier</li>}
-        {ladder.above.map(g => row(g, 'above'))}
-        {row(ladder.self, 'self')}
-        {ladder.below.map(g => row(g, 'below'))}
-        {ladder.below.length === 0 && <li className="px-2 py-0.5 text-[11px] text-[var(--text-tertiary)]">bottom of its tier</li>}
+      <ul className="flex flex-col gap-0.5" aria-label="Places around it">
+        {ladder.self.band?.index === 1 && <li className="px-2 py-0.5 text-[11px] text-[var(--text-tertiary)]">best place of its tier</li>}
+        {ladder.placeAbove && placeRow('above', ladder.placeAbove)}
+        <li className="flex items-center gap-2 px-2 py-1 rounded-md text-xs bg-[var(--accent-tint)] font-semibold text-[var(--text-primary)]" aria-current="true">
+          <span aria-hidden="true" className="w-3 shrink-0 text-center text-[var(--text-tertiary)]">▸</span>
+          <span className="flex-1 min-w-0 truncate">{thisGame}</span>
+          <span className="tabular-nums shrink-0 text-[var(--text-tertiary)]">{ladder.self.score.toFixed(1)}</span>
+        </li>
+        {ladder.placeSame && placeRow('same', ladder.placeSame)}
+        {ladder.placeBelow && placeRow('below', ladder.placeBelow)}
+        {ladder.self.band && ladder.self.band.index === ladder.self.band.count && <li className="px-2 py-0.5 text-[11px] text-[var(--text-tertiary)]">last place of its tier</li>}
       </ul>
-      {(ladder.upper || ladder.lower) && (
-        <div className="flex flex-col gap-1 pt-1" data-testid="adjacent-tiers">
-          {([['Tier above', ladder.upper], ['Tier below', ladder.lower]] as const).map(([label, sample]) => sample && (
-            <div key={label} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
-              <span className="w-[4.5rem] shrink-0 text-[var(--text-tertiary)]">{label}</span>
-              <TierBadge tier={sample.tier} />
-              <span className="min-w-0 flex-1">
-                {sample.examples.map(g => nameOf(g.key)).join(', ')}
-                {sample.all.length > sample.examples.length && <span className="text-[var(--text-tertiary)]"> · +{sample.all.length - sample.examples.length} more</span>}
-              </span>
-              <button
-                onClick={() => setOpenTier(sample)}
-                aria-label={`Show all ${sample.all.length} games in ${TIER_LABELS[sample.tier]}`}
-                className="shrink-0 underline text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              >
-                all {sample.all.length}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      {openTier && <TierGamesPopup sample={openTier} nameOf={nameOf} onClose={() => setOpenTier(null)} />}
+      {open && <PlaceGamesPopup title={open.title} tier={open.tier} games={open.games} nameOf={nameOf} onClose={() => setOpen(null)} />}
     </div>
   )
 }

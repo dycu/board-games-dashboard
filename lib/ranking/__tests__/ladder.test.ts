@@ -31,38 +31,40 @@ describe('standingLadder', () => {
     expect(standingLadder('e', tiers, duels)!.below).toEqual([]) // f is in a lower tier
   })
 
-  describe('the tiers next to it', () => {
-    const many: Record<string, Tier> = {
-      t1: 'top', t2: 'top', t3: 'top', t4: 'top', t5: 'top',
-      g1: 'great', g2: 'great',
-      o1: 'good', o2: 'good', o3: 'good', o4: 'good',
-    }
-    const d: Duel[] = [
-      { a: 't1', b: 't2', winner: 't1' }, { a: 't2', b: 't3', winner: 't2' }, { a: 't3', b: 't4', winner: 't3' }, { a: 't4', b: 't5', winner: 't4' },
-      { a: 'g1', b: 'g2', winner: 'g1' },
-      { a: 'o1', b: 'o2', winner: 'o1' }, { a: 'o2', b: 'o3', winner: 'o2' }, { a: 'o3', b: 'o4', winner: 'o3' },
-    ]
+  describe('the places next to it', () => {
+    // a beats everyone repeatedly and z loses to everyone; b..y are level, so they share a place
+    const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'z']
+    const t: Record<string, Tier> = Object.fromEntries(names.map(k => [k, 'great' as Tier]))
+    const d: Duel[] = []
+    for (let r = 0; r < 6; r++) for (const k of names.slice(1)) d.push({ a: 'a', b: k, winner: 'a' })
+    for (let r = 0; r < 6; r++) for (const k of names.slice(0, -1)) d.push({ a: k, b: 'z', winner: k })
+    for (let r = 0; r < 2; r++) for (let i = 1; i < 8; i++) for (let j = i + 1; j < 8; j++) { d.push({ a: names[i], b: names[j], winner: names[i] }); d.push({ a: names[j], b: names[i], winner: names[j] }) }
 
-    it('shows the tier above with its games nearest the boundary (its weakest) and every game for a full list', () => {
-      const l = standingLadder('g1', many, d)!
-      expect(l.upper!.tier).toBe('top')
-      expect(l.upper!.examples.map(g => g.key)).toEqual(['t5', 't4', 't3']) // nearest first
-      expect(l.upper!.all.map(g => g.key)).toEqual(['t1', 't2', 't3', 't4', 't5']) // best first
+    it('puts the games it cannot be told apart from in its own place, not above or below it', () => {
+      const l = standingLadder('d', t, d)!
+      expect(l.self.band!.size).toBeGreaterThan(1)
+      const same = l.placeSame!.all.map(g => g.key)
+      expect(same).not.toContain('d')
+      expect(same.every(k => ['b', 'c', 'e', 'f', 'g', 'h'].includes(k))).toBe(true)
+      expect(l.placeSame!.index).toBe(l.self.band!.index)
     })
 
-    it('shows the tier below with its best games first', () => {
-      const l = standingLadder('g1', many, d)!
-      expect(l.lower!.tier).toBe('good')
-      expect(l.lower!.examples.map(g => g.key)).toEqual(['o1', 'o2', 'o3'])
-      expect(l.lower!.all).toHaveLength(4)
+    it('shows the place above and below, with the nearest games as examples and all of them for a list', () => {
+      const l = standingLadder('d', t, d)!
+      expect(l.placeAbove!.all.map(g => g.key)).toEqual(['a'])
+      expect(l.placeBelow!.all.map(g => g.key)).toEqual(['z'])
+      expect(l.placeAbove!.index).toBe(l.self.band!.index - 1)
+      expect(l.placeBelow!.index).toBe(l.self.band!.index + 1)
+      expect(l.placeSame!.examples.length).toBeLessThanOrEqual(3)
+      expect(l.placeSame!.all.length).toBeGreaterThan(l.placeSame!.examples.length)
     })
 
-    it('has no tier above the top one or below the bottom one, nor one with no games', () => {
-      expect(standingLadder('t1', many, d)!.upper).toBeUndefined()
-      expect(standingLadder('o1', many, d)!.lower).toBeUndefined() // nothing in okay
-      const l = standingLadder('c', tiers, duels)!
-      expect(l.upper).toBeUndefined() // nothing in top
-      expect(l.lower!.all.map(g => g.key)).toEqual(['f'])
+    it('has nothing above the best place of its tier or below the last, and nothing for a game with no duels', () => {
+      expect(standingLadder('a', t, d)!.placeAbove).toBeUndefined()
+      expect(standingLadder('z', t, d)!.placeBelow).toBeUndefined()
+      const none = standingLadder('x', { ...t, x: 'great' }, d)!
+      expect(none.placeAbove).toBeUndefined()
+      expect(none.placeSame).toBeUndefined()
     })
   })
 })

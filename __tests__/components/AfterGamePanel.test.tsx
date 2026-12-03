@@ -72,40 +72,17 @@ describe('AfterGamePanel', () => {
     expect(screen.queryByText(/small nudge/)).toBeNull()
   })
 
-  it('shows where the game stands now, with the games just above and below it in its tier', async () => {
-    const base = global.fetch as jest.Mock
-    const tiers = { 'yucata:oracle of delphi': 'great', 'bga:sail': 'great', 'bga:brass': 'great', 'bga:azul': 'great', 'bga:catan': 'good' }
-    const duels = [
-      { a: 'bga:sail', b: 'bga:brass', winner: 'bga:sail' }, { a: 'bga:brass', b: 'yucata:oracle of delphi', winner: 'bga:brass' },
-      { a: 'yucata:oracle of delphi', b: 'bga:azul', winner: 'yucata:oracle of delphi' }, { a: 'bga:sail', b: 'bga:azul', winner: 'bga:sail' },
-    ]
-    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/ranking' && !init?.method) return { ok: true, json: async () => ({ tiers, duels, reactions: {} }) }
-      return base(url, init)
-    }) as unknown as typeof fetch
-    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
-    const standing = await screen.findByTestId('standing')
-    expect(standing).toHaveTextContent('Sail · BGA')
-    expect(standing).toHaveTextContent('Brass · BGA')
-    expect(standing).toHaveTextContent('Azul · BGA')
-    // a lower tier is not a neighbour; it is shown separately as the tier below
-    expect(within(screen.getByLabelText('Neighbours in its tier')).queryByText(/Catan/)).toBeNull()
-    expect(within(screen.getByTestId('adjacent-tiers')).getByText(/Catan/)).toBeInTheDocument()
-    expect(standing).toHaveTextContent(/place \d+ of \d+ in its tier/)
-    expect(standing.querySelector('[aria-current="true"]')).toHaveTextContent('Oracle of Delphi')
-  })
-
-  describe('the tiers next to its own', () => {
-    const tiers = {
-      'yucata:oracle of delphi': 'great',
-      'bga:t1': 'top', 'bga:t2': 'top', 'bga:t3': 'top', 'bga:t4': 'top', 'bga:t5': 'top',
-      'bga:o1': 'good', 'bga:o2': 'good',
+  describe('where it stands now: the places around it', () => {
+    // Alpha beats everyone and Zulu loses to everyone; Oracle and M1..M6 are level, so they share one place
+    const names = ['bga:alpha', 'yucata:oracle of delphi', 'bga:m1', 'bga:m2', 'bga:m3', 'bga:m4', 'bga:m5', 'bga:m6', 'bga:zulu']
+    const tiers = Object.fromEntries(names.map(k => [k, 'great']))
+    const duels: { a: string; b: string; winner: string }[] = []
+    for (let r = 0; r < 6; r++) for (const k of names.slice(1)) duels.push({ a: 'bga:alpha', b: k, winner: 'bga:alpha' })
+    for (let r = 0; r < 6; r++) for (const k of names.slice(0, -1)) duels.push({ a: k, b: 'bga:zulu', winner: k })
+    const middle = names.slice(1, -1)
+    for (let r = 0; r < 2; r++) for (let i = 0; i < middle.length; i++) for (let j = i + 1; j < middle.length; j++) {
+      duels.push({ a: middle[i], b: middle[j], winner: middle[i] }); duels.push({ a: middle[j], b: middle[i], winner: middle[j] })
     }
-    const duels = [
-      { a: 'bga:t1', b: 'bga:t2', winner: 'bga:t1' }, { a: 'bga:t2', b: 'bga:t3', winner: 'bga:t2' },
-      { a: 'bga:t3', b: 'bga:t4', winner: 'bga:t3' }, { a: 'bga:t4', b: 'bga:t5', winner: 'bga:t4' },
-      { a: 'bga:o1', b: 'bga:o2', winner: 'bga:o1' },
-    ]
     beforeEach(() => {
       const base = global.fetch as jest.Mock
       global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
@@ -114,28 +91,50 @@ describe('AfterGamePanel', () => {
       }) as unknown as typeof fetch
     })
 
-    it('shows a few games of the tier above (its weakest) and below (its best), and how many more there are', async () => {
+    it('shows the place above and below, the game itself, and who it shares its place with', async () => {
       render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
-      const adjacent = await screen.findByTestId('adjacent-tiers')
-      expect(adjacent).toHaveTextContent('Tier above')
-      expect(adjacent).toHaveTextContent('T5 · BGA, T4 · BGA, T3 · BGA')
-      expect(adjacent).not.toHaveTextContent('T1 · BGA')
-      expect(adjacent).toHaveTextContent('+2 more')
-      expect(adjacent).toHaveTextContent('Tier below')
-      expect(adjacent).toHaveTextContent('O1 · BGA, O2 · BGA')
+      const standing = await screen.findByTestId('standing')
+      expect(within(standing).getByTestId('place-above')).toHaveTextContent('Place above (place 1): Alpha · BGA')
+      expect(within(standing).getByTestId('place-below')).toHaveTextContent('Place below (place 3): Zulu · BGA')
+      expect(standing.querySelector('[aria-current="true"]')).toHaveTextContent('Oracle of Delphi')
+      const same = within(standing).getByTestId('place-same')
+      expect(same).toHaveTextContent('Shares its place with')
+      expect(same).toHaveTextContent('+3 more') // six others, three shown
+      expect(standing).toHaveTextContent('place 2 of 3 in its tier')
     })
 
-    it('opens every game of a tier in a popup, which closes without closing the panel', async () => {
+    it('a place of one game shows just that game, with no list to open', async () => {
+      render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+      const above = await screen.findByTestId('place-above')
+      expect(above).not.toHaveTextContent('more')
+      expect(within(above).queryByRole('button')).toBeNull()
+    })
+
+    it('opens every game of a place in a popup, which closes without closing the panel', async () => {
       const onClose = jest.fn()
       render(<AfterGamePanel game={game} onClose={onClose} onDone={() => {}} />)
-      await userEvent.click(await screen.findByRole('button', { name: /Show all 5 games in Top picks/ }))
-      const popup = await screen.findByRole('dialog', { name: 'Games in Top picks' })
-      expect(within(popup).getAllByRole('listitem')).toHaveLength(5)
-      expect(within(popup).getByText('T1 · BGA')).toBeInTheDocument() // the best, which the short list leaves out
+      await userEvent.click(await screen.findByRole('button', { name: 'Show all 6 games in your place' }))
+      const popup = await screen.findByRole('dialog', { name: /Your place 2 of 3 in Great/ })
+      expect(within(popup).getAllByRole('listitem').map(li => li.textContent)).toEqual(
+        ['M1 · BGA', 'M2 · BGA', 'M3 · BGA', 'M4 · BGA', 'M5 · BGA', 'M6 · BGA'], // alphabetical: no order inside a place
+      )
       await userEvent.keyboard('{Escape}')
-      expect(screen.queryByRole('dialog', { name: 'Games in Top picks' })).toBeNull()
+      expect(screen.queryByRole('dialog', { name: /Your place 2 of 3/ })).toBeNull()
       expect(onClose).not.toHaveBeenCalled()
       expect(screen.getByTestId('standing')).toBeInTheDocument()
+    })
+
+    it('says so when the game is in the best place of its tier', async () => {
+      const base = global.fetch as jest.Mock
+      // the tests above cover the middle; here Oracle is made the clear winner
+      const best = [...duels.filter(d => d.a !== 'yucata:oracle of delphi' && d.b !== 'yucata:oracle of delphi')]
+      for (let r = 0; r < 8; r++) for (const k of names.filter(n => n !== 'yucata:oracle of delphi')) best.push({ a: 'yucata:oracle of delphi', b: k, winner: 'yucata:oracle of delphi' })
+      global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/ranking' && !init?.method) return { ok: true, json: async () => ({ tiers, duels: best, reactions: {} }) }
+        return base(url, init)
+      }) as unknown as typeof fetch
+      render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+      expect(await screen.findByText('best place of its tier')).toBeInTheDocument()
     })
   })
 

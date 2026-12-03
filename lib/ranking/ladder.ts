@@ -1,16 +1,18 @@
-import { Duel, RatedGame, Tier, rate, tierAbove, tierBelow } from './rating'
+import { Duel, RatedGame, Tier, rate } from './rating'
 
 // Where a game stands right now, in its own tier: itself plus the games just
 // above and below it — what a + or − nudge is measured against.
-// The tier next to a game's own: a few of its games, the ones nearest the boundary,
-// and all of them for a full list
-export interface TierSample {
-  tier: Tier
-  examples: RatedGame[] // nearest the boundary first
-  all: RatedGame[] // best first
+// A place (a group of games the duels can't tell apart) next to the game's own:
+// a few of its games, the ones nearest in rating to this game, and all of them
+export interface PlaceSample {
+  index: number // its number among the places of the tier (1 = best)
+  count: number // places in the tier
+  score: number // the score its games share
+  examples: RatedGame[] // nearest in rating first
+  all: RatedGame[] // everyone in it but this game, best first
 }
 
-export const TIER_EXAMPLES = 3
+export const PLACE_EXAMPLES = 3
 
 export interface Ladder {
   self: RatedGame
@@ -19,8 +21,9 @@ export interface Ladder {
   tierPos: number // 1 = best in its tier
   above: RatedGame[] // best first, the ones nearest it last
   below: RatedGame[] // nearest first
-  upper?: TierSample // the tier above, when it has games
-  lower?: TierSample // the tier below, when it has games
+  placeAbove?: PlaceSample // the place just above its own, in its tier
+  placeSame?: PlaceSample // the other games in its own place
+  placeBelow?: PlaceSample // the place just below, in its tier
 }
 
 // Null for a game with no tier yet (nothing to compare it against)
@@ -31,13 +34,13 @@ export function standingLadder(key: string, tiers: Record<string, Tier>, duels: 
   if (!self || !self.tier) return null
   const inTier = rated.filter(g => g.tier === self.tier)
   const i = inTier.findIndex(g => g.key === key)
-  const sample = (tier: Tier | null, nearestLast: boolean): TierSample | undefined => {
-    if (!tier) return undefined
-    const all = rated.filter(g => g.tier === tier)
+  // Places are numbered within a tier from the best; a game with no duels is in none
+  const place = (index: number | undefined): PlaceSample | undefined => {
+    if (!self.band || !index || index < 1 || index > self.band.count) return undefined
+    const all = inTier.filter(g => g.band?.index === index && g.key !== key)
     if (all.length === 0) return undefined
-    // above: its worst games are the nearest; below: its best games
-    const examples = nearestLast ? all.slice(-TIER_EXAMPLES).reverse() : all.slice(0, TIER_EXAMPLES)
-    return { tier, examples, all }
+    const nearest = [...all].sort((x, y) => Math.abs(x.rating - self.rating) - Math.abs(y.rating - self.rating))
+    return { index, count: self.band.count, score: all[0].score, examples: nearest.slice(0, PLACE_EXAMPLES), all }
   }
   return {
     self,
@@ -46,7 +49,8 @@ export function standingLadder(key: string, tiers: Record<string, Tier>, duels: 
     tierPos: i + 1,
     above: inTier.slice(Math.max(0, i - span), i),
     below: inTier.slice(i + 1, i + 1 + span),
-    upper: sample(tierAbove(self.tier), true),
-    lower: sample(tierBelow(self.tier), false),
+    placeAbove: place(self.band && self.band.index - 1),
+    placeSame: place(self.band?.index),
+    placeBelow: place(self.band && self.band.index + 1),
   }
 }
