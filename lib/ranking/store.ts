@@ -26,6 +26,22 @@ export interface RankingState {
 }
 
 // Just what was said about each play (−, +, ++): one small read, for lists that only need to know which plays are rated
+// The whole ranking is a lot to read (several commands, ~150 KB) and every page load
+// asks for what it says about the ranking's needs (the Rank tab's dot). A warm
+// server instance keeps the last read for a minute for that; any write made here
+// forgets it at once, and a write made on another instance shows up within the
+// minute. Only the attention summary uses it: the Rank page and the panels always
+// read the live ranking.
+const MEMO_MS = 60_000
+let memo: { at: number; value: RankingState } | null = null
+
+export async function getRankingMemo(fresh = false): Promise<RankingState> {
+  if (!fresh && memo && Date.now() - memo.at < MEMO_MS) return memo.value
+  const value = await getRanking()
+  memo = { at: Date.now(), value }
+  return value
+}
+
 export async function getReactions(): Promise<Record<string, Reaction>> {
   return (await kv.hgetall<Record<string, Reaction>>(REACTIONS_KEY)) ?? {}
 }
@@ -53,6 +69,7 @@ async function logTierChange(key: string, from: Tier | null, to: Tier | null): P
 }
 
 export async function setTier(key: string, tier: Tier | null): Promise<void> {
+  memo = null
   const from = (await kv.hget<Tier>(TIERS_KEY, key)) ?? null
   if (tier === null) await kv.hdel(TIERS_KEY, key)
   else await kv.hset(TIERS_KEY, { [key]: tier })
@@ -60,17 +77,20 @@ export async function setTier(key: string, tier: Tier | null): Promise<void> {
 }
 
 export async function setDismissed(key: string, value: Dismissal | null): Promise<void> {
+  memo = null
   if (value === null) await kv.hdel(DISMISSED_KEY, key)
   else await kv.hset(DISMISSED_KEY, { [key]: value })
 }
 
 export async function addDuel(duel: Duel): Promise<void> {
+  memo = null
   await kv.rpush(DUELS_KEY, duel)
 }
 
 // Drops a game's tier and every duel it was in (the duel list is rewritten,
 // since a list can't delete from the middle)
 export async function resetGame(key: string): Promise<void> {
+  memo = null
   const from = (await kv.hget<Tier>(TIERS_KEY, key)) ?? null
   await kv.hdel(TIERS_KEY, key)
   await kv.hdel(DISMISSED_KEY, key)
@@ -84,11 +104,13 @@ export async function resetGame(key: string): Promise<void> {
 }
 
 export async function addDuels(duels: Duel[]): Promise<void> {
+  memo = null
   if (duels.length > 0) await kv.rpush(DUELS_KEY, ...(duels as [Duel, ...Duel[]]))
 }
 
 // Takes back the last `count` duels (a best-of-4 answer is three)
 export async function undoDuels(count = 1): Promise<void> {
+  memo = null
   await kv.rpop(DUELS_KEY, count)
 }
 
@@ -108,6 +130,7 @@ const allKeys = (tiers: Record<string, Tier>, duels: Duel[], key: string) =>
 // any later play, replaces its earlier duel. Returns where the game stood before and
 // after, for the panel to show.
 export async function setReaction(ref: string, key: string, reaction: Reaction | null): Promise<ReactionResult> {
+  memo = null
   const [duels, tiers] = await Promise.all([
     kv.lrange<Duel>(DUELS_KEY, 0, -1).then(d => d ?? []),
     kv.hgetall<Record<string, Tier>>(TIERS_KEY).then(t => t ?? {}),

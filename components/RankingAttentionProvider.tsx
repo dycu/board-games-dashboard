@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { reportNotice } from '@/lib/notify'
-import { RankingAttention, rankingAttention, attentionMessage, shouldNotify, NudgeMemory } from '@/lib/ranking/attention'
+import { RankingAttention, attentionMessage, shouldNotify, NudgeMemory } from '@/lib/ranking/attention'
 
 interface Value {
   attention: RankingAttention | null
@@ -30,12 +30,14 @@ export function RankingAttentionProvider({ children }: { children: React.ReactNo
   const [attention, setAttention] = useState<RankingAttention | null>(null)
   const path = usePathname()
 
-  const load = useCallback(async () => {
+  // The server works the summary out (see /api/ranking?only=attention), so a page load
+  // costs a few numbers, not the whole ranking. `reload` is for after something was saved.
+  const load = useCallback(async (fresh = false) => {
     try {
-      const res = await fetch('/api/ranking')
+      const res = await fetch(`/api/ranking?only=attention${fresh ? '&fresh=1' : ''}`)
       if (!res.ok) return
-      const json = await res.json()
-      setAttention(rankingAttention(json.tiers ?? {}, json.duels ?? []))
+      const json = await res.json() as RankingAttention
+      setAttention({ recheck: json.recheck ?? [], thin: json.thin ?? [], total: json.total ?? 0 })
     } catch { /* the nav just shows no dot */ }
   }, [])
 
@@ -50,7 +52,7 @@ export function RankingAttentionProvider({ children }: { children: React.ReactNo
     reportNotice('info', message, [{ label: 'Do a few duels', url: '/rank' }])
   }, [attention, path])
 
-  const value = useMemo(() => ({ attention, reload: load }), [attention, load])
+  const value = useMemo(() => ({ attention, reload: () => load(true) }), [attention, load])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

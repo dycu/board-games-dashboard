@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isReaction } from '@/lib/ranking/rating'
-import { getRanking, getReactions, setReaction, setTier, setDismissed, addDuel, addDuels, undoDuels, resetGame, isTier } from '@/lib/ranking/store'
+import { rankingAttention } from '@/lib/ranking/attention'
+import { getRanking, getRankingMemo, getReactions, setReaction, setTier, setDismissed, addDuel, addDuels, undoDuels, resetGame, isTier } from '@/lib/ranking/store'
 
 export const dynamic = 'force-dynamic'
 
@@ -8,6 +9,12 @@ export async function GET(req: NextRequest) {
   try {
     // ?only=reactions: what was said about each play, without the whole ranking (a fraction of the data)
     if (req.nextUrl.searchParams.get('only') === 'reactions') return NextResponse.json({ reactions: await getReactions() })
+    // ?only=attention: what the ranking asks of me (games to re-place, thin tiers), worked out here: a few numbers instead of the whole ranking.
+    // ?fresh=1 skips the one-minute memo (after something was just saved)
+    if (req.nextUrl.searchParams.get('only') === 'attention') {
+      const { tiers, duels } = await getRankingMemo(req.nextUrl.searchParams.get('fresh') === '1')
+      return NextResponse.json(rankingAttention(tiers, duels))
+    }
     return NextResponse.json(await getRanking())
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 })
