@@ -17,7 +17,7 @@ import { useBacklog } from '@/hooks/useBacklog'
 import { useReactions } from '@/hooks/useReactions'
 import { useBgaPlayTotals, totalsOf } from '@/hooks/useBgaPlayTotals'
 import { aggregatePlayed, playedKey, playedNote } from '@/lib/backlog/played'
-import { readCache } from '@/hooks/useGamesData'
+import { useActiveSnapshot } from '@/hooks/useActiveSnapshot'
 import GameLink, { playedGameUrl, SMALL_BUTTON } from '@/components/GameLink'
 import InviteAgainButton from '@/components/InviteAgainButton'
 import AfterGamePanel from '@/components/AfterGamePanel'
@@ -98,11 +98,12 @@ export default function OverviewPage() {
     .filter(g => !q || (g.gameType || g.gameName).toLowerCase().includes(q))
 
   // The same per-game details as Backlog's "From your games", running games included
+  const activeGames = useActiveSnapshot() // running now, from the server: the same on every device
   const playedByKey = useMemo(
     () => new Map(data
-      ? aggregatePlayed(readCache()?.data.games ?? [], data.games, totalsOf(bgaTotals)).map(p => [playedKey(p), p])
+      ? aggregatePlayed(activeGames ?? [], data.games, totalsOf(bgaTotals)).map(p => [playedKey(p), p])
       : []),
-    [data, bgaTotals],
+    [data, activeGames, bgaTotals],
   )
 
   // back to page 1 whenever anything that narrows the list changes

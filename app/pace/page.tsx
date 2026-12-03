@@ -4,7 +4,7 @@ import TopNav from '@/components/TopNav'
 import { LoadChart, WeekChart, FinishTimelineChart, DailyMovesChart, formatHours, MIN_RELIABLE_N, type ActiveGameEta, type DailyMoveCount } from '@/components/pace/charts'
 import type { PaceStats } from '@/lib/pace/stats'
 import { todayKey } from '@/lib/moveCounts/track'
-import { readCache } from '@/hooks/useGamesData'
+import { useActiveSnapshotWithTime } from '@/hooks/useActiveSnapshot'
 import { Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 
@@ -60,21 +60,16 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
   )
 }
 
-// Every platform's current state, not just BGA's — reads the same cache the
-// dashboard itself populates on load instead of fetching live (this page
-// shouldn't need its own round of logins to every site just to show counts
-// already sitting in localStorage from the last time the dashboard was open).
+// Every platform's current state, not just BGA's — reads the server's copy of
+// the games the dashboard fetched last, instead of fetching live (this page
+// shouldn't need its own round of logins to every site just to show counts). It
+// is the same on every device, whichever one loaded the dashboard last.
 function PlatformOverview() {
-  const [cache, setCache] = useState<ReturnType<typeof readCache> | undefined>(undefined)
+  const snap = useActiveSnapshotWithTime()
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable after hydration
-    setCache(readCache())
-  }, [])
+  if (snap === null) return null // avoid a flash of "no data" before the server answers
 
-  if (cache === undefined) return null // avoid a flash of "no data" before hydration reads it
-
-  if (!cache) {
+  if (!snap.fetchedAt) {
     return (
       <Section title="Across every platform">
         <p className="text-xs text-[var(--text-tertiary)]">No cached data yet — open the dashboard once, then come back.</p>
@@ -82,7 +77,7 @@ function PlatformOverview() {
     )
   }
 
-  const { games } = cache.data
+  const games = snap.items
   const byPlatform = new Map<Platform, { total: number; myTurn: number }>()
   for (const g of games) {
     const e = byPlatform.get(g.platform) ?? { total: 0, myTurn: 0 }
@@ -93,7 +88,7 @@ function PlatformOverview() {
   const rows = [...byPlatform.entries()].sort(([, a], [, b]) => b.total - a.total)
 
   return (
-    <Section title="Across every platform" note={`From your last dashboard load, ${timeAgo(Math.floor(new Date(cache.cachedAt).getTime() / 1000))}.`}>
+    <Section title="Across every platform" note={`From the last dashboard load, ${timeAgo(Math.floor(new Date(snap.fetchedAt).getTime() / 1000))}.`}>
       <div className="grid grid-cols-2 gap-3 mb-3">
         <Tile label="Games running" value={String(games.length)} />
         <Tile label="Waiting on you" value={String(games.filter(g => g.myTurn).length)} />
@@ -118,23 +113,21 @@ const MOVES_HISTORY_DAYS = 30
 // Every platform's daily move total, same 5am-5am day the live "today"
 // counter on the dashboard uses — history only has days that have already
 // rolled over (lib/moveCounts/track.ts), so today's own bar is filled in
-// live from the dashboard's own cache and will keep growing through the day.
+// live from the server's copy of the dashboard's games and will keep growing through the day.
 function MovesPerDayChart() {
   const [history, setHistory] = useState<Record<string, number> | null>(null)
-  const [cache, setCache] = useState<ReturnType<typeof readCache> | undefined>(undefined)
+  const active = useActiveSnapshotWithTime()
 
   useEffect(() => {
     fetch('/api/move-count-history')
       .then(r => r.json())
       .then(json => setHistory(json.history ?? {}))
       .catch(() => setHistory({}))
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable after hydration
-    setCache(readCache())
   }, [])
 
-  if (history === null || cache === undefined) return null
+  if (history === null || active === null) return null
 
-  const todayCount = cache ? cache.data.games.reduce((sum, g) => sum + (g.moveCountToday ?? 0), 0) : 0
+  const todayCount = active.items.reduce((sum, g) => sum + (g.moveCountToday ?? 0), 0)
   const merged: Record<string, number> = { ...history, [todayKey()]: todayCount }
   const days: DailyMoveCount[] = Object.entries(merged)
     .map(([date, count]) => ({ date, count }))

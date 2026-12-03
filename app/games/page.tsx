@@ -5,7 +5,7 @@ import { BADGE_COLORS } from '@/lib/platform-colors'
 import { useBacklog } from '@/hooks/useBacklog'
 import { useFinishedGamesData } from '@/hooks/useFinishedGamesData'
 import { useBgaPlayTotals, totalsOf } from '@/hooks/useBgaPlayTotals'
-import { readCache } from '@/hooks/useGamesData'
+import { useActiveSnapshot } from '@/hooks/useActiveSnapshot'
 import { aggregatePlayed, playedKey, playedNote, sortPlayed, PlayedGame, PlayedSort } from '@/lib/backlog/played'
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useRanking } from '@/hooks/useRanking'
@@ -46,16 +46,16 @@ function useAllGames(): PlayedGame[] {
   const backlog = useBacklog()
   const finished = useFinishedGamesData()
   const bgaTotals = useBgaPlayTotals()
+  const activeGames = useActiveSnapshot() // running now, from the server: the same on every device
 
   return useMemo(() => {
-    const active = readCache()?.data.games ?? []
-    const played = aggregatePlayed(active, finished.data?.games ?? [], totalsOf(bgaTotals))
+    const played = aggregatePlayed(activeGames ?? [], finished.data?.games ?? [], totalsOf(bgaTotals))
     const playedKeys = new Set(played.map(playedKey))
     const backlogOnly: PlayedGame[] = (backlog.items ?? [])
       .filter(item => !playedKeys.has(playedKey(item)))
       .map(item => ({ platform: item.platform, gameName: item.gameName, gameUrl: item.playUrl, plays: 0, playingNow: 0, lastPlayedAt: null }))
     return [...played, ...backlogOnly]
-  }, [backlog.items, finished.data, bgaTotals])
+  }, [backlog.items, activeGames, finished.data, bgaTotals])
 }
 
 export default function GamesPage() {

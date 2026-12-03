@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, within, act, waitFor } from '@testing-library/react'
+import { render, screen, within, act, waitFor, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import GameGrid from '@/components/GameGrid'
 import { GamesApiResponse, DEFAULT_PREFS, PLATFORM_URLS, Game, UserPrefs } from '@/lib/types'
@@ -405,6 +405,39 @@ describe('GameGrid favorite suggestions', () => {
       expect(await screen.findByTestId('wildcard-suggestion')).toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: /Dismiss the wildcard/i }))
       expect(screen.queryByTestId('wildcard-suggestion')).toBeNull()
+    })
+
+    it('does not fetch the ranking again for hours after finding that nothing is due', async () => {
+      seedFinished()
+      mockFetch(tiersOf(['top', 'good', 'great', 'okay', 'great']))
+      renderGrid([])
+      await screen.findAllByText('Alpha')
+      await waitFor(() => expect(localStorage.getItem('wildcard-checked')).toContain('"due":false'))
+      cleanup()
+      resetFinishedSnapshotCache()
+      mockFetch(tiersOf(['top', 'good', 'great', 'okay', 'great']))
+      renderGrid([])
+      await screen.findAllByText('Alpha')
+      await act(async () => { await new Promise(r => setTimeout(r, 0)) })
+      const urls = (global.fetch as jest.Mock).mock.calls.map(c => c[0])
+      expect(urls).not.toContain('/api/ranking')
+      // (the history snapshot may still be asked for by the Invite buttons on the suggestion rows; it is one shared, cached request)
+    })
+
+    it('checks again once the hours have passed', async () => {
+      seedFinished()
+      localStorage.setItem('wildcard-checked', JSON.stringify({ at: Date.now() - 7 * 60 * 60 * 1000, due: false }))
+      mockFetch(tiersOf(['top', 'top', 'great', 'top', 'great']))
+      renderGrid([])
+      expect(await screen.findByTestId('wildcard-suggestion')).toBeInTheDocument()
+    })
+
+    it('keeps looking while a wildcard is due, so the suggestion stays', async () => {
+      seedFinished()
+      localStorage.setItem('wildcard-checked', JSON.stringify({ at: Date.now() - 60_000, due: true }))
+      mockFetch(tiersOf(['top', 'top', 'great', 'top', 'great']))
+      renderGrid([])
+      expect(await screen.findByTestId('wildcard-suggestion')).toBeInTheDocument()
     })
 
     it('stays away when the recent games were varied', async () => {

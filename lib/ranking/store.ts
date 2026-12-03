@@ -25,6 +25,11 @@ export interface RankingState {
   tierLog: TierChange[]
 }
 
+// Just what was said about each play (−, +, ++): one small read, for lists that only need to know which plays are rated
+export async function getReactions(): Promise<Record<string, Reaction>> {
+  return (await kv.hgetall<Record<string, Reaction>>(REACTIONS_KEY)) ?? {}
+}
+
 export function isTier(v: unknown): v is Tier {
   return typeof v === 'string' && (TIERS as string[]).includes(v)
 }

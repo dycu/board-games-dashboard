@@ -15,9 +15,9 @@ export interface RankInfo {
 // A game's tier and score from my own ranking, looked up by platform and title —
 // for pages that list games and want to show where each stands. `played` is the set
 // being ranked (see playedFrom in usePlayedGames).
-export function useRankLookup(played: PlayedGame[]) {
+export function useRankLookup(played: PlayedGame[], enabled = true) {
   const keys = useMemo(() => played.map(playedKey), [played])
-  const ranking = useRanking(keys)
+  const ranking = useRanking(keys, enabled)
   const lookup = useCallback((g: { platform: Platform; gameName: string; gameType?: string }): RankInfo | undefined => {
     const r = ranking.byKey.get(playedKey(g))
     return r ? { tier: r.tier, score: r.score, rank: r.rank, band: r.band } : undefined

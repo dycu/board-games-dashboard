@@ -4,7 +4,7 @@ import { Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS, FinishedGame } from '
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { useFinishedGamesData } from '@/hooks/useFinishedGamesData'
 import { BgaPlayTotals, totalsOf } from '@/hooks/useBgaPlayTotals'
-import { readCache } from '@/hooks/useGamesData'
+import { useActiveSnapshot } from '@/hooks/useActiveSnapshot'
 import { aggregatePlayed, sortPlayed, playedNote, PlayedSort, PlayedGame } from '@/lib/backlog/played'
 import { achievementLabel, progressOf } from '@/lib/achievements/compute'
 import { Achievement } from '@/lib/achievements/store'
@@ -165,9 +165,10 @@ export default function GoalsPanel({ sites, finished, bgaTotals, onCreate }: {
   const [sort, setSort] = useState<PlayedSort>('recent')
   const [pickingFor, setPickingFor] = useState<string | null>(null)
 
+  const activeGames = useActiveSnapshot() // running now, from the server: the same on every device
   const played = useMemo(
-    () => aggregatePlayed(readCache()?.data.games ?? [], finished.data?.games ?? [], totalsOf(bgaTotals)),
-    [finished.data, bgaTotals],
+    () => aggregatePlayed(activeGames ?? [], finished.data?.games ?? [], totalsOf(bgaTotals)),
+    [activeGames, finished.data, bgaTotals],
   )
 
   const q = filter.trim().toLowerCase()

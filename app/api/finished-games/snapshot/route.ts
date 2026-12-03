@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic'
 // live fetch of every platform. See lib/finished/snapshot.ts.
 export async function GET() {
   try {
-    return NextResponse.json(await getSnapshot())
+    // the browser keeps it too, so another visit within a few minutes asks nobody
+    return NextResponse.json(await getSnapshot(), { headers: { 'Cache-Control': 'private, max-age=300' } })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 })
   }

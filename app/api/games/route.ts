@@ -11,6 +11,7 @@ import { attachFirstSeenProgress } from '@/lib/firstSeenPace/progress'
 import { attachMoveCounts } from '@/lib/moveCounts/track'
 import { attachOpponentTracking } from '@/lib/opponents/track'
 import { attachPerPlayerMoveCounts } from '@/lib/perPlayerMoves/track'
+import { saveActiveSnapshots } from '@/lib/games/snapshot'
 
 export const runtime = 'edge'
 export const dynamic = 'force-dynamic'
@@ -76,6 +77,7 @@ export async function GET(request?: Request) {
 
       send({ type: 'start', platforms: entries.map(([p]) => p) })
       const counts: LoadSample['counts'] = {}
+      const fetched: Partial<Record<Platform, any[]>> = {} // what each platform returned, for the server's copy below
       const pending = new Set(entries.map(([p]) => p))
 
       const settled = Promise.allSettled(
@@ -107,6 +109,7 @@ export async function GET(request?: Request) {
             games = await attachPerPlayerMoveCounts(platform, games)
             checkGames(platform, games)
             counts[platform] = games.length
+            fetched[platform] = games
             send({ type: 'platform', platform, games, error: null })
           } catch (e) {
             send({ type: 'platform', platform, games: [], error: e instanceof Error ? e.message : String(e) })
@@ -126,6 +129,10 @@ export async function GET(request?: Request) {
       for (const platform of pending) {
         send({ type: 'platform', platform, games: [], error: `${platform} timed out` })
       }
+
+      // the server's copy, so places that can't wait for this fetch see the same games on every device
+      // (one batched write, and only for what changed — see lib/platformSnapshot.ts)
+      try { await saveActiveSnapshots(fetched) } catch { /* best-effort */ }
 
       send({ type: 'done', fetchedAt: new Date().toISOString() })
       closed = true

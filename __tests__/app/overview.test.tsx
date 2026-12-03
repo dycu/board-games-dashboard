@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import OverviewPage from '@/app/overview/page'
+import { resetActiveSnapshotCache } from '@/hooks/useActiveSnapshot'
 import { DEFAULT_PREFS, FinishedGame, UserPrefs } from '@/lib/types'
 
 const fg = (id: string, platform: FinishedGame['platform'], gameName: string): FinishedGame => ({
@@ -50,6 +51,7 @@ jest.mock('@/hooks/useAchievements', () => ({
 }))
 
 beforeEach(() => {
+  resetActiveSnapshotCache()
   initialPrefs = DEFAULT_PREFS
   listsForImpl = () => []
   currentGames = games
@@ -240,7 +242,7 @@ describe('OverviewPage Rate button', () => {
   it('is greyed out, and says how it was rated, for a game that already has a rating', async () => {
     global.fetch = jest.fn(async (url: string) => ({
       ok: true,
-      json: async () => (url === '/api/ranking' ? { reactions: { '1': '++', '3': '-' } } : { recent: null }),
+      json: async () => (url === '/api/ranking?only=reactions' ? { reactions: { '1': '++', '3': '-' } } : { recent: null }),
     })) as unknown as typeof fetch
     render(<OverviewPage />)
     const rated = await screen.findByRole('button', { name: 'Rate Pax again' })
@@ -256,10 +258,24 @@ describe('OverviewPage Rate button', () => {
   it('stays clickable, so the rating can be changed', async () => {
     global.fetch = jest.fn(async (url: string) => ({
       ok: true,
-      json: async () => (url === '/api/ranking' ? { reactions: { '1': '+' } } : { recent: null }),
+      json: async () => (url === '/api/ranking?only=reactions' ? { reactions: { '1': '+' } } : { recent: null }),
     })) as unknown as typeof fetch
     render(<OverviewPage />)
     await userEvent.click(await screen.findByRole('button', { name: 'Rate Pax again' }))
     expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument()
+  })
+})
+
+describe('OverviewPage running games', () => {
+  it('counts the games running now from the server\'s copy, not from this browser', async () => {
+    global.fetch = jest.fn(async (url: string) => ({
+      ok: true,
+      json: async () => (url === '/api/games/snapshot'
+        ? { games: [{ id: 'bga:9', platform: 'bga', gameName: 'Pax', gameUrl: 'https://x/9', lastMoveAt: new Date().toISOString(), players: [] }], fetchedAt: new Date().toISOString() }
+        : { recent: null }),
+    })) as unknown as typeof fetch
+    localStorage.setItem('games-cache', JSON.stringify({ data: { games: [], errors: [], fetchedAt: '' }, cachedAt: new Date().toISOString() }))
+    render(<OverviewPage />)
+    expect(await screen.findAllByText(/1 running/)).not.toHaveLength(0)
   })
 })

@@ -1,0 +1,64 @@
+import { kv } from '@vercel/kv'
+import type { Platform } from './types'
+
+// The server's copy of something fetched live from every platform (finished
+// games, active games), kept per platform so every device sees the same data
+// and a platform that failed one round keeps what it had. A live fetch of every
+// platform takes up to ~18 s, too slow for places that only need the data
+// (popups, counts); they read this instead.
+//
+// The database has a monthly budget of commands and bandwidth, so saving is
+// frugal: all the platforms of one fetch go in with one read of their digests and
+// at most one write, and a platform whose data did not change is not written again
+// (only refreshed after REFRESH_AFTER_MS, so "last fetched" stays roughly right).
+interface Stored<T> { items: T[]; at: string }
+
+const DIGEST = '#digest'
+export const REFRESH_AFTER_MS = 30 * 60_000
+// Reading it takes the whole snapshot out of the database, and many requests ask
+// (every dashboard visit, hover card, popup). A warm server instance keeps the
+// last read for this long instead, so the database is read at most once per
+// instance per MEMO_MS however many requests come.
+export const MEMO_MS = 5 * 60_000
+
+export interface PlatformSnapshot<T> {
+  saveMany(byPlatform: Partial<Record<Platform, T[]>>, now?: number): Promise<void>
+  get(): Promise<{ items: T[]; fetchedAt: string | null }>
+}
+
+// FNV-1a: a cheap fingerprint, enough to tell "the same data again" from a change
+function fingerprint(s: string): string {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return (h >>> 0).toString(36) + ':' + s.length
+}
+
+export function platformSnapshot<T>(key: string): PlatformSnapshot<T> {
+  let memo: { at: number; value: { items: T[]; fetchedAt: string | null } } | null = null
+  return {
+    async saveMany(byPlatform, now = Date.now()) {
+      const platforms = Object.keys(byPlatform) as Platform[]
+      if (platforms.length === 0) return
+      const stored = (await kv.hmget<Record<string, string>>(key, ...platforms.map(p => p + DIGEST))) ?? {}
+      const fields: Record<string, unknown> = {}
+      for (const p of platforms) {
+        const items = byPlatform[p] ?? []
+        const print = fingerprint(JSON.stringify(items))
+        const [oldPrint, oldAt] = String(stored[p + DIGEST] ?? '').split('|')
+        const fresh = oldPrint === print && now - Number(oldAt) < REFRESH_AFTER_MS
+        if (fresh) continue
+        fields[p] = { items, at: new Date(now).toISOString() } satisfies Stored<T>
+        fields[p + DIGEST] = `${print}|${now}`
+      }
+      if (Object.keys(fields).length > 0) { await kv.hset(key, fields); memo = null }
+    },
+    async get() {
+      if (memo && Date.now() - memo.at < MEMO_MS) return memo.value
+      const all = (await kv.hgetall<Record<string, Stored<T> | string>>(key)) ?? {}
+      const parts = Object.entries(all).filter(([k]) => !k.endsWith(DIGEST)).map(([, v]) => v as Stored<T>)
+      const value = { items: parts.flatMap(p => p.items), fetchedAt: parts.map(p => p.at).sort().pop() ?? null }
+      memo = { at: Date.now(), value }
+      return value
+    },
+  }
+}

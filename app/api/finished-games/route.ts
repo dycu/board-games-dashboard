@@ -5,7 +5,7 @@ import { withTimeout } from '@/lib/connectors/utils'
 import { attachTurns } from '@/lib/pace/progress'
 import { attachRallyTurns } from '@/lib/rallyPace/progress'
 import { attachEighteenxxTurns } from '@/lib/eighteenxxPace/progress'
-import { savePlatformSnapshot } from '@/lib/finished/snapshot'
+import { saveSnapshots } from '@/lib/finished/snapshot'
 
 export const runtime = 'edge'
 export const dynamic = 'force-dynamic'
@@ -51,6 +51,7 @@ export async function GET(request?: Request) {
       }
 
       send({ type: 'start', platforms: entries.map(([p]) => p) })
+      const fetched: Partial<Record<Platform, any[]>> = {} // what each platform returned, for the server's copy below
       const pending = new Set(entries.map(([p]) => p))
 
       const settled = Promise.allSettled(
@@ -73,8 +74,7 @@ export async function GET(request?: Request) {
             if (platform === 'bga') games = await attachTurns(games)
             if (platform === 'rally') games = await attachRallyTurns(games)
             if (platform === 'eighteenxx') games = await attachEighteenxxTurns(games)
-            // the server's copy, so places that can't wait for this fetch see the same history on every device
-            try { await savePlatformSnapshot(platform, games) } catch { /* best-effort */ }
+            fetched[platform] = games
             send({ type: 'platform', platform, games, error: null })
           } catch (e) {
             send({ type: 'platform', platform, games: [], error: e instanceof Error ? e.message : String(e) })
@@ -92,6 +92,10 @@ export async function GET(request?: Request) {
       for (const platform of pending) {
         send({ type: 'platform', platform, games: [], error: `${platform} timed out` })
       }
+
+      // the server's copy, so places that can't wait for this fetch see the same history on every device
+      // (one batched write, and only for what changed — see lib/platformSnapshot.ts)
+      try { await saveSnapshots(fetched) } catch { /* best-effort */ }
 
       send({ type: 'done', fetchedAt: new Date().toISOString() })
       closed = true

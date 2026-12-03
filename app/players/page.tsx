@@ -8,7 +8,7 @@ import { useBgaPlayTotals } from '@/hooks/useBgaPlayTotals'
 import { playedFrom } from '@/hooks/usePlayedGames'
 import { useRankLookup, RankInfo } from '@/hooks/useRankLookup'
 import RankChip from '@/components/RankChip'
-import { readCache } from '@/hooks/useGamesData'
+import { useActiveSnapshot } from '@/hooks/useActiveSnapshot'
 import { useOpponentsContext } from '@/components/OpponentsProvider'
 import { globalOpponents, gamesWith, playerHref, GlobalOpponent } from '@/lib/opponents/stats'
 import { formatDuration } from '@/lib/connectors/utils'
@@ -257,11 +257,12 @@ function PlayersPageInner() {
   // this detail view is reached dozens of ways (every GameCard/FinishedGameCard
   // name links here), so it stays on the cheap-data-only side of the line
   // medianResponseSeconds/the hover card's games-together count already draw.
+  const activeSnapshot = useActiveSnapshot(showDetail) // asked for only while a player's details are shown
   const activeGames = useMemo(
     () => showDetail
-      ? (readCache()?.data.games ?? []).filter(g => g.platform === platform && g.players.some(p => p.toLowerCase() === name!.toLowerCase()))
+      ? (activeSnapshot ?? []).filter(g => g.platform === platform && g.players.some(p => p.toLowerCase() === name!.toLowerCase()))
       : [],
-    [showDetail, platform, name],
+    [showDetail, activeSnapshot, platform, name],
   )
 
   const platformsPresent = Object.keys(PLATFORM_LABELS) as Platform[] // every site, fixed order

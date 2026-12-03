@@ -14,7 +14,8 @@ async function post(body: object): Promise<void> {
 // Tiers + duel log; `keys` are the playedKey()s of the games to rank. Changes
 // show at once and are saved in the background (reloaded from the server if a
 // save fails).
-export function useRanking(keys: string[]) {
+// `enabled` false: nothing is fetched (a page that only sometimes needs the ranking)
+export function useRanking(keys: string[], enabled = true) {
   const [state, setState] = useState<State | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -23,7 +24,7 @@ export function useRanking(keys: string[]) {
     .then(s => { setState(s); setError(null) })
     .catch(e => setError(e instanceof Error ? e.message : 'Failed to load ranking')), [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { if (enabled) load() }, [load, enabled])
 
   const save = async (optimistic: (s: State) => State, body: object) => {
     setState(prev => (prev ? optimistic(prev) : prev))

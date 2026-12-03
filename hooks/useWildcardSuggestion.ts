@@ -7,7 +7,23 @@ import { aggregatePlayed } from '@/lib/backlog/played'
 import { useRankLookup } from '@/hooks/useRankLookup'
 
 const DISMISS_KEY = 'wildcard-dismissed'
+// The database has a monthly budget, and finding out whether a wildcard is due
+// takes the ranking and the history. So it is looked at once in a while, not on
+// every visit to the dashboard: when it was last checked and not due, nothing is
+// fetched until CHECK_EVERY_MS has passed. (A suggestion that is due keeps showing.)
+const CHECK_KEY = 'wildcard-checked'
+export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 const today = () => new Date().toISOString().slice(0, 10)
+
+function readSkipCheck(now = Date.now()): boolean {
+  try {
+    const c = JSON.parse(localStorage.getItem(CHECK_KEY) ?? 'null') as { at: number; due: boolean } | null
+    return !!c && !c.due && now - c.at < CHECK_EVERY_MS
+  } catch { return false }
+}
+function writeCheck(due: boolean) {
+  try { localStorage.setItem(CHECK_KEY, JSON.stringify({ at: Date.now(), due })) } catch { /* storage unavailable */ }
+}
 
 function readDismissed(): boolean {
   try { return localStorage.getItem(DISMISS_KEY) === today() } catch { return false }
@@ -24,10 +40,12 @@ export function useWildcardSuggestion(candidates: BacklogItem[], exclude?: strin
   dismiss: () => void
 } {
   const [dismissed, setDismissed] = useState(readDismissed)
-  const snapshot = useFinishedSnapshot()
+  const [skipCheck] = useState(() => readSkipCheck())
+  const enabled = !dismissed && !skipCheck && candidates.length >= 2
+  const snapshot = useFinishedSnapshot(enabled)
   const finished = useMemo(() => snapshot ?? [], [snapshot])
   const played = useMemo(() => aggregatePlayed([], finished).filter(g => g.plays > 0), [finished])
-  const { lookup, ready } = useRankLookup(played)
+  const { lookup, ready } = useRankLookup(played, enabled)
 
   const dismiss = useCallback(() => {
     setDismissed(true)
@@ -39,7 +57,9 @@ export function useWildcardSuggestion(candidates: BacklogItem[], exclude?: strin
     const none = { item: null, mode: null, dismiss }
     if (dismissed || !ready || candidates.length < 2) return none
     const recent = [...finished].sort((a, b) => b.completedAt.getTime() - a.completedAt.getTime())
-    if (!wildcardDue(recent.map(g => lookup(g)?.tier))) return none
+    const due = wildcardDue(recent.map(g => lookup(g)?.tier))
+    if (snapshot) writeCheck(due) // answered: don't ask again for a few hours unless it is due
+    if (!due) return none
     const day = today()
     const mode = wildcardModeForDay(day)
     const item = pickWildcard(mode, {
@@ -51,5 +71,5 @@ export function useWildcardSuggestion(candidates: BacklogItem[], exclude?: strin
     return item ? { item, mode, dismiss } : none
     // candidates is covered by ids; lookup changes when the ranking loads
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dismissed, ready, finished, lookup, played, ids, exclude, dismiss])
+  }, [dismissed, ready, finished, snapshot, lookup, played, ids, exclude, dismiss])
 }

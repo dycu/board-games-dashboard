@@ -7,7 +7,7 @@ import { Reaction, REACTIONS, TIER_LABELS, Tier, Duel, bandLabel, RatedGame } fr
 import { Ladder, PlaceSample, standingLadder } from '@/lib/ranking/ladder'
 import PlaceGamesPopup from '@/components/PlaceGamesPopup'
 import { playedKey } from '@/lib/backlog/played'
-import { readCache } from '@/hooks/useGamesData'
+import { useActiveSnapshot } from '@/hooks/useActiveSnapshot'
 import TierBadge from '@/components/TierBadge'
 import { useBacklog } from '@/hooks/useBacklog'
 import { useRankingAttention } from '@/components/RankingAttentionProvider'
@@ -72,18 +72,19 @@ function WaitChart({ samples }: { samples: number[] }) {
 // games on the server; anything unknown falls back to the key's own text
 function useNameOf(): (key: string) => string {
   const finished = useFinishedSnapshot()
+  const active = useActiveSnapshot()
   return useMemo(() => {
     const names = new Map<string, string>()
     const add = (g: { platform: ReviewGame['platform']; gameName: string; gameType?: string }) => names.set(playedKey(g), g.gameType || g.gameName)
     finished?.forEach(add)
-    readCache()?.data.games.forEach(add)
+    active?.forEach(add)
     return (key: string) => {
       const [platform, ...rest] = key.split(':')
       const name = names.get(key) ?? rest.join(':').replace(/\b\w/g, ch => ch.toUpperCase())
       const short = PLATFORM_SHORT_LABELS[platform as keyof typeof PLATFORM_SHORT_LABELS]
       return short ? `${name} · ${short}` : name
     }
-  }, [finished])
+  }, [finished, active])
 }
 
 // Where the game stands right now: its tier, score and place, and the places just

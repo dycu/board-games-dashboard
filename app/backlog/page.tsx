@@ -17,7 +17,7 @@ import RankChip from '@/components/RankChip'
 import { useBgaPlayTotals, totalsOf, BgaPlayTotals } from '@/hooks/useBgaPlayTotals'
 import { useBacklog } from '@/hooks/useBacklog'
 import { useFinishedGamesData } from '@/hooks/useFinishedGamesData'
-import { readCache } from '@/hooks/useGamesData'
+import { useActiveSnapshot } from '@/hooks/useActiveSnapshot'
 import { useAchievements } from '@/hooks/useAchievements'
 import { useAchievementUnlocks } from '@/hooks/useAchievementUnlocks'
 import TopNav from '@/components/TopNav'
@@ -369,13 +369,14 @@ function PlayedPanel({ backlog, sites, finished, bgaTotals, tagFilter }: { backl
   const [finishedOnly, setFinishedOnly] = useState(false)
   const gameTags = useGameTagsContext()
 
+  const active = useActiveSnapshot() // the games running now, from the server: the same on every device
   const played = useMemo(
     () => aggregatePlayed(
-      readCache()?.data.games ?? [],
+      active ?? [],
       finished.data?.games ?? [],
       totalsOf(bgaTotals),
     ),
-    [finished.data, bgaTotals],
+    [active, finished.data, bgaTotals],
   )
 
   const q = filter.trim().toLowerCase()

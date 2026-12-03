@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { FinishedGame, Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { useFinishedGamesData } from '@/hooks/useFinishedGamesData'
-import { readCache } from '@/hooks/useGamesData'
+import { useActiveSnapshot } from '@/hooks/useActiveSnapshot'
 import { useBacklog } from '@/hooks/useBacklog'
 import { useNotes } from '@/hooks/useNotes'
 import { gameStats, gamesOf } from '@/lib/gameStats'
@@ -91,8 +91,9 @@ function GameHistory() {
   const stats = useMemo(() => gameStats(games), [games])
   const paging = usePagination(games, 25, `${platform}|${name}`)
 
-  const running = useMemo(() => (readCache()?.data.games ?? []).filter(g =>
-    g.platform === platform && (g.gameType || g.gameName).toLowerCase() === name.toLowerCase()), [platform, name])
+  const activeGames = useActiveSnapshot() // running now, from the server: the same on every device
+  const running = useMemo(() => (activeGames ?? []).filter(g =>
+    g.platform === platform && (g.gameType || g.gameName).toLowerCase() === name.toLowerCase()), [activeGames, platform, name])
 
   // GameLink above only opens an existing game (BGA's panel, or elsewhere the
   // most recent table) — some platforms (Rally among them) have no such page

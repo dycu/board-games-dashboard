@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isReaction } from '@/lib/ranking/rating'
-import { getRanking, setReaction, setTier, setDismissed, addDuel, addDuels, undoDuels, resetGame, isTier } from '@/lib/ranking/store'
+import { getRanking, getReactions, setReaction, setTier, setDismissed, addDuel, addDuels, undoDuels, resetGame, isTier } from '@/lib/ranking/store'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    // ?only=reactions: what was said about each play, without the whole ranking (a fraction of the data)
+    if (req.nextUrl.searchParams.get('only') === 'reactions') return NextResponse.json({ reactions: await getReactions() })
     return NextResponse.json(await getRanking())
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 })
