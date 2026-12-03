@@ -145,13 +145,57 @@ export function rate(keys: string[], duels: Duel[], tiers: Record<string, Tier>)
   const unduelled = (r: { duels: number }) => (r.duels > 0 ? 0 : 1)
   rated.sort((x, y) => tierValue(x.key) - tierValue(y.key) || unduelled(x) - unduelled(y) || y.rating - x.rating || x.key.localeCompare(y.key))
   const n = rated.length
-  return rated.map((r, i) => ({
-    ...r,
-    ...(tiers[r.key] && { tier: tiers[r.key] }),
-    confidence: confidenceOf(r.duels),
-    rank: i + 1,
-    score: n === 1 ? 5.5 : Math.round((1 + 9 * (1 - i / (n - 1))) * 10) / 10,
-  }))
+  const ranked = rated.map((r, i) => ({ ...r, ...(tiers[r.key] && { tier: tiers[r.key] }), rank: i + 1 }))
+  // The score says how high a game stands, not just which place it holds: it is
+  // taken from the middle of the places the game could fill (see rankRanges), so
+  // games too close to tell apart share a score, and scores differ only where
+  // the order is backed by the duels. It never rises going down the list.
+  const ranges = rankRanges(ranked)
+  let floor = 0
+  return ranked.map(r => {
+    const range = ranges.get(r.key)
+    const standing = Math.max(floor, range ? (range.best + range.worst) / 2 : r.rank)
+    floor = standing
+    return {
+      ...r,
+      confidence: confidenceOf(r.duels),
+      score: n === 1 ? 5.5 : Math.round((1 + 9 * (1 - (standing - 1) / (n - 1))) * 10) / 10,
+    }
+  })
+}
+
+// How sure a place is. Two games in the same tier can't be told apart when their
+// ratings differ by less than NOISE_Z standard errors of that difference (about
+// one sigma at 1): their order is a coin flip that one more duel can reverse.
+// A game's range is the places it could fill without passing a game that is
+// clearly above or below it. Tiers always rank above one another, so they are
+// never mixed, and a game with no duels yet has no range (it only has its tier).
+export const NOISE_Z = 1
+
+export interface RankRange { best: number; worst: number }
+
+export function rankRanges(ranked: { key: string; tier?: Tier; rank: number; rating: number; se: number; duels: number }[]): Map<string, RankRange> {
+  const out = new Map<string, RankRange>()
+  const byTier = new Map<string, typeof ranked>()
+  for (const r of ranked) {
+    if (r.duels <= 0) continue
+    const t = r.tier ?? 'none'
+    if (!byTier.has(t)) byTier.set(t, [])
+    byTier.get(t)!.push(r)
+  }
+  for (const group of byTier.values()) {
+    for (const i of group) {
+      let above = 0, below = 0
+      for (const j of group) {
+        if (j === i) continue
+        if (Math.abs(j.rating - i.rating) > NOISE_Z * Math.sqrt(i.se ** 2 + j.se ** 2)) continue
+        if (j.rank < i.rank) above++
+        else below++
+      }
+      out.set(i.key, { best: i.rank - above, worst: i.rank + below })
+    }
+  }
+  return out
 }
 
 // Forgets everything said about one game, so it can be placed afresh after

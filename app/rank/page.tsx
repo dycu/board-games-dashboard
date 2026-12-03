@@ -708,7 +708,7 @@ export default function RankPage() {
                   {r.tier && <TierBadge tier={r.tier} gameName={name(r.key)} onChange={t => ranking.setTier(r.key, t)} />}
                   {r.duels === 0 && <span className="text-[11px] text-[var(--text-tertiary)]" title="Placed at the bottom of its tier until it has a duel">no duels yet</span>}
                   <span className="text-xs text-[var(--text-tertiary)]" title={`${r.duels} duels`}>{CONFIDENCE_DOTS[r.confidence]}</span>
-                  <span className="w-10 text-right font-medium text-[var(--text-primary)]">{r.score.toFixed(1)}</span>
+                  <span className="w-10 text-right font-medium text-[var(--text-primary)]" title="Games whose order the duels can't separate share a score; it differs only where the order is backed by results">{r.score.toFixed(1)}</span>
                   {confirmReset === r.key ? (
                     <span className="flex gap-1 text-xs">
                       <button className="px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-primary)]" onClick={() => { ranking.resetGame(r.key); setConfirmReset(null) }}>Forget its duels</button>

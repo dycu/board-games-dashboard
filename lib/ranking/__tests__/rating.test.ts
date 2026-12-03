@@ -7,7 +7,7 @@ describe('rate', () => {
     expect(rate(keys, [], {})).toEqual([])
   })
 
-  it('orders games by duel wins and spreads scores from 10 down to 1', () => {
+  it('orders games by duel wins; with so few duels nobody is clearly on top, so scores stay near the middle', () => {
     const duels: Duel[] = [
       { a: 'a', b: 'b', winner: 'a' },
       { a: 'b', b: 'c', winner: 'b' },
@@ -16,9 +16,11 @@ describe('rate', () => {
     ]
     const r = rate(keys, duels, {})
     expect(r.map(x => x.key)).toEqual(['a', 'b', 'c', 'd'])
-    expect(r[0].score).toBe(10)
-    expect(r[3].score).toBe(1)
     expect(r.map(x => x.rank)).toEqual([1, 2, 3, 4])
+    // never higher further down the list, always on the 1-10 scale
+    for (let i = 1; i < r.length; i++) expect(r[i].score).toBeLessThanOrEqual(r[i - 1].score)
+    for (const g of r) { expect(g.score).toBeGreaterThanOrEqual(1); expect(g.score).toBeLessThanOrEqual(10) }
+    expect(r[0].score).toBeGreaterThan(r[3].score)
   })
 
   it('a tie keeps two otherwise equal games level', () => {
@@ -334,5 +336,36 @@ describe('games with no duels yet', () => {
     const duels = [real('a', 'b'), real('b', 'c'), real('a', 'c')]
     const out = reactionOutcome('c', '+', duels, tiers, 'bga:9')
     expect(out.duel?.b).toBe('b')
+  })
+})
+
+describe('score follows how sure the order is', () => {
+  const real = (x: string, y: string): Duel => ({ a: x, b: y, winner: x })
+  const many = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+  const great: Record<string, Tier> = Object.fromEntries(many.map(k => [k, 'great' as Tier]))
+
+  it('a clear leader and a clear last keep the ends of the scale', () => {
+    const duels: Duel[] = []
+    for (let r = 0; r < 6; r++) for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) duels.push(real(many[i], many[j]))
+    const r = rate(many, duels, great)
+    expect(r[0].score).toBe(10)
+    expect(r[7].score).toBe(1)
+  })
+
+  it('games that cannot be told apart share (nearly) one score instead of a step per place', () => {
+    // b..h are level with each other; a beats them all
+    const duels: Duel[] = []
+    for (let r = 0; r < 6; r++) for (const k of many.slice(1)) duels.push(real('a', k))
+    for (let r = 0; r < 2; r++) for (let i = 1; i < 8; i++) for (let j = i + 1; j < 8; j++) { duels.push(real(many[i], many[j])); duels.push(real(many[j], many[i])) }
+    const r = rate(many, duels, great)
+    const crowd = r.filter(x => x.key !== 'a').map(x => x.score)
+    const stepIfPlaced = 9 / 7 // the old scale: ~1.3 points per place
+    expect(Math.max(...crowd) - Math.min(...crowd)).toBeLessThan(stepIfPlaced * 4) // far less than the 6 places it spans
+    expect(r[0].score).toBeGreaterThan(Math.max(...crowd))
+  })
+
+  it('games with no duels keep a score from their own place', () => {
+    const r = rate(['a', 'b', 'c'], [], { a: 'great', b: 'great', c: 'great' })
+    expect(r.map(x => x.score)).toEqual([10, 5.5, 1])
   })
 })
