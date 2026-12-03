@@ -1,5 +1,5 @@
 import { Duel, Tier } from '../rating'
-import { recentMoves } from '../moves'
+import { recentMoves, TierChange } from '../moves'
 
 const keys = ['a', 'b', 'c', 'd']
 const tiers: Record<string, Tier> = Object.fromEntries(keys.map(k => [k, 'great' as Tier]))
@@ -49,5 +49,45 @@ describe('recentMoves', () => {
   it('keeps only the latest `limit` answers', () => {
     const duels = [win('a', 'b'), win('b', 'c'), win('c', 'd'), win('d', 'a')]
     expect(recentMoves(keys, duels, tiers, 2)).toHaveLength(2)
+  })
+})
+
+describe('recentMoves with tier changes', () => {
+  const ch = (key: string, from: Tier | null, to: Tier | null, after: number): TierChange => ({ key, from, to, after, at: 1_000 })
+
+  it('shows a tier change between the duels it happened between, with the move it caused', () => {
+    // a beat b, then c was moved from good up to great, then c beat d
+    const duels = [win('a', 'b'), win('c', 'd')]
+    const t: Record<string, Tier> = { a: 'great', b: 'great', c: 'great', d: 'good' }
+    const moves = recentMoves(keys, duels, t, 8, [ch('c', 'good', 'great', 1)])
+    expect(moves.map(m => m.kind)).toEqual(['duel', 'tier', 'duel'])
+    const tierMove = moves[1]
+    expect(tierMove.tierChange).toEqual({ from: 'good', to: 'great' })
+    const c = tierMove.games.find(g => g.key === 'c')!
+    expect(c.tier).toBe('great')
+    expect(c.rankChange).toBeGreaterThan(0) // up a tier is up the list
+  })
+
+  it('shows each game in a duel with the tier it had then, not today\'s', () => {
+    const duels = [win('c', 'd'), win('a', 'b')]
+    // c is good when it beats d, and only moved to great afterwards
+    const t: Record<string, Tier> = { a: 'great', b: 'great', c: 'great', d: 'good' }
+    const moves = recentMoves(keys, duels, t, 8, [ch('c', 'good', 'great', 2)])
+    const cDuel = moves.find(m => m.kind === 'duel' && m.winner === 'c')!
+    expect(cDuel.games.find(g => g.key === 'c')!.tier).toBe('good')
+  })
+
+  it('handles a first placement and a removed tier, and ignores a log that disagrees', () => {
+    const t: Record<string, Tier> = { a: 'great', b: 'great', c: 'great' }
+    const [removed, placed] = recentMoves(keys, [], t, 8, [ch('a', null, 'great', 0), ch('b', 'good', null, 0)])
+    expect(placed.tierChange).toEqual({ from: null, to: 'great' })
+    expect(removed.tierChange).toEqual({ from: 'good', to: null })
+    // 'b' has no tier today: the removal is consistent; a log entry that does not match the tiers is skipped, not fatal
+    expect(() => recentMoves(keys, [], t, 8, [ch('c', 'okay', 'good', 0)])).not.toThrow()
+  })
+
+  it('puts a tier change after the end when the duels it followed were undone', () => {
+    const moves = recentMoves(keys, [win('a', 'b')], { a: 'great', b: 'great', c: 'great' }, 8, [ch('c', 'good', 'great', 5)])
+    expect(moves.map(m => m.kind)).toEqual(['tier', 'duel'])
   })
 })

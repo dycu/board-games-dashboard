@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Duel, RatedGame, Tier, rate, withoutGame } from '@/lib/ranking/rating'
 import type { DismissedMap } from '@/lib/ranking/suggest'
+import type { TierChange } from '@/lib/ranking/moves'
 
-interface State { tiers: Record<string, Tier>; duels: Duel[]; dismissed: DismissedMap }
+interface State { tiers: Record<string, Tier>; duels: Duel[]; dismissed: DismissedMap; tierLog: TierChange[] }
 
 async function post(body: object): Promise<void> {
   const res = await fetch('/api/ranking', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
@@ -18,7 +19,7 @@ export function useRanking(keys: string[]) {
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(() => fetch('/api/ranking')
-    .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? `Server error ${r.status}`); return { tiers: j.tiers ?? {}, duels: j.duels ?? [], dismissed: j.dismissed ?? {} } as State })
+    .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? `Server error ${r.status}`); return { tiers: j.tiers ?? {}, duels: j.duels ?? [], dismissed: j.dismissed ?? {}, tierLog: j.tierLog ?? [] } as State })
     .then(s => { setState(s); setError(null) })
     .catch(e => setError(e instanceof Error ? e.message : 'Failed to load ranking')), [])
 
@@ -31,8 +32,11 @@ export function useRanking(keys: string[]) {
 
   const setTier = (key: string, tier: Tier | null) => save(s => {
     const tiers = { ...s.tiers }
+    const from = tiers[key] ?? null
     if (tier) tiers[key] = tier; else delete tiers[key]
-    return { ...s, tiers }
+    // the server logs the change too; this keeps the history current until the next load
+    const tierLog = from === tier ? s.tierLog : [...s.tierLog, { key, from, to: tier, after: s.duels.length, at: Date.now() }]
+    return { ...s, tiers, tierLog }
   }, { action: 'tier', key, tier })
 
   const duel = (a: string, b: string, winner: string | null) =>
@@ -42,10 +46,13 @@ export function useRanking(keys: string[]) {
   // the tier pass and the next duels re-place it
   const resetGame = (key: string) => save(s => {
     const tiers = { ...s.tiers }
+    const from = tiers[key] ?? null
     delete tiers[key]
     const dismissed = { ...s.dismissed }
     delete dismissed[key]
-    return { tiers, dismissed, duels: withoutGame(s.duels, key) }
+    const duels = withoutGame(s.duels, key)
+    const tierLog = from === null ? s.tierLog : [...s.tierLog, { key, from, to: null, after: duels.length, at: Date.now() }]
+    return { tiers, dismissed, duels, tierLog }
   }, { action: 'reset', key })
 
   // "Not now" on a suggested move: raised again only after more duels (see suggest.ts)

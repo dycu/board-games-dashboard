@@ -7,6 +7,7 @@ import { suggestMoves, testCandidates, moveStatus, boundaryPair, Suggestion } fr
 import { usePlayedGames } from '@/hooks/usePlayedGames'
 import { useRanking } from '@/hooks/useRanking'
 import { recentMoves, MoveEvent, MovedGame } from '@/lib/ranking/moves'
+import { formatTimeAgo } from '@/lib/connectors/utils'
 import { tierReliability, reliabilityLabel, TIER_TARGET } from '@/lib/ranking/reliability'
 import TopNav from '@/components/TopNav'
 import TierBadge from '@/components/TierBadge'
@@ -58,6 +59,14 @@ function reasonText(s: Suggestion, name: (k: string) => string): string {
 }
 
 function moveTitle(m: MoveEvent, name: (k: string) => string): string {
+  if (m.kind === 'tier' && m.tierChange) {
+    const { from, to } = m.tierChange
+    const when = m.at ? ` · ${formatTimeAgo(new Date(m.at))}` : ''
+    const what = to === null ? `tier removed (was ${TIER_LABELS[from!]})`
+      : from === null ? `placed in ${TIER_LABELS[to]}`
+        : `${TIERS.indexOf(to) < TIERS.indexOf(from) ? 'moved up' : 'moved down'} from ${TIER_LABELS[from]} to ${TIER_LABELS[to]}`
+    return `${name(m.winner!)}: ${what}${when}`
+  }
   const others = m.others.map(name).join(', ')
   if (m.kind === 'nudge') return `Nudge after a play: ${name(m.winner!)} (set against ${others})`
   if (m.kind === 'tie') return `Tie: ${name(m.winner!)} and ${others}`
@@ -184,9 +193,9 @@ export default function RankPage() {
   const deferredDuels = useDeferredValue(ranking.state?.duels)
   // What the latest answers did to the order: who moved, by how many places and how much score
   const moves = useMemo(
-    () => (deferredDuels && deferredDuels.length > 0 ? recentMoves(keys, deferredDuels, tiers, 8) : []),
+    () => (deferredDuels && (deferredDuels.length > 0 || (ranking.state?.tierLog.length ?? 0) > 0) ? recentMoves(keys, deferredDuels, tiers, 8, ranking.state?.tierLog) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [keySig, tiers, deferredDuels],
+    [keySig, tiers, deferredDuels, ranking.state?.tierLog],
   )
 
   const tierStats = useMemo(() => {
@@ -508,7 +517,7 @@ export default function RankPage() {
                           <li key={i} className="rounded-lg bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--text-secondary)]">
                             <p className="mb-1">{moveTitle(m, name)}</p>
                             <div className="flex flex-wrap gap-x-4 gap-y-0.5">
-                              {m.games.map(g => <MovedGameLine key={g.key} g={g} name={name(g.key)} tier={tiers[g.key]} />)}
+                              {m.games.map(g => <MovedGameLine key={g.key} g={g} name={name(g.key)} tier={g.tier} />)}
                             </div>
                           </li>
                         ))}

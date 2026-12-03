@@ -75,10 +75,15 @@ function fit(keys: string[], duels: Duel[], tiers: Record<string, Tier>): Fit {
   for (const d of live) {
     const w = d.w ?? 1
     const credit = (k: string, v: number) => wins.set(k, wins.get(k)! + v * w)
+    // A nudge after a play (it has a `ref`) says something about one game only: `a`,
+    // the nudged one. `b` is just the yardstick it is measured against, so it is not
+    // credited, and not counted as having met `a`, or it would sink for a duel
+    // it never played.
+    const oneSided = !!d.ref
     if (d.winner === d.a) credit(d.a, 1)
-    else if (d.winner === d.b) credit(d.b, 1)
-    else { credit(d.a, 0.5); credit(d.b, 0.5) }
-    for (const [x, y] of [[d.a, d.b], [d.b, d.a]]) {
+    else if (d.winner === d.b) { if (!oneSided) credit(d.b, 1) }
+    else { credit(d.a, 0.5); if (!oneSided) credit(d.b, 0.5) }
+    for (const [x, y] of oneSided ? [[d.a, d.b]] : [[d.a, d.b], [d.b, d.a]]) {
       nDuels.set(x, nDuels.get(x)! + w)
       pairs.get(x)!.set(y, (pairs.get(x)!.get(y) ?? 0) + w)
     }

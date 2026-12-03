@@ -272,3 +272,32 @@ describe('re-checking a nudged game', () => {
     })
   })
 })
+
+describe('a nudge is about one game only', () => {
+  const ks = ['a', 'b', 'c', 'd', 'e', 'f']
+  const tiers: Record<string, Tier> = Object.fromEntries(ks.map(k => [k, 'great' as Tier]))
+  const real = (x: string, y: string): Duel => ({ a: x, b: y, winner: x })
+  const base: Duel[] = [real('a', 'b'), real('b', 'c'), real('c', 'd'), real('d', 'e'), real('e', 'f'), real('a', 'c'), real('c', 'e')]
+  const nudge: Duel = { a: 'e', b: 'c', winner: 'e', w: 1, ref: 'bga:9' }
+  const ranks = (d: Duel[]) => Object.fromEntries(rate(ks, d, tiers).map(r => [r.key, r]))
+
+  it('lifts the nudged game', () => {
+    expect(ranks([...base, nudge]).e.rating).toBeGreaterThan(ranks(base).e.rating)
+  })
+
+  it('leaves the game it was set against exactly where it was, and its duel count', () => {
+    const before = ranks(base), after = ranks([...base, nudge])
+    expect(after.c.duels).toBe(before.c.duels)
+    // the neighbour keeps its place relative to every game that was not nudged
+    const others = ['a', 'b', 'c', 'd', 'f']
+    const order = (r: typeof before) => [...others].sort((x, y) => r[y].rating - r[x].rating)
+    expect(order(after)).toEqual(order(before))
+  })
+
+  it('a nudge that lowers a game (it loses to the one below) lowers only that game', () => {
+    const down: Duel = { a: 'b', b: 'c', winner: 'c', w: 0.5, ref: 'bga:9' }
+    const before = ranks(base), after = ranks([...base, down])
+    expect(after.b.rating).toBeLessThan(before.b.rating)
+    expect(after.c.duels).toBe(before.c.duels)
+  })
+})

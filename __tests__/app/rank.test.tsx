@@ -4,7 +4,7 @@ import RankPage from '@/app/rank/page'
 
 type Played = { platform: string; gameName: string; gameUrl: string; plays: number; playingNow: number; lastPlayedAt: Date | null }
 let played: Played[] = []
-let serverState: { tiers: Record<string, string>; duels: unknown[]; dismissed?: Record<string, unknown> } = { tiers: {}, duels: [] }
+let serverState: { tiers: Record<string, string>; duels: unknown[]; dismissed?: Record<string, unknown>; tierLog?: unknown[] } = { tiers: {}, duels: [] }
 let posts: Record<string, unknown>[] = []
 // counts how often a boundary pair is drawn, to catch a pair being re-drawn more than once per answer
 jest.mock('@/lib/ranking/suggest', () => {
@@ -508,6 +508,21 @@ describe('Rank page: recent moves', () => {
     const rows = within(moves).getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent('Charlie') // newest first
     expect(within(rows[0]).getAllByTestId('moved-game')).toHaveLength(2)
+  })
+
+  it('shows a logged tier change in the history', async () => {
+    serverState.tiers['bga:bravo'] = 'great'
+    serverState.tierLog = [{ key: 'bga:bravo', from: 'good', to: 'great', after: 0, at: Date.now() }]
+    render(<RankPage />)
+    const moves = await screen.findByTestId('recent-moves')
+    expect(moves).toHaveTextContent('Bravo: moved up from Good to Great')
+  })
+
+  it('adds a tier change made from the table to the history right away', async () => {
+    render(<RankPage />)
+    expect(screen.queryByTestId('recent-moves')).toBeNull()
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Tier of Charlie' }), 'Good')
+    expect(await screen.findByTestId('recent-moves')).toHaveTextContent('Charlie: moved down from Great to Good')
   })
 
   it('shows each game\'s tier next to it', async () => {

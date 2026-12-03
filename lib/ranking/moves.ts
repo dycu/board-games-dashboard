@@ -1,15 +1,21 @@
 import { Duel, Tier, rate } from './rating'
 
-// What the latest answers did to the ranking: for each answer, which games it
-// involved and how far each moved. The log holds no answer boundaries or times,
-// so answers are read back from it: a nudge after a play is one, a tie is one,
-// and a run of duels with the same winner (a best-of-4 pick is up to three)
-// is one. Positions are recomputed from the log as it stood before and after
-// each answer, with today's tiers — a tier change is not in the log, so it
-// is not shown as a move.
+// What the latest answers did to the ranking: for each answer or tier change,
+// which games it involved and how far each moved. The log holds no answer
+// boundaries or times, so answers are read back from it: a nudge after a play
+// is one, a tie is one, and a run of duels with the same winner (a best-of-4
+// pick is up to three) is one. A tier change comes from the tier log, which
+// says between which duels it happened. Positions are recomputed from the
+// duels (and the tiers) as they stood before and after each step, so an undo
+// changes the list too.
+
+// A change of a game's tier. `after` = how many duels the log held at the time
+export interface TierChange { key: string; from: Tier | null; to: Tier | null; after: number; at: number }
+
 export interface MovedGame {
   key: string
-  rankBefore: number | null // null = not ranked yet before this answer
+  tier?: Tier // its tier right after this step
+  rankBefore: number | null // null = not ranked yet before this step
   rankAfter: number
   scoreBefore: number | null
   scoreAfter: number
@@ -18,18 +24,20 @@ export interface MovedGame {
 }
 
 export interface MoveEvent {
-  kind: 'duel' | 'tie' | 'nudge'
-  winner?: string // duel: the pick; nudge: the nudged game
+  kind: 'duel' | 'tie' | 'nudge' | 'tier'
+  winner?: string // duel: the pick; nudge / tier: the game; tie: one of the two
   others: string[] // duel: who it beat; tie: the other game; nudge: the neighbour it was set against
+  tierChange?: { from: Tier | null; to: Tier | null } // kind 'tier'
+  at?: number // kind 'tier': when (ms)
   games: MovedGame[] // every involved game, moved or not
 }
 
 export const GROUP_RUN = 3
 
-interface Span { start: number; end: number }
+type Item = { kind: 'duels'; start: number; end: number } | { kind: 'tier'; change: TierChange }
 
-function spans(duels: Duel[]): Span[] {
-  const out: Span[] = []
+function spans(duels: Duel[]): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = []
   for (let i = 0; i < duels.length; i++) {
     const d = duels[i]
     const prev = out[out.length - 1]
@@ -41,28 +49,73 @@ function spans(duels: Duel[]): Span[] {
   return out
 }
 
-export function recentMoves(keys: string[], duels: Duel[], tiers: Record<string, Tier>, limit = 8): MoveEvent[] {
-  const recent = spans(duels).slice(-limit)
-  if (recent.length === 0) return []
-  const at = new Map<number, Map<string, { rank: number; score: number }>>()
-  const state = (n: number) => {
-    let s = at.get(n)
+// Duel runs and tier changes in the order they happened. A tier change sits
+// before the first duel run that starts at or after its `after`; when duels
+// were undone since, it goes to the end.
+function timeline(duels: Duel[], tierLog: TierChange[]): Item[] {
+  const items: Item[] = []
+  let t = 0
+  for (const s of spans(duels)) {
+    while (t < tierLog.length && Math.min(tierLog[t].after, duels.length) <= s.start) items.push({ kind: 'tier', change: tierLog[t++] })
+    items.push({ kind: 'duels', ...s })
+  }
+  while (t < tierLog.length) items.push({ kind: 'tier', change: tierLog[t++] })
+  return items
+}
+
+export function recentMoves(keys: string[], duels: Duel[], tiers: Record<string, Tier>, limit = 8, tierLog: TierChange[] = []): MoveEvent[] {
+  const items = timeline(duels, tierLog)
+  if (items.length === 0) return []
+
+  // Tiers before the first logged change: today's, with the log taken back
+  const snapshots: Record<string, Tier>[] = []
+  const initial = { ...tiers }
+  for (let i = tierLog.length - 1; i >= 0; i--) {
+    const c = tierLog[i]
+    if (initial[c.key] !== c.to) continue // the log and the tiers disagree: leave it
+    if (c.from === null) delete initial[c.key]
+    else initial[c.key] = c.from
+  }
+  snapshots.push(initial)
+  for (const c of tierLog) {
+    const next = { ...snapshots[snapshots.length - 1] }
+    if (c.to === null) delete next[c.key]
+    else next[c.key] = c.to
+    snapshots.push(next)
+  }
+
+  const cache = new Map<string, Map<string, { rank: number; score: number }>>()
+  const state = (n: number, v: number) => {
+    const id = `${n}:${v}`
+    let s = cache.get(id)
     if (!s) {
-      s = new Map(rate(keys, duels.slice(0, n), tiers).map(r => [r.key, { rank: r.rank, score: r.score }]))
-      at.set(n, s)
+      s = new Map(rate(keys, duels.slice(0, n), snapshots[v]).map(r => [r.key, { rank: r.rank, score: r.score }]))
+      cache.set(id, s)
     }
     return s
   }
+
   const events: MoveEvent[] = []
-  for (const { start, end } of recent) {
-    const group = duels.slice(start, end)
-    const first = group[0]
+  let n = 0, v = 0
+  const firstShown = Math.max(0, items.length - limit)
+  items.forEach((item, idx) => {
+    const n0 = n, v0 = v
+    if (item.kind === 'duels') n = item.end
+    else v++
+    if (idx < firstShown) return
+
     let event: Omit<MoveEvent, 'games'>
-    if (first.ref) event = { kind: 'nudge', winner: first.a, others: [first.b] }
-    else if (first.winner === null) event = { kind: 'tie', others: [first.b], winner: first.a }
-    else event = { kind: 'duel', winner: first.winner, others: group.map(d => (d.winner === d.a ? d.b : d.a)) }
+    if (item.kind === 'tier') {
+      event = { kind: 'tier', winner: item.change.key, others: [], tierChange: { from: item.change.from, to: item.change.to }, at: item.change.at }
+    } else {
+      const group = duels.slice(item.start, item.end)
+      const first = group[0]
+      if (first.ref) event = { kind: 'nudge', winner: first.a, others: [first.b] }
+      else if (first.winner === null) event = { kind: 'tie', others: [first.b], winner: first.a }
+      else event = { kind: 'duel', winner: first.winner, others: group.map(d => (d.winner === d.a ? d.b : d.a)) }
+    }
     const involved = [...new Set([event.winner!, ...event.others])]
-    const before = state(start), after = state(end)
+    const before = state(n0, v0), after = state(n, v)
     const games: MovedGame[] = []
     for (const key of involved) {
       const a = after.get(key)
@@ -70,6 +123,7 @@ export function recentMoves(keys: string[], duels: Duel[], tiers: Record<string,
       const b = before.get(key)
       games.push({
         key,
+        ...(snapshots[v][key] && { tier: snapshots[v][key] }),
         rankBefore: b?.rank ?? null,
         rankAfter: a.rank,
         scoreBefore: b?.score ?? null,
@@ -79,6 +133,6 @@ export function recentMoves(keys: string[], duels: Duel[], tiers: Record<string,
       })
     }
     events.push({ ...event, games })
-  }
+  })
   return events.reverse() // newest first
 }
