@@ -509,4 +509,64 @@ describe('Rank page: recent moves', () => {
     expect(rows[0]).toHaveTextContent('Charlie') // newest first
     expect(within(rows[0]).getAllByTestId('moved-game')).toHaveLength(2)
   })
+
+  it('shows each game\'s tier next to it', async () => {
+    serverState.tiers['bga:bravo'] = 'okay'
+    serverState.duels = [{ a: 'bga:alpha', b: 'bga:bravo', winner: 'bga:alpha' }]
+    render(<RankPage />)
+    const moves = await screen.findByTestId('recent-moves')
+    const [alpha, bravo] = within(moves).getAllByTestId('moved-game')
+    expect(alpha).toHaveTextContent('Great')
+    expect(bravo).toHaveTextContent('Okay')
+  })
+})
+
+describe('Rank page: find a game in the ranking', () => {
+  const names = Array.from({ length: 60 }, (_, i) => `Game ${String(i).padStart(2, '0')}`)
+  const key = (n: string) => `bga:${n.toLowerCase()}`
+  beforeEach(() => {
+    played = names.map(game)
+    serverState = { tiers: Object.fromEntries(names.map((n, i) => [key(n), i < 30 ? 'great' : 'good'])), duels: [] }
+    window.HTMLElement.prototype.scrollIntoView = jest.fn()
+  })
+  it('does not filter: every game of the page stays listed', async () => {
+    render(<RankPage />)
+    const box = await screen.findByLabelText('Find a game in the ranking')
+    const before = rows().filter(t => /Game \d\d/.test(t)).length
+    await userEvent.type(box, 'Game 07')
+    expect(rows().filter(t => /Game \d\d/.test(t)).length).toBe(before)
+  })
+
+  it('goes to a game on another page, scrolls to it and highlights it', async () => {
+    render(<RankPage />)
+    const box = await screen.findByLabelText('Find a game in the ranking')
+    expect(rows().join('')).not.toContain('Game 55') // page 2
+    await userEvent.type(box, 'Game 55')
+    await waitFor(() => expect(document.querySelector('[data-highlighted]')).toHaveTextContent('Game 55'))
+    await waitFor(() => expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalled())
+  })
+
+  it('finds a game hidden by the tier filter by switching it to All', async () => {
+    render(<RankPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Great 30' }))
+    await userEvent.type(screen.getByLabelText('Find a game in the ranking'), 'Game 45')
+    await waitFor(() => expect(document.querySelector('[data-highlighted]')).toHaveTextContent('Game 45'))
+    expect(screen.getByRole('button', { name: 'All 60' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('Enter moves to the next match and says so', async () => {
+    render(<RankPage />)
+    const box = await screen.findByLabelText('Find a game in the ranking')
+    await userEvent.type(box, 'Game 1')
+    expect(screen.getByTestId('search-count')).toHaveTextContent('1 of 10')
+    await userEvent.type(box, '{Enter}')
+    expect(screen.getByTestId('search-count')).toHaveTextContent('2 of 10')
+    await waitFor(() => expect(document.querySelector('[data-highlighted]')).toHaveTextContent('Game 11'))
+  })
+
+  it('says when nothing matches', async () => {
+    render(<RankPage />)
+    await userEvent.type(await screen.findByLabelText('Find a game in the ranking'), 'zzz')
+    expect(screen.getByTestId('search-count')).toHaveTextContent('no match')
+  })
 })

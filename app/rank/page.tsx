@@ -16,6 +16,7 @@ import Pagination, { usePagination } from '@/components/Pagination'
 const FIRST_TIERS: Tier[] = TIERS
 const CONFIDENCE_DOTS = { low: '●○○', medium: '●●○', high: '●●●' } as const
 const GROUP_SIZE = 4
+const RANK_PAGE_SIZE = 50
 const PREFS_KEY = 'rank-duel-prefs'
 
 const btn = 'text-sm px-4 py-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-muted-hover)] transition-colors disabled:opacity-40'
@@ -64,12 +65,13 @@ function moveTitle(m: MoveEvent, name: (k: string) => string): string {
 }
 
 // "Echo ▲2 · ★ 6.4 → 8.2": places gained or lost and the score before and after
-function MovedGameLine({ g, name }: { g: MovedGame; name: string }) {
+function MovedGameLine({ g, name, tier }: { g: MovedGame; name: string; tier?: Tier }) {
   const arrow = g.rankChange > 0 ? '▲' : g.rankChange < 0 ? '▼' : '•'
   const color = g.rankChange > 0 ? 'text-green-600' : g.rankChange < 0 ? 'text-red-500' : 'text-[var(--text-tertiary)]'
   return (
     <span className="whitespace-nowrap" data-testid="moved-game">
       <b className="text-[var(--text-primary)]">{name}</b>{' '}
+      {tier && <><TierBadge tier={tier} />{' '}</>}
       <span className={color}>{g.rankBefore === null ? 'new' : g.rankChange === 0 ? 'no move' : `${arrow}${Math.abs(g.rankChange)}`}</span>
       {' · '}
       {g.scoreBefore === null || g.scoreBefore === g.scoreAfter ? `★ ${g.scoreAfter.toFixed(1)}` : `★ ${g.scoreBefore.toFixed(1)} → ${g.scoreAfter.toFixed(1)}`}
@@ -266,9 +268,43 @@ export default function RankPage() {
   }
 
   const shown = useMemo(() => (tierFilter === 'all' ? ranking.rated : ranking.rated.filter(r => r.tier === tierFilter)), [ranking.rated, tierFilter])
-  const paging = usePagination(shown, 50, tierFilter)
+  const paging = usePagination(shown, RANK_PAGE_SIZE, tierFilter)
 
   const name = (k: string) => byKey.get(k)?.gameName ?? k
+
+  // Search in the ranking: jumps to the game (its page, scrolled into view,
+  // highlighted) instead of filtering, so it is found in place among the others
+  const [search, setSearch] = useState('')
+  const [matchIdx, setMatchIdx] = useState(0)
+  const [target, setTarget] = useState<{ key: string; n: number } | null>(null) // a game to bring into view (n: asked again for the same game)
+  const scrolledRef = useRef(0) // the last n scrolled to
+  const [highlight, setHighlight] = useState<string | null>(null)
+  const rowRefs = useRef(new Map<string, HTMLLIElement>())
+  const matches = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return []
+    return ranking.rated.filter(r => name(r.key).toLowerCase().includes(q)).map(r => r.key)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, ranking.rated, byKey])
+  const goTo = (key: string | undefined) => {
+    if (!key) { setHighlight(null); return }
+    const g = ranking.rated.find(r => r.key === key)
+    if (tierFilter !== 'all' && g?.tier !== tierFilter) setTierFilter('all') // the game is hidden by the tier filter
+    setTarget(t => ({ key, n: (t?.n ?? 0) + 1 }))
+    setHighlight(key)
+  }
+  // Runs after the render that has the right filter and page: first the page, then the scroll
+  useEffect(() => {
+    if (!target || scrolledRef.current === target.n) return
+    const idx = shown.findIndex(r => r.key === target.key)
+    if (idx < 0) return
+    const wanted = Math.floor(idx / RANK_PAGE_SIZE)
+    if (paging.page !== wanted) { paging.setPage(wanted); return }
+    scrolledRef.current = target.n
+    rowRefs.current.get(target.key)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, shown, paging.page])
+
   const label = (g: PlayedGame) => `${g.gameName} · ${PLATFORM_SHORT_LABELS[g.platform]}`
 
   // One line per tier: how many games, how settled, and what it would take
@@ -472,7 +508,7 @@ export default function RankPage() {
                           <li key={i} className="rounded-lg bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--text-secondary)]">
                             <p className="mb-1">{moveTitle(m, name)}</p>
                             <div className="flex flex-wrap gap-x-4 gap-y-0.5">
-                              {m.games.map(g => <MovedGameLine key={g.key} g={g} name={name(g.key)} />)}
+                              {m.games.map(g => <MovedGameLine key={g.key} g={g} name={name(g.key)} tier={tiers[g.key]} />)}
                             </div>
                           </li>
                         ))}
@@ -607,9 +643,37 @@ export default function RankPage() {
                 <button key={t} className={chip(tierFilter === t)} aria-pressed={tierFilter === t} onClick={() => setTierFilter(t)}>{TIER_LABELS[t]} {counts[t] ?? 0}</button>
               ))}
             </div>
+            <div className="mb-2 flex items-center gap-2">
+              <input
+                type="search"
+                value={search}
+                onChange={e => { setSearch(e.target.value); setMatchIdx(0); const q = e.target.value.trim().toLowerCase(); goTo(q ? ranking.rated.find(r => name(r.key).toLowerCase().includes(q))?.key : undefined) }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && matches.length > 0) {
+                    e.preventDefault()
+                    const next = (matchIdx + (e.shiftKey ? matches.length - 1 : 1)) % matches.length
+                    setMatchIdx(next)
+                    goTo(matches[next])
+                  }
+                }}
+                placeholder="Find a game…"
+                aria-label="Find a game in the ranking"
+                className="min-w-0 flex-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm text-[var(--text-primary)]"
+              />
+              {search.trim() && (
+                <span className="shrink-0 text-xs text-[var(--text-tertiary)]" data-testid="search-count">
+                  {matches.length === 0 ? 'no match' : `${matchIdx + 1} of ${matches.length} · Enter for next`}
+                </span>
+              )}
+            </div>
             <ol className="flex flex-col divide-y divide-[var(--border-subtle)]">
               {paging.pageItems.map(r => (
-                <li key={r.key} className="flex items-center gap-3 py-2 text-sm">
+                <li
+                  key={r.key}
+                  ref={el => { if (el) rowRefs.current.set(r.key, el); else rowRefs.current.delete(r.key) }}
+                  data-highlighted={highlight === r.key || undefined}
+                  className={`flex items-center gap-3 py-2 text-sm ${highlight === r.key ? 'rounded-md bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]' : ''}`}
+                >
                   <span className="w-7 text-right text-[var(--text-tertiary)]">{r.rank}</span>
                   <span className="flex-1 truncate text-[var(--text-primary)]">{name(r.key)}</span>
                   {r.tier && <TierBadge tier={r.tier} gameName={name(r.key)} onChange={t => ranking.setTier(r.key, t)} />}
