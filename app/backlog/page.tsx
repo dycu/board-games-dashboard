@@ -104,7 +104,7 @@ function Row({ item, position, rank, draggable, onTop, onToggleList, onSetParall
           were never going to wrap, overflowing past the card before its
           own wrap ever kicked in. A fixed two-row layout has no such
           ambiguity to get wrong. */}
-      <div className="min-w-0 flex items-center gap-2">
+      <div className="min-w-0 flex items-start sm:items-center gap-1 sm:gap-2">
         {draggable ? (
           <button
             ref={setActivatorNodeRef}
@@ -116,18 +116,20 @@ function Row({ item, position, rank, draggable, onTop, onToggleList, onSetParall
             ⠿
           </button>
         ) : (
-          <span className="w-8 shrink-0" aria-hidden="true" />
+          <span className="hidden sm:block w-8 shrink-0" aria-hidden="true" />
         )}
-        <span className="shrink-0 w-6 text-right text-xs tabular-nums text-[var(--text-tertiary)]">{position}</span>
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+        <span className="shrink-0 w-5 sm:w-6 pt-0.5 sm:pt-0 text-right text-xs tabular-nums text-[var(--text-tertiary)]">{position}</span>
+        {/* On a phone the title gets a line of its own (and may wrap) with the
+            badges under it; from sm up it is the single line it always was. */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1 min-w-0 flex-1">
           <Badge platform={item.platform} />
-          <span className="text-sm font-medium text-[var(--text-primary)] truncate">{item.gameName}</span>
+          <span className="order-first basis-full sm:order-none sm:basis-auto min-w-0 text-sm font-medium text-[var(--text-primary)] break-words sm:truncate">{item.gameName}</span>
           <GameTagBadge tags={gameTagsOf(gameTags.byPlatform, item.platform, item.gameName)} small />
           <RankChip info={rank} />
           <HistoryLink game={item} />
         </div>
       </div>
-      <div className="min-w-0 flex flex-wrap items-center gap-2 pl-9">
+      <div className="min-w-0 flex flex-wrap items-center gap-2 pl-1 sm:pl-9">
         <InviteAgainButton platform={item.platform} gameName={item.gameName} url={item.playUrl} />
         <a
           href={item.playUrl}

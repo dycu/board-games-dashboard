@@ -259,14 +259,14 @@ export function GameTagBadge({ tags, small, all }: { tags: string[]; small?: boo
     return (
       <>
         {tags.map(t => (
-          <span key={t} className={`shrink-0 font-medium rounded-full bg-[var(--accent-tint)] text-[var(--accent)] ${small ? 'text-[10px] px-1.5 py-px' : 'text-[11px] px-2 py-0.5'}`}>🏷 {t}</span>
+          <span key={t} className={`shrink-0 whitespace-nowrap font-medium rounded-full bg-[var(--accent-tint)] text-[var(--accent)] ${small ? 'text-[10px] px-1.5 py-px' : 'text-[11px] px-2 py-0.5'}`}>🏷 {t}</span>
         ))}
       </>
     )
   }
   const text = tags.length === 1 ? tags[0] : `${tags[0]} +${tags.length - 1}`
   const badge = (
-    <span className={`shrink-0 font-medium rounded-full bg-[var(--accent-tint)] text-[var(--accent)] ${small ? 'text-[10px] px-1.5 py-px' : 'text-[11px] px-2 py-0.5'}`}>
+    <span className={`shrink-0 whitespace-nowrap font-medium rounded-full bg-[var(--accent-tint)] text-[var(--accent)] ${small ? 'text-[10px] px-1.5 py-px' : 'text-[11px] px-2 py-0.5'}`}>
       🏷 {text}
     </span>
   )
