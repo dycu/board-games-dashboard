@@ -5,6 +5,7 @@ import { withTimeout } from '@/lib/connectors/utils'
 import { attachTurns } from '@/lib/pace/progress'
 import { attachRallyTurns } from '@/lib/rallyPace/progress'
 import { attachEighteenxxTurns } from '@/lib/eighteenxxPace/progress'
+import { savePlatformSnapshot } from '@/lib/finished/snapshot'
 
 export const runtime = 'edge'
 export const dynamic = 'force-dynamic'
@@ -72,6 +73,8 @@ export async function GET(request?: Request) {
             if (platform === 'bga') games = await attachTurns(games)
             if (platform === 'rally') games = await attachRallyTurns(games)
             if (platform === 'eighteenxx') games = await attachEighteenxxTurns(games)
+            // the server's copy, so places that can't wait for this fetch see the same history on every device
+            try { await savePlatformSnapshot(platform, games) } catch { /* best-effort */ }
             send({ type: 'platform', platform, games, error: null })
           } catch (e) {
             send({ type: 'platform', platform, games: [], error: e instanceof Error ? e.message : String(e) })

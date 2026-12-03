@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Platform } from '@/lib/types'
 import { gameOpponents, GameOpponent } from '@/lib/opponents/stats'
 import { formatDuration } from '@/lib/connectors/utils'
-import { readFinishedGamesCache } from '@/hooks/useFinishedGamesData'
+import { useFinishedSnapshot } from '@/hooks/useFinishedSnapshot'
 import { useOpponentsContext } from './OpponentsProvider'
 import { SMALL_BUTTON } from './GameLink'
 import PlayerAvatar from './PlayerAvatar'
@@ -20,15 +20,14 @@ const fmtDate = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', m
 // tight single-line rows with no room to spare, and it needs to look the
 // same wherever it's dropped in.
 //
-// Reads whatever finished-games cache the browser already has (from a past
-// Players/History visit) rather than triggering its own live fetch — same
-// "cheap data only" boundary PlayerHoverCard draws.
+// Reads the server's copy of the finished games (the same on every device, and
+// cheap) rather than triggering its own live fetch of every platform.
 export default function InviteAgainButton({ platform, gameName, url }: { platform: Platform; gameName: string; url: string }) {
   const { byPlatform } = useOpponentsContext()
-  const [cache] = useState(() => readFinishedGamesCache())
+  const finished = useFinishedSnapshot()
   const opponents = useMemo(
-    () => (byPlatform ? gameOpponents(cache?.games ?? [], platform, gameName, byPlatform).filter(o => !o.hidden) : []),
-    [byPlatform, cache, platform, gameName],
+    () => (byPlatform ? gameOpponents(finished ?? [], platform, gameName, byPlatform).filter(o => !o.hidden) : []),
+    [byPlatform, finished, platform, gameName],
   )
   const [open, setOpen] = useState(false)
 
@@ -148,7 +147,7 @@ function InviteAgainModal({ gameName, opponents, onOpenGame, onClose }: {
                     >
                       {copied === o.name ? 'Copied!' : o.name}
                     </button>
-                    {o.tags.slice(0, 3).map(t => (
+                    {o.tags.map(t => (
                       <span key={t} className="text-[10px] font-medium px-1.5 py-px rounded-full bg-[var(--accent-tint)] text-[var(--accent)]">{t}</span>
                     ))}
                   </div>

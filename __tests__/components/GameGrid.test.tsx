@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, within, act } from '@testing-library/react'
+import { render, screen, within, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import GameGrid from '@/components/GameGrid'
 import { GamesApiResponse, DEFAULT_PREFS, PLATFORM_URLS, Game, UserPrefs } from '@/lib/types'
@@ -319,10 +319,14 @@ describe('GameGrid favorite suggestions', () => {
   })
 
   it('does not suggest a favorite that already has an active game', async () => {
-    const items = [{ id: 'bga:1', platform: 'bga', gameName: 'Test Game', playUrl: 'https://x/1', addedAt: '', list: 'favorite' }]
+    // the id a backlog item really has, so it matches the running game
+    const items = [{ id: backlogId('bga', 'Test Game'), platform: 'bga', gameName: 'Test Game', playUrl: 'https://x/1', addedAt: '', list: 'favorite' }]
     global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ notes: {}, items }) })) as unknown as typeof fetch
     renderGrid([makeGame('bga', '1')])
     await screen.findAllByText('Test Game')
+    // wait until the backlog has loaded, so the check below is not just "too early to show anything"
+    await waitFor(() => expect((global.fetch as jest.Mock).mock.calls.some(c => c[0] === '/api/backlog')).toBe(true))
+    await act(async () => { await new Promise(r => setTimeout(r, 0)) })
     expect(screen.queryByText('No game running in your favorite:')).toBeNull()
   })
 

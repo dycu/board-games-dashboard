@@ -7,6 +7,10 @@ jest.mock('@/components/OpponentsProvider', () => ({
   useOpponentsContext: () => ({ byPlatform: mockByPlatform }),
 }))
 
+// The server's copy of the finished games, as the hook hands it over
+let mockFinished: unknown[] | null = null
+jest.mock('@/hooks/useFinishedSnapshot', () => ({ useFinishedSnapshot: () => mockFinished }))
+
 function setFinishedGamesCache(games: {
   platform: string
   gameName: string
@@ -17,16 +21,12 @@ function setFinishedGamesCache(games: {
   result?: string
   rank?: number
 }[]) {
-  localStorage.setItem('finished-games-cache', JSON.stringify({
-    games: games.map((g, i) => ({
-      id: `g${i}`,
-      completedAt: '2026-01-01T00:00:00.000Z',
-      completedAgo: '1 day ago',
-      gameUrl: 'https://x',
-      ...g,
-    })),
-    errors: [],
-    fetchedAt: '2026-01-01T00:00:00.000Z',
+  mockFinished = games.map((g, i) => ({
+    id: `g${i}`,
+    completedAgo: '1 day ago',
+    gameUrl: 'https://x',
+    ...g,
+    completedAt: new Date(g.completedAt ?? '2026-01-01T00:00:00.000Z'),
   }))
 }
 
@@ -36,6 +36,7 @@ const URL_ = 'https://example.com/play/42'
 
 beforeEach(() => {
   mockByPlatform = null
+  mockFinished = null
   localStorage.clear()
   writeText.mockClear()
   windowOpen.mockClear()
@@ -160,5 +161,23 @@ describe('InviteAgainButton', () => {
     expect(window.location.href).toContain('#bga-play')
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('alice'))
     window.location.href = originalHref
+  })
+
+  it('shows every tag of a player, not just the first three', () => {
+    setFinishedGamesCache([{ platform: 'bga', gameName: 'Indonesia', opponents: [{ name: 'alice' }] }])
+    mockByPlatform = { bga: { alice: { tags: ['friend', 'slow', 'sharp', 'chatty', 'strong'], responseSamples: [] } } }
+    render(<InviteAgainButton platform="bga" gameName="Indonesia" url={URL_} />)
+    fireEvent.click(screen.getByRole('button', { name: /Invite/ }))
+    for (const t of ['friend', 'slow', 'sharp', 'chatty', 'strong']) expect(screen.getByText(t)).toBeInTheDocument()
+  })
+
+  it('does not read this browser\'s own cache: with nothing from the server there is no button, whatever is in localStorage', () => {
+    localStorage.setItem('finished-games-cache', JSON.stringify({
+      games: [{ id: 'g', platform: 'bga', gameName: 'Indonesia', opponents: [{ name: 'alice' }], completedAt: '2026-01-01T00:00:00.000Z', completedAgo: '', gameUrl: 'x' }],
+      errors: [], fetchedAt: '',
+    }))
+    mockByPlatform = { bga: { alice: { tags: [], responseSamples: [] } } }
+    const { container } = render(<InviteAgainButton platform="bga" gameName="Indonesia" url={URL_} />)
+    expect(container).toBeEmptyDOMElement()
   })
 })
