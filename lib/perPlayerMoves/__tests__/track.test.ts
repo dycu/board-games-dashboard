@@ -3,6 +3,7 @@ jest.mock('@vercel/kv', () => ({ kv: { hgetall: jest.fn(), hget: jest.fn(), hset
 import { kv } from '@vercel/kv'
 import { attachPerPlayerMoveCounts, ME_KEY, OPPONENTS_KEY } from '../track'
 import { Game } from '../../types'
+import { routeTrackToOldKeys } from '../../tracking/testing'
 
 const watchStore = new Map<string, Record<string, unknown>>()
 const daysStore = new Map<string, Record<string, unknown>>()
@@ -37,6 +38,7 @@ beforeEach(() => {
     for (const f of fields) delete current[f]
     store.set(k, current)
   })
+  routeTrackToOldKeys(kv)
 })
 
 afterEach(() => jest.useRealTimers())

@@ -1,5 +1,6 @@
 import { kv } from '@vercel/kv'
 import { Platform } from '../types'
+import { getSection, putSection, deleteFromSection } from '../tracking/store'
 
 export interface MoveCountEntry {
   myTurn: boolean    // last observed value, to detect the true -> false flip that means a move just landed
@@ -7,22 +8,17 @@ export interface MoveCountEntry {
   todayCount: number
 }
 
-function trackedKey(platform: Platform): string {
-  return `movecounts:v1:${platform}`
-}
-
+// kept in the platform's shared tracking hash, see lib/tracking/store.ts
 export async function getMoveCounts(platform: Platform): Promise<Record<string, MoveCountEntry>> {
-  return (await kv.hgetall<Record<string, MoveCountEntry>>(trackedKey(platform))) ?? {}
+  return getSection<MoveCountEntry>(platform, 'moveCounts')
 }
 
 export async function putMoveCounts(platform: Platform, entries: Record<string, MoveCountEntry>): Promise<void> {
-  if (Object.keys(entries).length === 0) return
-  await kv.hset(trackedKey(platform), entries)
+  await putSection(platform, 'moveCounts', entries)
 }
 
 export async function deleteMoveCounts(platform: Platform, ids: string[]): Promise<void> {
-  if (ids.length === 0) return
-  await kv.hdel(trackedKey(platform), ...ids)
+  await deleteFromSection(platform, 'moveCounts', ids)
 }
 
 // One hash, field = day (YYYY-MM-DD, the same 5am-5am Europe/Warsaw day as

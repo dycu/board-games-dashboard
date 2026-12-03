@@ -11,6 +11,7 @@ import { attachFirstSeenProgress } from '@/lib/firstSeenPace/progress'
 import { attachMoveCounts } from '@/lib/moveCounts/track'
 import { attachOpponentTracking } from '@/lib/opponents/track'
 import { attachPerPlayerMoveCounts } from '@/lib/perPlayerMoves/track'
+import { loadTrack } from '@/lib/tracking/store'
 import { saveActiveSnapshots } from '@/lib/games/snapshot'
 
 export const runtime = 'edge'
@@ -104,9 +105,14 @@ export async function GET(request?: Request) {
             if (platform === 'yucata') games = await attachFirstSeenProgress('yucata', games)
             if (platform === 'boardgamers') games = await attachFirstSeenProgress('boardgamers', games)
             if (platform === 'choochoo') games = await attachFirstSeenProgress('choochoo', games)
-            games = await attachMoveCounts(platform, games)
-            games = await attachOpponentTracking(platform, games)
-            games = await attachPerPlayerMoveCounts(platform, games)
+            // One read of the platform's tracking hash for all three. If it fails, they are
+            // skipped: what each of them does on a database error anyway (games unchanged).
+            const track = await loadTrack(platform).catch(() => null)
+            if (track) {
+              games = await attachMoveCounts(platform, games, track)
+              games = await attachOpponentTracking(platform, games, track)
+              games = await attachPerPlayerMoveCounts(platform, games, track)
+            }
             checkGames(platform, games)
             counts[platform] = games.length
             fetched[platform] = games

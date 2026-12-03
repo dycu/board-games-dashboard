@@ -2,6 +2,7 @@ import { Game, Platform } from '../types'
 import { todayKey } from '../moveCounts/track'
 import { resolveOpponent, waitingOn, namesIn } from '../opponents/track'
 import { PerPlayerWatchEntry, GameDayCounts, getWatch, putWatch, deleteWatch, getGameDays, putDays, deleteDays } from './store'
+import type { TrackState } from '../tracking/store'
 
 // Fallback credits for a 3+ player game with no reported currentPlayer —
 // resolveOpponent() can't say exactly who moved, but myTurn itself always
@@ -92,7 +93,8 @@ function reconcile(prevWatch: Record<string, PerPlayerWatchEntry>, games: Game[]
 // — must run on every fetch for the tracking to work at all): credits
 // today's moves per player onto each table's own history, read back by
 // app/api/table-moves for the popup chart on its card.
-export async function attachPerPlayerMoveCounts(platform: Platform, games: Game[]): Promise<Game[]> {
+// track: see attachMoveCounts
+export async function attachPerPlayerMoveCounts(platform: Platform, games: Game[], track?: TrackState): Promise<Game[]> {
   // Same exclusion as lib/opponents/track.ts's attachOpponentTracking, and
   // for the same reason: a lobby's currentPlayer is pendingLobbyText's own
   // status blurb, not a player name, and resolveOpponent can't tell the
@@ -101,7 +103,7 @@ export async function attachPerPlayerMoveCounts(platform: Platform, games: Game[
   const relevant = games.filter(g => g.platform === platform && !g.pending)
   try {
     const today = todayKey()
-    const prevWatch = await getWatch(platform)
+    const prevWatch = track ? track.perPlayerWatch as Record<string, PerPlayerWatchEntry> : await getWatch(platform)
     const { all, changed, increments } = reconcile(prevWatch, relevant)
     const vanished = Object.keys(prevWatch).filter(id => !(id in all))
 

@@ -3,6 +3,7 @@ jest.mock('@vercel/kv', () => ({ kv: { hgetall: jest.fn(), hset: jest.fn(), hdel
 import { kv } from '@vercel/kv'
 import { attachOpponentTracking, resolveOpponent, waitingOn, namesIn } from '../track'
 import { Game } from '../../types'
+import { routeTrackToOldKeys } from '../../tracking/testing'
 
 const watchStore = new Map<string, Record<string, unknown>>()
 const opponentStore = new Map<string, Record<string, unknown>>()
@@ -39,6 +40,7 @@ beforeEach(() => {
   })
   ;(kv.get as jest.Mock).mockImplementation(async (k: string) => mySamplesStore.get(k) ?? null)
   ;(kv.set as jest.Mock).mockImplementation(async (k: string, v: number[]) => { mySamplesStore.set(k, v) })
+  routeTrackToOldKeys(kv)
 })
 
 afterEach(() => jest.restoreAllMocks())

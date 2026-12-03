@@ -1,5 +1,6 @@
 import { kv } from '@vercel/kv'
 import { Platform } from '../types'
+import { getSection, putSection, deleteFromSection } from '../tracking/store'
 
 // Bare-minimum tracking state per active game — just enough to notice a
 // myTurn flip or a resolved opponent changing, the same transition
@@ -18,25 +19,21 @@ export interface PerPlayerWatchEntry {
 // ME_KEY, OPPONENTS_KEY (see track.ts), or a resolved opponent's own name.
 export type GameDayCounts = Record<string, Record<string, number>>
 
-function watchKey(platform: Platform): string {
-  return `pptrack-watch:v1:${platform}`
-}
 function daysKey(platform: Platform): string {
   return `pptrack-days:v1:${platform}`
 }
 
+// the watch is kept in the platform's shared tracking hash, see lib/tracking/store.ts
 export async function getWatch(platform: Platform): Promise<Record<string, PerPlayerWatchEntry>> {
-  return (await kv.hgetall<Record<string, PerPlayerWatchEntry>>(watchKey(platform))) ?? {}
+  return getSection<PerPlayerWatchEntry>(platform, 'perPlayerWatch')
 }
 
 export async function putWatch(platform: Platform, entries: Record<string, PerPlayerWatchEntry>): Promise<void> {
-  if (Object.keys(entries).length === 0) return
-  await kv.hset(watchKey(platform), entries)
+  await putSection(platform, 'perPlayerWatch', entries)
 }
 
 export async function deleteWatch(platform: Platform, ids: string[]): Promise<void> {
-  if (ids.length === 0) return
-  await kv.hdel(watchKey(platform), ...ids)
+  await deleteFromSection(platform, 'perPlayerWatch', ids)
 }
 
 export async function getAllDays(platform: Platform): Promise<Record<string, GameDayCounts>> {

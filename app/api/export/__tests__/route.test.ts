@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-jest.mock('@vercel/kv', () => ({ kv: { get: jest.fn(), hgetall: jest.fn() } }))
+jest.mock('@vercel/kv', () => ({ kv: { get: jest.fn(), hgetall: jest.fn(), hset: jest.fn(), set: jest.fn().mockResolvedValue('OK') } }))
 
 import { kv } from '@vercel/kv'
 import { GET } from '../route'

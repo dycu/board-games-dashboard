@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-jest.mock('@vercel/kv', () => ({ kv: { hgetall: jest.fn(), hset: jest.fn(), hdel: jest.fn() } }))
+jest.mock('@vercel/kv', () => ({ kv: { hgetall: jest.fn(), hset: jest.fn(), hdel: jest.fn(), set: jest.fn().mockResolvedValue('OK') } }))
 
 import { kv } from '@vercel/kv'
 import { NextRequest } from 'next/server'
@@ -24,10 +24,10 @@ it('lists every platform, empty where nothing is stored for it', async () => {
 })
 
 it('saves tags for a platform + name', async () => {
-  mockGetAll.mockResolvedValue({ Alice: { tags: [], responseSamples: [3600] } })
+  mockGetAll.mockImplementation(async (k: string) => k === 'track:v2:obg' ? { '#migrated': 1, 'o|Alice': { tags: [], responseSamples: [3600] } } : null)
   const res = await post({ platform: 'obg', name: 'Alice', tags: ['fast', 'reliable'] })
   expect(res.status).toBe(200)
-  expect(mockSet).toHaveBeenCalledWith('opponents:v1:obg', { Alice: { tags: ['fast', 'reliable'], responseSamples: [3600] } })
+  expect(mockSet).toHaveBeenCalledWith('track:v2:obg', { 'o|Alice': { tags: ['fast', 'reliable'], responseSamples: [3600] } })
 })
 
 it('rejects an unknown platform', async () => {
@@ -43,10 +43,10 @@ it('rejects non-string tags', async () => {
 })
 
 it('saves hidden for a platform + name, leaving tags untouched', async () => {
-  mockGetAll.mockResolvedValue({ Alice: { tags: ['fast'], responseSamples: [3600] } })
+  mockGetAll.mockImplementation(async (k: string) => k === 'track:v2:obg' ? { '#migrated': 1, 'o|Alice': { tags: ['fast'], responseSamples: [3600] } } : null)
   const res = await post({ platform: 'obg', name: 'Alice', hidden: true })
   expect(res.status).toBe(200)
-  expect(mockSet).toHaveBeenCalledWith('opponents:v1:obg', { Alice: { tags: ['fast'], responseSamples: [3600], hidden: true } })
+  expect(mockSet).toHaveBeenCalledWith('track:v2:obg', { 'o|Alice': { tags: ['fast'], responseSamples: [3600], hidden: true } })
 })
 
 it('rejects a non-boolean hidden', async () => {

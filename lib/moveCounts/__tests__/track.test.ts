@@ -3,6 +3,7 @@ jest.mock('@vercel/kv', () => ({ kv: { hgetall: jest.fn(), hset: jest.fn(), hdel
 import { kv } from '@vercel/kv'
 import { attachMoveCounts, todayKey } from '../track'
 import { Game } from '../../types'
+import { routeTrackToOldKeys } from '../../tracking/testing'
 
 const tracked = new Map<string, Record<string, unknown>>()
 
@@ -40,6 +41,7 @@ beforeEach(() => {
     tracked.set(k, current)
     return current[field]
   })
+  routeTrackToOldKeys(kv)
 })
 
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks() })

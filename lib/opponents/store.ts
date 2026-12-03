@@ -1,5 +1,5 @@
-import { kv } from '@vercel/kv'
 import { Platform } from '../types'
+import { getSection, putSection, deleteFromSection } from '../tracking/store'
 
 // Keyed by platform + the name as that platform spells it — no cross-platform
 // identity matching (the same person under different usernames on two sites
@@ -28,36 +28,33 @@ export interface OpponentEntry {
 
 const MAX_SAMPLES = 20
 
-function key(platform: Platform): string {
-  return `opponents:v1:${platform}`
-}
-
+// Opponents and the response-time watch below are kept in the platform's
+// shared tracking hash, see lib/tracking/store.ts
 export async function getOpponents(platform: Platform): Promise<Record<string, OpponentEntry>> {
-  return (await kv.hgetall<Record<string, OpponentEntry>>(key(platform))) ?? {}
+  return getSection<OpponentEntry>(platform, 'opponents')
 }
 
 export async function putOpponents(platform: Platform, entries: Record<string, OpponentEntry>): Promise<void> {
-  if (Object.keys(entries).length === 0) return
-  await kv.hset(key(platform), entries)
+  await putSection(platform, 'opponents', entries)
 }
 
 export async function setTags(platform: Platform, name: string, tags: string[]): Promise<void> {
   const current = await getOpponents(platform)
   const entry = current[name] ?? { tags: [], responseSamples: [] }
-  await kv.hset(key(platform), { [name]: { ...entry, tags } })
+  await putSection(platform, 'opponents', { [name]: { ...entry, tags } })
 }
 
 export async function setHidden(platform: Platform, name: string, hidden: boolean): Promise<void> {
   const current = await getOpponents(platform)
   const entry = current[name] ?? { tags: [], responseSamples: [] }
-  await kv.hset(key(platform), { [name]: { ...entry, hidden } })
+  await putSection(platform, 'opponents', { [name]: { ...entry, hidden } })
 }
 
 export async function addResponseSample(platform: Platform, name: string, seconds: number): Promise<void> {
   const current = await getOpponents(platform)
   const entry = current[name] ?? { tags: [], responseSamples: [] }
   const responseSamples = [...entry.responseSamples, seconds].slice(-MAX_SAMPLES)
-  await kv.hset(key(platform), { [name]: { ...entry, responseSamples } })
+  await putSection(platform, 'opponents', { [name]: { ...entry, responseSamples } })
 }
 
 // Per-game tracking state for response-time detection (see track.ts) — not
@@ -72,20 +69,14 @@ export interface GameWatchEntry {
   opponentName?: string  // resolved while waiting on them — see track.ts
 }
 
-function watchKey(platform: Platform): string {
-  return `responsetimewatch:v1:${platform}`
-}
-
 export async function getGameWatch(platform: Platform): Promise<Record<string, GameWatchEntry>> {
-  return (await kv.hgetall<Record<string, GameWatchEntry>>(watchKey(platform))) ?? {}
+  return getSection<GameWatchEntry>(platform, 'responseWatch')
 }
 
 export async function putGameWatch(platform: Platform, entries: Record<string, GameWatchEntry>): Promise<void> {
-  if (Object.keys(entries).length === 0) return
-  await kv.hset(watchKey(platform), entries)
+  await putSection(platform, 'responseWatch', entries)
 }
 
 export async function deleteGameWatch(platform: Platform, ids: string[]): Promise<void> {
-  if (ids.length === 0) return
-  await kv.hdel(watchKey(platform), ...ids)
+  await deleteFromSection(platform, 'responseWatch', ids)
 }

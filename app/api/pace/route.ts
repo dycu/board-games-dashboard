@@ -23,18 +23,28 @@ export const dynamic = 'force-dynamic'
 
 // Same cache the BGA connector fills when resolving slugs to display names
 const NAME_CACHE_PREFIX = 'bga-game-name:v1:'
+const DAY_SECONDS = 86400
 
 // ?from=&to= (Unix seconds): only my BGA pace over that period, for History's summaries
 export async function GET(request?: Request) {
   try {
-    const [meta, tableMap, samples] = await Promise.all([getMeta(), getTables(), getLoadSamples()])
-    const tables = Object.values(tableMap)
-    const turns = await getAllTurns(tables.map(t => t.id))
-
     const params = request ? new URL(request.url).searchParams : null
     const from = Number(params?.get('from'))
     const to = Number(params?.get('to'))
-    if (from > 0 && to > from) {
+    const periodOnly = from > 0 && to > from
+
+    // A period's summary (`recent`) uses neither the all-platforms load samples
+    // (~0.5 MB) nor any turn outside the period, so it reads neither
+    const [meta, tableMap, samples] = await Promise.all([getMeta(), getTables(), periodOnly ? [] : getLoadSamples()])
+    const tables = Object.values(tableMap)
+    // A turn ends while its table runs, so only tables running at some time in the
+    // period can have one there (a day's margin either side for clock differences)
+    const withTurns = periodOnly
+      ? tables.filter(t => t.start <= to + DAY_SECONDS && (t.end === null || t.end >= from - DAY_SECONDS))
+      : tables
+    const turns = await getAllTurns(withTurns.map(t => t.id))
+
+    if (periodOnly) {
       const { recent } = computePaceStats(tables, turns, to, (to - from) / 86400, samples)
       return Response.json({ recent, trackingStartedAt: meta.trackingStartedAt })
     }

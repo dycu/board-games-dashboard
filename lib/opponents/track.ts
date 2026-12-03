@@ -1,6 +1,7 @@
 import { Game, Platform } from '../types'
 import { addResponseSample, getGameWatch, putGameWatch, deleteGameWatch, getOpponents, putOpponents, GameWatchEntry, OpponentEntry } from './store'
 import { addMySample } from '../responseTime/store'
+import type { TrackState } from '../tracking/store'
 
 // The one opponent a waiting game is on, when it can be told apart from a
 // myTurn flip alone: the site's own currentPlayer when it reports one, else
@@ -110,7 +111,8 @@ function mirrorPlayerField(
 // its profile link), which otherwise has no way to see live game data at
 // all. Must run on every fetch, same contract as
 // attachMoveCounts/attachFirstSeenProgress.
-export async function attachOpponentTracking(platform: Platform, games: Game[]): Promise<Game[]> {
+// track: see attachMoveCounts
+export async function attachOpponentTracking(platform: Platform, games: Game[], track?: TrackState): Promise<Game[]> {
   // A lobby still waiting on players has no real opponent yet — its
   // currentPlayer is pendingLobbyText's own status blurb ("1/2 joined —
   // waiting for players"), not a name, and resolveOpponent has no way to
@@ -122,7 +124,9 @@ export async function attachOpponentTracking(platform: Platform, games: Game[]):
   const relevant = games.filter(g => g.platform === platform && !g.pending)
   try {
     const now = Math.floor(Date.now() / 1000)
-    const [prevWatch, currentOpponents] = await Promise.all([getGameWatch(platform), getOpponents(platform)])
+    const [prevWatch, currentOpponents] = track
+      ? [track.responseWatch as Record<string, GameWatchEntry>, track.opponents as Record<string, OpponentEntry>]
+      : await Promise.all([getGameWatch(platform), getOpponents(platform)])
     const { all, changed, oppSamples, mySamples } = reconcile(prevWatch, relevant, now)
     const vanished = Object.keys(prevWatch).filter(id => !(id in all))
 

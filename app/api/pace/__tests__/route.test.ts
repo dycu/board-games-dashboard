@@ -138,4 +138,37 @@ describe('GET /api/pace', () => {
     const json = await res.json()
     expect(json.health.rally).toMatchObject({ tracked: 0 })
   })
+
+  it("a period's summary reads only the turns of tables running in it, with the same result", async () => {
+    const DAY = 86400
+    const covered = { ...INITIAL_TURN_STATE, lastPacketId: 5 }
+    const at = (id: string, start: number, end: number | null): PaceTable => ({ ...table(id, 'thecrew', end, null), start, state: covered })
+    const tables = {
+      old: at('old', NOW - 60 * DAY, NOW - 40 * DAY),         // over before the period
+      edge: at('edge', NOW - 20 * DAY, NOW - 7 * DAY - 3600), // ended an hour before it: kept by the margin
+      inside: at('inside', NOW - 10 * DAY, NOW - 2 * DAY),
+      running: at('running', NOW - 30 * DAY, null),
+      later: at('later', NOW + 3 * DAY, null),                // started after it
+    }
+    const turns: Record<string, [number, number][]> = {
+      old: [[NOW - 50 * DAY, NOW - 49 * DAY]],
+      edge: [[NOW - 8 * DAY, NOW - 7 * DAY - 3600]],
+      inside: [[NOW - 6 * DAY, NOW - 5 * DAY], [NOW - 4 * DAY, NOW - 3 * DAY - 7200]],
+      running: [[NOW - 25 * DAY, NOW - 24 * DAY], [NOW - 2 * DAY, NOW - DAY]],
+      later: [],
+    }
+    mockGetTables.mockResolvedValue(tables)
+    mockGetAllTurns.mockImplementation(async (ids: string[]) => Object.fromEntries(ids.map(id => [id, turns[id] ?? []])))
+    mockGetLoadSamples.mockClear()
+
+    const from = NOW - 7 * DAY
+    const res = await GET(new Request(`https://x/api/pace?from=${from}&to=${NOW}`))
+    const { recent } = await res.json()
+
+    const { computePaceStats } = jest.requireActual('@/lib/pace/stats')
+    expect(recent).toEqual(computePaceStats(Object.values(tables), turns, NOW, 7, []).recent)
+    expect(recent.turns).toBe(3)
+    expect(mockGetAllTurns).toHaveBeenLastCalledWith(['edge', 'inside', 'running'])
+    expect(mockGetLoadSamples).not.toHaveBeenCalled()
+  })
 })

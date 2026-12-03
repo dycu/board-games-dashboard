@@ -1,5 +1,6 @@
 import { Game, Platform } from '../types'
 import { getMoveCounts, putMoveCounts, deleteMoveCounts, addToMoveCountHistory, MoveCountEntry } from './store'
+import type { TrackState } from '../tracking/store'
 
 // Single-user app, computed server-side with no viewer to read a timezone
 // from — "today" means Europe/Warsaw's calendar day, not whichever
@@ -75,10 +76,11 @@ function reconcile(prev: Record<string, MoveCountEntry>, games: Game[], today: s
 // and does the tracking reconciliation (see reconcile() above) as a side
 // effect — this must run on every fetch for the tracking to work at all
 // (same contract as attachFirstSeenProgress/attachProgress).
-export async function attachMoveCounts(platform: Platform, games: Game[]): Promise<Game[]> {
+// track: the platform's tracking state when the caller already read it (one read for all three trackers)
+export async function attachMoveCounts(platform: Platform, games: Game[], track?: TrackState): Promise<Game[]> {
   const relevant = games.filter(g => g.platform === platform)
   try {
-    const prev = await getMoveCounts(platform)
+    const prev = track ? track.moveCounts as Record<string, MoveCountEntry> : await getMoveCounts(platform)
     const today = todayKey()
     const { all, changed, closedDays } = reconcile(prev, relevant, today)
 
