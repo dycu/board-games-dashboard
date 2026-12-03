@@ -56,8 +56,8 @@ describe('recentMoves with tier changes', () => {
   const ch = (key: string, from: Tier | null, to: Tier | null, after: number): TierChange => ({ key, from, to, after, at: 1_000 })
 
   it('shows a tier change between the duels it happened between, with the move it caused', () => {
-    // a beat b, then c was moved from good up to great, then c beat d
-    const duels = [win('a', 'b'), win('c', 'd')]
+    // c beat d, then c was moved from good up to great, then a beat b
+    const duels = [win('c', 'd'), win('a', 'b')]
     const t: Record<string, Tier> = { a: 'great', b: 'great', c: 'great', d: 'good' }
     const moves = recentMoves(keys, duels, t, 8, [ch('c', 'good', 'great', 1)])
     expect(moves.map(m => m.kind)).toEqual(['duel', 'tier', 'duel'])

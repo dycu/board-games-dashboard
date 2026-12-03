@@ -125,7 +125,7 @@ function confidenceOf(duelCount: number): Confidence {
   return duelCount >= 8 ? 'high' : duelCount >= 3 ? 'medium' : 'low'
 }
 
-// Ranked best-first: by tier, then by rating within the tier. A game is only
+// Ranked best-first: by tier, then by rating within the tier (games with no duels yet last). A game is only
 // rated once it has a tier or a duel.
 export function rate(keys: string[], duels: Duel[], tiers: Record<string, Tier>): RatedGame[] {
   const known = keys.filter(k => tiers[k] || duels.some(d => d.a === k || d.b === k))
@@ -138,7 +138,12 @@ export function rate(keys: string[], duels: Duel[], tiers: Record<string, Tier>)
     duels: f.duels.get(key)!,
   }))
   const tierValue = (k: string) => (tiers[k] ? TIER_VALUE[tiers[k]] : 1.5)
-  rated.sort((x, y) => tierValue(x.key) - tierValue(y.key) || y.rating - x.rating || x.key.localeCompare(y.key))
+  // A game with no duels yet has only its tier to go on, which puts it at an
+  // arbitrary rating in the middle of the tier. It would act as a wall that
+  // games passing its rating jump over in one go, so it goes to the bottom of
+  // its tier until its first duel instead.
+  const unduelled = (r: { duels: number }) => (r.duels > 0 ? 0 : 1)
+  rated.sort((x, y) => tierValue(x.key) - tierValue(y.key) || unduelled(x) - unduelled(y) || y.rating - x.rating || x.key.localeCompare(y.key))
   const n = rated.length
   return rated.map((r, i) => ({
     ...r,
@@ -308,7 +313,7 @@ export function reactionOutcome(key: string, reaction: Reaction, duels: Duel[], 
   const tier = tiers[key]
   if (!tier) return { tier: REACTION_TIER[reaction] }
   const keys = [...new Set([...Object.keys(tiers), ...duels.flatMap(d => [d.a, d.b]), key])]
-  const inTier = rate(keys, duels, tiers).filter(g => g.tier === tier).sort((x, y) => y.rating - x.rating)
+  const inTier = rate(keys, duels, tiers).filter(g => g.tier === tier) // already best first, as ranked
   const i = inTier.findIndex(g => g.key === key)
   if (i < 0) return {}
   const w = REACTION_WEIGHT[reaction]

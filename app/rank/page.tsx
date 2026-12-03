@@ -686,6 +686,7 @@ export default function RankPage() {
                   <span className="w-7 text-right text-[var(--text-tertiary)]">{r.rank}</span>
                   <span className="flex-1 truncate text-[var(--text-primary)]">{name(r.key)}</span>
                   {r.tier && <TierBadge tier={r.tier} gameName={name(r.key)} onChange={t => ranking.setTier(r.key, t)} />}
+                  {r.duels === 0 && <span className="text-[11px] text-[var(--text-tertiary)]" title="Placed at the bottom of its tier until it has a duel">no duels yet</span>}
                   <span className="text-xs text-[var(--text-tertiary)]" title={`${r.duels} duels`}>{CONFIDENCE_DOTS[r.confidence]}</span>
                   <span className="w-10 text-right font-medium text-[var(--text-primary)]">{r.score.toFixed(1)}</span>
                   {confirmReset === r.key ? (

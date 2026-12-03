@@ -301,3 +301,38 @@ describe('a nudge is about one game only', () => {
     expect(after.c.duels).toBe(before.c.duels)
   })
 })
+
+describe('games with no duels yet', () => {
+  const ks = ['a', 'b', 'c', 'd', 'e']
+  const tiers: Record<string, Tier> = Object.fromEntries(ks.map(k => [k, 'great' as Tier]))
+  const real = (x: string, y: string): Duel => ({ a: x, b: y, winner: x })
+
+  it('sit at the bottom of their tier, whatever rating the tier prior gives them', () => {
+    // a, b, c have duels (and low ratings, since each lost a lot); d and e have none
+    const duels = [real('c', 'b'), real('c', 'a'), real('b', 'a'), real('c', 'a'), real('c', 'b'), real('b', 'a')]
+    const rated = rate(ks, duels, tiers)
+    expect(rated.map(r => r.key).slice(0, 3).sort()).toEqual(['a', 'b', 'c'])
+    expect(rated.slice(3).map(r => r.key).sort()).toEqual(['d', 'e'])
+    expect(rated.slice(3).every(r => r.duels === 0)).toBe(true)
+  })
+
+  it('do not stay there: one duel puts a game among the others', () => {
+    const duels = [real('c', 'b'), real('c', 'a'), real('b', 'a'), real('d', 'a')]
+    const rated = rate(ks, duels, tiers)
+    expect(rated[rated.length - 1].key).toBe('e')
+    expect(rated.find(r => r.key === 'd')!.rank).toBeLessThan(rated.find(r => r.key === 'e')!.rank)
+  })
+
+  it('stay inside their own tier: a better tier still ranks above', () => {
+    const t: Record<string, Tier> = { a: 'good', b: 'good', c: 'top' }
+    const rated = rate(['a', 'b', 'c'], [real('a', 'b')], t)
+    expect(rated.map(r => r.key)).toEqual(['c', 'a', 'b'])
+  })
+
+  it('do not take the place of a neighbour in a nudge', () => {
+    // e has no duels and the lowest place; a game nudged up goes against the dueled game above it
+    const duels = [real('a', 'b'), real('b', 'c'), real('a', 'c')]
+    const out = reactionOutcome('c', '+', duels, tiers, 'bga:9')
+    expect(out.duel?.b).toBe('b')
+  })
+})

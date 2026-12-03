@@ -585,3 +585,19 @@ describe('Rank page: find a game in the ranking', () => {
     expect(screen.getByTestId('search-count')).toHaveTextContent('no match')
   })
 })
+
+describe('Rank page: games with no duels yet', () => {
+  it('are marked, and listed after the dueled games of their tier', async () => {
+    played = ['Alpha', 'Bravo', 'Charlie'].map(game)
+    serverState = {
+      tiers: { 'bga:alpha': 'great', 'bga:bravo': 'great', 'bga:charlie': 'great' },
+      duels: [{ a: 'bga:charlie', b: 'bga:bravo', winner: 'bga:charlie' }],
+    }
+    render(<RankPage />)
+    await screen.findByRole('combobox', { name: 'Tier of Alpha' })
+    const names = rows().map(t => /Alpha|Bravo|Charlie/.exec(t)?.[0]).filter(Boolean)
+    expect(names).toEqual(['Charlie', 'Bravo', 'Alpha']) // Alpha, with no duel, is last
+    expect(rows().find(t => t.includes('Alpha'))).toContain('no duels yet')
+    expect(rows().find(t => t.includes('Bravo'))).not.toContain('no duels yet')
+  })
+})
