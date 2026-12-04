@@ -56,6 +56,17 @@ const pill = (active: boolean) => `text-xs px-3 py-1 rounded-full font-medium tr
 export type SearchSite = Platform
 const siteLabel = (p: SearchSite): string => PLATFORM_LABELS[p]
 
+// The Add games panel's Sites chips and tag filter, shared by every source
+// tab that lists games of yours ("From your games", "Long not played")
+function passesPanelFilters(
+  g: { platform: Platform; gameName: string },
+  sites: Set<SearchSite>,
+  tagFilter: string | null,
+  byPlatform: ReturnType<typeof useGameTagsContext>['byPlatform'],
+): boolean {
+  return sites.has(g.platform) && (!tagFilter || gameTagsOf(byPlatform, g.platform, g.gameName).includes(tagFilter))
+}
+
 function ParallelTargetInput({ item, onChange }: { item: BacklogItem; onChange: (target: number | null) => void }) {
   return (
     <input
@@ -377,10 +388,9 @@ function PlayedPanel({ backlog, sites, finished, bgaTotals, tagFilter }: { backl
   const q = filter.trim().toLowerCase()
   const shown = sortPlayed(
     played.filter(g =>
-      sites.has(g.platform)
+      passesPanelFilters(g, sites, tagFilter, gameTags.byPlatform)
       && (!finishedOnly || g.playingNow === 0)
-      && (!q || g.gameName.toLowerCase().includes(q))
-      && (!tagFilter || gameTagsOf(gameTags.byPlatform, g.platform, g.gameName).includes(tagFilter))),
+      && (!q || g.gameName.toLowerCase().includes(q))),
     sort,
   )
   const paging = usePagination(shown, 15, `${q}|${sort}|${finishedOnly}|${tagFilter}|${[...sites].join(',')}`)
@@ -459,7 +469,7 @@ function PlayedPanel({ backlog, sites, finished, bgaTotals, tagFilter }: { backl
 
 export default function BacklogPage() {
   const backlog = useBacklog()
-  const [source, setSource] = useState<'search' | 'played' | 'goals'>('played')
+  const [source, setSource] = useState<'search' | 'played' | 'long' | 'goals'>('played')
   const [activeList, setActiveList] = useState<BacklogList | 'goals'>('play')
   const [sites, setSites] = useState<Set<SearchSite>>(new Set(DEFAULT_BACKLOG_PLATFORMS))
   const gameTags = useGameTagsContext()
@@ -491,6 +501,13 @@ export default function BacklogPage() {
     runningKeys,
     hides: reminders.hides ?? {},
   }), [played, backlog.items, tiers, runningKeys, reminders.hides])
+  const shownLongUnplayed = useMemo(
+    () => longUnplayed.filter(row => passesPanelFilters(row, sites, tagFilter, gameTags.byPlatform)),
+    [longUnplayed, sites, tagFilter, gameTags.byPlatform],
+  )
+  // Waits for both, or every favourite would flash up as forgotten
+  // before the hidden ones and the tiers are known
+  const longUnplayedReady = !!reminders.hides && rankingReady
   const hiddenLongUnplayed = useMemo(() => hiddenForever(reminders.hides ?? {}, played), [reminders.hides, played])
   const { achievements, error: achievementsError, create: createGoal, remove: removeGoal, markAchieved } = useAchievements()
   const { celebrating, dismiss } = useAchievementUnlocks(achievements, finished.data?.games, markAchieved)
@@ -561,33 +578,22 @@ export default function BacklogPage() {
               ) : (
                 <ListSection backlog={backlog} list={activeList} rankOf={rankLookup} played={played} wildcardItems={wildcardItems} />
               )}
-              {/* Waits for both, or every favourite would flash up as forgotten
-                  before the hidden ones and the tiers are known */}
-              {reminders.hides && rankingReady && (
-                <LongNotPlayed
-                  rows={longUnplayed}
-                  hiddenForever={hiddenLongUnplayed}
-                  // With no finished table there is no URL; the server then finds
-                  // the play page from the platform's catalog, as for any manual add
-                  onPlay={row => backlog.toggleOrAdd({ platform: row.platform, gameName: row.gameName, gameUrl: row.gameUrl ?? undefined, list: 'play' })}
-                  onSnooze={row => reminders.snooze(row.key)}
-                  onNever={row => reminders.never(row.key)}
-                  onRestore={reminders.restore}
-                />
-              )}
             </section>
           )}
 
         <div className="min-w-0 bg-[var(--bg-surface)] rounded-xl border border-[var(--border-default)] p-5">
           <div className="flex flex-wrap items-center gap-1 mb-4">
             <h2 className="text-sm font-semibold text-[var(--text-primary)] mr-3">Add games</h2>
-            {([['played', 'From your games'], ['search', 'Search'], ['goals', 'Goals']] as const).map(([key, label]) => (
+            {([['played', 'From your games'], ['long', 'Long not played'], ['search', 'Search'], ['goals', 'Goals']] as const).map(([key, label]) => (
               <button
                 key={key}
                 onClick={() => setSource(key)}
                 className={pill(source === key)}
               >
                 {label}
+                {key === 'long' && longUnplayedReady && shownLongUnplayed.length > 0 && (
+                  <> <span className="tabular-nums opacity-70">({shownLongUnplayed.length})</span></>
+                )}
               </button>
             ))}
           </div>
@@ -602,7 +608,7 @@ export default function BacklogPage() {
               onChange={next => setSites(new Set(next))}
             />
           </div>
-          {/* Narrows "From your games" below — every game you've actually
+          {/* Narrows "From your games" (and "Long not played") below — every game you've actually
               played already lives there, so filtering by tag in place is
               simpler than a separate cross-cutting list of its own. */}
           {allTags.length > 0 && (
@@ -610,6 +616,22 @@ export default function BacklogPage() {
           )}
           <div className={source === 'search' ? '' : 'hidden'}><SearchPanel backlog={backlog} sites={sites} /></div>
           <div className={source === 'played' ? '' : 'hidden'}><PlayedPanel backlog={backlog} sites={sites} finished={finished} bgaTotals={bgaTotals} tagFilter={tagFilter} /></div>
+          <div className={source === 'long' ? '' : 'hidden'}>
+            {longUnplayedReady ? (
+              <LongNotPlayed
+                rows={shownLongUnplayed}
+                hiddenForever={hiddenLongUnplayed}
+                // With no finished table there is no URL; the server then finds
+                // the play page from the platform's catalog, as for any manual add
+                onPlay={row => backlog.toggleOrAdd({ platform: row.platform, gameName: row.gameName, gameUrl: row.gameUrl ?? undefined, list: 'play' })}
+                onSnooze={row => reminders.snooze(row.key)}
+                onNever={row => reminders.never(row.key)}
+                onRestore={reminders.restore}
+              />
+            ) : (
+              <p className="text-xs text-[var(--text-tertiary)]">Loading…</p>
+            )}
+          </div>
           <div className={source === 'goals' ? '' : 'hidden'}><GoalsPanel sites={sites} finished={finished} bgaTotals={bgaTotals} onCreate={createGoal} /></div>
         </div>
         </div>
