@@ -354,7 +354,7 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
             ✕
           </button>
         </div>
-        <p className="text-xs text-[var(--text-tertiary)] mb-3">Plan for next round? <span className="hidden sm:inline">Enter adds a line, Ctrl+Enter saves.</span></p>
+        <p className="text-xs text-[var(--text-tertiary)] mb-3">Plan for next round?</p>
         <div className="mb-3 flex flex-col gap-1.5">
           {rows.map((row, i) => (
             <div key={i} className="flex items-center gap-1.5">
