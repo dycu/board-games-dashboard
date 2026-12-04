@@ -13,10 +13,14 @@ const round1 = (x: number) => Math.round(x * 10) / 10
 // 16px on a phone: iOS zooms into any smaller field when it gets focus
 const inputClass = 'w-20 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-base sm:text-sm text-[var(--text-primary)]'
 
-// Saved when the field is left or Enter is pressed, not on every keystroke —
-// "6" on the way to "60" isn't a limit anyone meant to set
-function commitOnEnter(e: React.KeyboardEvent<HTMLInputElement>) {
-  if (e.key === 'Enter') e.currentTarget.blur()
+// Saved with the Save button (or Enter), not on every keystroke or when the
+// field is left — "6" on the way to "60" isn't a limit anyone meant to set
+const saveButtonClass = 'text-xs px-3 py-1 rounded-md font-medium bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-40 disabled:cursor-default'
+
+type SaveState = 'idle' | 'saving' | 'saved'
+function SaveStatus({ state }: { state: SaveState }) {
+  if (state === 'idle') return null
+  return <span className="text-xs text-[var(--text-tertiary)]" aria-live="polite">{state === 'saving' ? 'Saving…' : 'Saved ✓'}</span>
 }
 
 // The page's one question — is there room for another game? — with the limit
@@ -33,8 +37,16 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
   // Bumped when a save fails, remounting the fields so they show the saved
   // values again instead of one that never got saved
   const [resets, setResets] = useState(0)
-  const resetIfFailed = async (saved: Promise<boolean>) => {
-    if (!(await saved)) setResets(n => n + 1)
+  const [limitDirty, setLimitDirty] = useState(false)
+  const [targetsDirty, setTargetsDirty] = useState(false)
+  const [limitState, setLimitState] = useState<SaveState>('idle')
+  const [targetsState, setTargetsState] = useState<SaveState>('idle')
+  const track = async (saved: Promise<boolean>, setState: (s: SaveState) => void) => {
+    setState('saving')
+    const ok = await saved
+    if (!ok) { setResets(n => n + 1); setState('idle'); return }
+    setState('saved')
+    setTimeout(() => setState('idle'), 2500)
   }
 
   // Same wording as the dashboard's header, from the same snapshot of running games
@@ -48,9 +60,11 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
     if (next !== null && !(text !== '' && Number.isInteger(next) && next >= 1 && next <= MAX_LIMIT)) {
       // Not saved, so don't leave it looking as if it were
       input.value = maxGames === null ? '' : String(maxGames)
+      setLimitDirty(false)
       return
     }
-    if (next !== maxGames) resetIfFailed(onSaveLimit(next))
+    setLimitDirty(false)
+    if (next !== maxGames) track(onSaveLimit(next), setLimitState)
   }
 
   const commitTargets = (form: HTMLFormElement) => {
@@ -63,9 +77,11 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
     if (!filled || !(medianHours >= 0.1 && medianHours <= 48) || !(Number.isInteger(waiting) && waiting >= 0 && waiting <= 100)) {
       medianInput.value = String(targets.medianHours)
       waitingInput.value = String(targets.waiting)
+      setTargetsDirty(false)
       return
     }
-    if (medianHours !== targets.medianHours || waiting !== targets.waiting) resetIfFailed(onSaveTargets({ medianHours, waiting }))
+    setTargetsDirty(false)
+    if (medianHours !== targets.medianHours || waiting !== targets.waiting) track(onSaveTargets({ medianHours, waiting }), setTargetsState)
   }
 
   return (
@@ -74,43 +90,48 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
         {verdict ? verdict.text : '…'}
       </p>
 
-      <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]">
-        <span>My limit</span>
-        {/* Keyed by the saved value so a save from elsewhere (Use N) resets the field */}
-        <input key={`${maxGames ?? 'none'}/${resets}`} type="number" min={1} max={MAX_LIMIT} step={1}
-          aria-label="Game limit" placeholder="none" defaultValue={maxGames ?? ''}
-          onKeyDown={commitOnEnter} onBlur={e => commitLimit(e.currentTarget)}
-          className={inputClass} />
-        <span className="text-xs text-[var(--text-tertiary)]">games · leave empty for no limit</span>
-      </label>
+      <form noValidate onSubmit={e => { e.preventDefault(); commitLimit(e.currentTarget.elements.namedItem('maxGames') as HTMLInputElement) }}
+        className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]">
+        <label className="flex flex-wrap items-center gap-2">
+          <span>My limit</span>
+          {/* Keyed by the saved value so a save from elsewhere (Use N) resets the field */}
+          <input key={`${maxGames ?? 'none'}/${resets}`} name="maxGames" type="number" min={1} max={MAX_LIMIT} step={1}
+            aria-label="Game limit" placeholder="none" defaultValue={maxGames ?? ''}
+            onInput={() => setLimitDirty(true)} className={inputClass} />
+          <span className="text-xs text-[var(--text-tertiary)]">games · leave empty for no limit</span>
+        </label>
+        <button type="submit" disabled={!limitDirty || limitState === 'saving'} aria-label="Save limit" className={saveButtonClass}>Save</button>
+        <SaveStatus state={limitState} />
+      </form>
 
       <div className="mt-3 text-sm text-[var(--text-secondary)]">
         <p>{suggestion.reason}</p>
         {suggestion.kind === 'limit' && suggestion.games !== null && suggestion.games !== maxGames && (
-          <button onClick={() => resetIfFailed(onSaveLimit(suggestion.games))}
+          <button onClick={() => track(onSaveLimit(suggestion.games), setLimitState)}
             className="mt-2 text-xs px-3 py-1 rounded-full font-medium bg-[var(--text-primary)] text-[var(--bg-surface)]">
             Use {suggestion.games}
           </button>
         )}
       </div>
 
-      <form key={`${targets.medianHours}/${targets.waiting}/${resets}`} onSubmit={e => e.preventDefault()}
-        // Only once focus leaves both fields: a save remounts the form, which
-        // would drop focus while tabbing from one target to the other
-        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitTargets(e.currentTarget) }}
+      <form noValidate key={`${targets.medianHours}/${targets.waiting}/${resets}`}
+        onSubmit={e => { e.preventDefault(); commitTargets(e.currentTarget) }}
+        onInput={() => setTargetsDirty(true)}
         className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-[var(--text-secondary)]">
         <span>Keeping up means a typical</span>
         <label className="flex items-center gap-1">
           <input name="waiting" type="number" min={0} max={100} step={1} defaultValue={targets.waiting}
-            aria-label="Target games waiting on you" onKeyDown={commitOnEnter} className={inputClass} />
+            aria-label="Target games waiting on you" className={inputClass} />
           games waiting on me
         </label>
         <span>and</span>
         <label className="flex items-center gap-1">
           <input name="medianHours" type="number" min={0.1} max={48} step={0.1} defaultValue={targets.medianHours}
-            aria-label="Target answer time (hours)" onKeyDown={commitOnEnter} className={inputClass} />
+            aria-label="Target answer time (hours)" className={inputClass} />
           h to answer
         </label>
+        <button type="submit" disabled={!targetsDirty || targetsState === 'saving'} aria-label="Save targets" className={saveButtonClass}>Save</button>
+        <SaveStatus state={targetsState} />
       </form>
     </section>
   )

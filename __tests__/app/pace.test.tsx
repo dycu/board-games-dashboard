@@ -78,13 +78,14 @@ describe('PacePage', () => {
     await userEvent.type(input, '60{Enter}')
     await waitFor(() => expect(prefPosts).toContainEqual({ maxGames: 60 }))
     expect(await screen.findByText('49/60 games · room for 11')).toBeInTheDocument()
+    expect(await screen.findByText('Saved ✓')).toBeInTheDocument()
   })
 
   it('clearing the limit saves null', async () => {
     render(<PacePage />)
     const input = await screen.findByLabelText('Game limit')
     await userEvent.clear(input)
-    await userEvent.tab()
+    await userEvent.click(screen.getByRole('button', { name: 'Save limit' }))
     await waitFor(() => expect(prefPosts).toContainEqual({ maxGames: null }))
     expect(await screen.findByText(/49 games running/)).toBeInTheDocument()
   })
@@ -96,7 +97,7 @@ describe('PacePage', () => {
     // A browser's number field reads '' for "-" or "5e", flagging it as bad input;
     // jsdom doesn't model that, so the flag is set by hand
     Object.defineProperty(input, 'validity', { configurable: true, value: { badInput: true } })
-    await userEvent.tab()
+    await userEvent.click(screen.getByRole('button', { name: 'Save limit' }))
     expect(prefPosts).toEqual([])
     expect(input.value).toBe('55')
   })
@@ -106,7 +107,7 @@ describe('PacePage', () => {
     const input = await screen.findByLabelText('Game limit') as HTMLInputElement
     await userEvent.clear(input)
     await userEvent.type(input, '600')
-    await userEvent.tab()
+    await userEvent.click(screen.getByRole('button', { name: 'Save limit' }))
     expect(prefPosts).toEqual([])
     expect(input.value).toBe('55')
   })
@@ -115,21 +116,20 @@ describe('PacePage', () => {
     render(<PacePage />)
     const waiting = await screen.findByLabelText('Target games waiting on you') as HTMLInputElement
     await userEvent.clear(waiting)
-    await userEvent.click(document.body)
+    await userEvent.click(screen.getByRole('button', { name: 'Save targets' }))
     expect(prefPosts).toEqual([])
     expect(waiting.value).toBe('5')
   })
 
-  it('moving between the two targets keeps focus and saves once focus leaves them', async () => {
+  it('leaving a field saves nothing; the Save button does', async () => {
     render(<PacePage />)
     const waiting = await screen.findByLabelText('Target games waiting on you')
-    const hours = screen.getByLabelText('Target answer time (hours)')
+    expect(screen.getByRole('button', { name: 'Save targets' })).toBeDisabled()
     await userEvent.clear(waiting)
     await userEvent.type(waiting, '4')
-    await userEvent.tab()
-    expect(hours).toHaveFocus()
-    expect(prefPosts).toEqual([])
     await userEvent.click(document.body)
+    expect(prefPosts).toEqual([])
+    await userEvent.click(screen.getByRole('button', { name: 'Save targets' }))
     await waitFor(() => expect(prefPosts).toContainEqual({ capacityTargets: { medianHours: 2, waiting: 4 } }))
   })
 
