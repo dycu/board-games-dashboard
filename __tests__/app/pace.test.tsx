@@ -95,6 +95,50 @@ describe('PacePage', () => {
     expect(await screen.findByText(/49 games running/)).toBeInTheDocument()
   })
 
+  it('a half-typed limit is not saved and the field goes back to the saved limit', async () => {
+    render(<PacePage />)
+    const input = await screen.findByLabelText('Game limit') as HTMLInputElement
+    await userEvent.clear(input)
+    // A browser's number field reads '' for "-" or "5e", flagging it as bad input;
+    // jsdom doesn't model that, so the flag is set by hand
+    Object.defineProperty(input, 'validity', { configurable: true, value: { badInput: true } })
+    await userEvent.tab()
+    expect(prefPosts).toEqual([])
+    expect(input.value).toBe('55')
+  })
+
+  it('an out-of-range limit is not saved and the field goes back to the saved limit', async () => {
+    render(<PacePage />)
+    const input = await screen.findByLabelText('Game limit') as HTMLInputElement
+    await userEvent.clear(input)
+    await userEvent.type(input, '600')
+    await userEvent.tab()
+    expect(prefPosts).toEqual([])
+    expect(input.value).toBe('55')
+  })
+
+  it('clearing a target is not saved as 0', async () => {
+    render(<PacePage />)
+    const waiting = await screen.findByLabelText('Target games waiting on you') as HTMLInputElement
+    await userEvent.clear(waiting)
+    await userEvent.click(document.body)
+    expect(prefPosts).toEqual([])
+    expect(waiting.value).toBe('5')
+  })
+
+  it('moving between the two targets keeps focus and saves once focus leaves them', async () => {
+    render(<PacePage />)
+    const waiting = await screen.findByLabelText('Target games waiting on you')
+    const hours = screen.getByLabelText('Target answer time (hours)')
+    await userEvent.clear(waiting)
+    await userEvent.type(waiting, '4')
+    await userEvent.tab()
+    expect(hours).toHaveFocus()
+    expect(prefPosts).toEqual([])
+    await userEvent.click(document.body)
+    await waitFor(() => expect(prefPosts).toContainEqual({ capacityTargets: { medianHours: 2, waiting: 4 } }))
+  })
+
   it('Use N sets the suggestion as the limit', async () => {
     render(<PacePage />)
     expect(await screen.findByText(limitSuggestion.reason)).toBeInTheDocument()

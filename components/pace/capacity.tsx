@@ -30,18 +30,31 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
   // Same wording as the dashboard's header, from the same snapshot of running games
   const verdict = games && capacityVerdict({ games, maxGames: maxGames ?? undefined, erroredPlatforms: [] })
 
-  const commitLimit = (raw: string) => {
-    const text = raw.trim()
-    // An emptied field means no limit at all
-    const next = text === '' ? null : Number(text)
-    if (next !== null && !(Number.isInteger(next) && next >= 1 && next <= MAX_LIMIT)) return
+  const commitLimit = (input: HTMLInputElement) => {
+    const text = input.value.trim()
+    // A number field reads '' for half-typed text ("-", "5e") too — only a
+    // field that is really empty means no limit at all
+    const next = text === '' && !input.validity.badInput ? null : Number(text)
+    if (next !== null && !(text !== '' && Number.isInteger(next) && next >= 1 && next <= MAX_LIMIT)) {
+      // Not saved, so don't leave it looking as if it were
+      input.value = maxGames === null ? '' : String(maxGames)
+      return
+    }
     if (next !== maxGames) onSaveLimit(next)
   }
 
   const commitTargets = (form: HTMLFormElement) => {
-    const medianHours = Number((form.elements.namedItem('medianHours') as HTMLInputElement).value)
-    const waiting = Number((form.elements.namedItem('waiting') as HTMLInputElement).value)
-    if (!(medianHours >= 0.1 && medianHours <= 48) || !(Number.isInteger(waiting) && waiting >= 0 && waiting <= 100)) return
+    const medianInput = form.elements.namedItem('medianHours') as HTMLInputElement
+    const waitingInput = form.elements.namedItem('waiting') as HTMLInputElement
+    const medianHours = Number(medianInput.value)
+    const waiting = Number(waitingInput.value)
+    // Number('') is 0, which would pass as a target of 0 waiting
+    const filled = [medianInput, waitingInput].every(i => i.value.trim() !== '' && !i.validity.badInput)
+    if (!filled || !(medianHours >= 0.1 && medianHours <= 48) || !(Number.isInteger(waiting) && waiting >= 0 && waiting <= 100)) {
+      medianInput.value = String(targets.medianHours)
+      waitingInput.value = String(targets.waiting)
+      return
+    }
     if (medianHours !== targets.medianHours || waiting !== targets.waiting) onSaveTargets({ medianHours, waiting })
   }
 
@@ -56,7 +69,7 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
         {/* Keyed by the saved value so a save from elsewhere (Use N) resets the field */}
         <input key={maxGames ?? 'none'} type="number" min={1} max={MAX_LIMIT} step={1}
           aria-label="Game limit" placeholder="none" defaultValue={maxGames ?? ''}
-          onKeyDown={commitOnEnter} onBlur={e => commitLimit(e.currentTarget.value)}
+          onKeyDown={commitOnEnter} onBlur={e => commitLimit(e.currentTarget)}
           className={inputClass} />
         <span className="text-xs text-[var(--text-tertiary)]">games · leave empty for no limit</span>
       </label>
@@ -72,7 +85,9 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
       </div>
 
       <form key={`${targets.medianHours}/${targets.waiting}`} onSubmit={e => e.preventDefault()}
-        onBlur={e => commitTargets(e.currentTarget)}
+        // Only once focus leaves both fields: a save remounts the form, which
+        // would drop focus while tabbing from one target to the other
+        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitTargets(e.currentTarget) }}
         className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-[var(--text-secondary)]">
         <span>Keeping up means a typical</span>
         <label className="flex items-center gap-1">
@@ -97,36 +112,38 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
 export function BandTable({ bands, suggestion }: { bands: CapacityBand[]; suggestion: CapacitySuggestion }) {
   if (bands.length === 0) return null
   return (
-    <table className="w-full text-xs" aria-label="Load bands">
-      <thead>
-        <tr className="text-left text-[var(--text-secondary)] border-b border-[var(--border-default)]">
-          <th className="py-1 font-normal">Games running</th>
-          <th className="py-1 font-normal text-right">Typically waiting</th>
-          <th className="py-1 font-normal text-right">Median answer</th>
-          <th className="py-1 font-normal text-right">Slowest 10%</th>
-          <th className="py-1 font-normal text-right">Turns</th>
-          <th className="py-1 font-normal text-right">Samples</th>
-        </tr>
-      </thead>
-      <tbody>
-        {bands.map(b => {
-          const suggested = suggestion.kind !== 'none' && suggestion.games === b.to
-          return (
-            <tr key={b.from} aria-current={suggested ? 'true' : undefined}
-              className={`border-b border-[var(--bg-muted)] ${suggested ? 'bg-[var(--bg-muted)] font-semibold' : ''} ${b.counted ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}>
-              <td className="py-1">{b.from}–{b.to}</td>
-              <td className="py-1 text-right">
-                {b.bgaOnly && <span className="mr-1 text-[10px] text-[var(--text-tertiary)]">BGA only</span>}
-                {b.waiting === null ? '–' : round1(b.waiting)}
-              </td>
-              <td className="py-1 text-right">{formatHours(b.medianHours)}</td>
-              <td className="py-1 text-right">{formatHours(b.p90Hours)}</td>
-              <td className="py-1 text-right">{b.turns}</td>
-              <td className="py-1 text-right">{b.samples}</td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
+    <div className="overflow-x-auto">
+      <table className="w-full text-xs" aria-label="Load bands">
+        <thead>
+          <tr className="text-left text-[var(--text-secondary)] border-b border-[var(--border-default)]">
+            <th className="py-1 font-normal">Games running</th>
+            <th className="py-1 font-normal text-right">Typically waiting</th>
+            <th className="py-1 font-normal text-right">Median answer</th>
+            <th className="py-1 font-normal text-right">Slowest 10%</th>
+            <th className="py-1 font-normal text-right">Turns</th>
+            <th className="py-1 font-normal text-right">Samples</th>
+          </tr>
+        </thead>
+        <tbody>
+          {bands.map(b => {
+            const suggested = suggestion.kind !== 'none' && suggestion.games === b.to
+            return (
+              <tr key={b.from} aria-current={suggested ? 'true' : undefined}
+                className={`border-b border-[var(--bg-muted)] ${suggested ? 'bg-[var(--bg-muted)] font-semibold' : ''} ${b.counted ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}>
+                <td className="py-1 whitespace-nowrap">{b.from}–{b.to}</td>
+                <td className="py-1 text-right whitespace-nowrap">
+                  {b.bgaOnly && <span className="block text-[10px] text-[var(--text-tertiary)]">BGA only</span>}
+                  {b.waiting === null ? '–' : round1(b.waiting)}
+                </td>
+                <td className="py-1 text-right whitespace-nowrap">{formatHours(b.medianHours)}</td>
+                <td className="py-1 text-right whitespace-nowrap">{formatHours(b.p90Hours)}</td>
+                <td className="py-1 text-right whitespace-nowrap">{b.turns}</td>
+                <td className="py-1 text-right whitespace-nowrap">{b.samples}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }
