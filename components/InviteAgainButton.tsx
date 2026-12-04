@@ -47,9 +47,12 @@ export default function InviteAgainButton({ platform, gameName, url }: { platfor
         type="button"
         onClick={() => setOpen(true)}
         title={`Invite someone you've played ${gameName} with before`}
+        aria-label="Invite"
         className={SMALL_BUTTON}
       >
-        👥 Invite
+        {/* Icon only on phones: rows that also hold the game's name and Play
+            were squeezing the name down to a couple of letters */}
+        👥<span className="hidden sm:inline"> Invite</span>
       </button>
       {open && <InviteAgainModal gameName={gameName} opponents={opponents} onOpenGame={openGame} onClose={() => setOpen(false)} />}
     </>
