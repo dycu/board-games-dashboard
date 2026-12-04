@@ -40,7 +40,7 @@ function toReviewGame(g: FinishedGame): ReviewGame {
   }
 }
 
-const REACTION_SIGN: Record<string, string> = { '-': '−', '+': '+', '++': '++' }
+const REACTION_SIGN: Record<string, string> = { '=': '=', '-': '−', '+': '+', '++': '++' }
 
 export default function OverviewPage() {
   const { data, isLoading, lastError, platformStatuses, refresh } = useFinishedGamesData()

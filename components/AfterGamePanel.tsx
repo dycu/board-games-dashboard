@@ -21,8 +21,8 @@ import { formatDuration } from '@/lib/connectors/utils'
 import { niceTimeMax, formatDurationShort } from '@/lib/waitScale'
 import Link from 'next/link'
 
-const REACTION_LABEL: Record<Reaction, string> = { '-': 'lower', '+': 'higher', '++': 'much higher' }
-const REACTION_SIGN: Record<Reaction, string> = { '-': '−', '+': '+', '++': '++' }
+const REACTION_LABEL: Record<Reaction, string> = { '=': 'as expected', '-': 'lower', '+': 'higher', '++': 'much higher' }
+const REACTION_SIGN: Record<Reaction, string> = { '=': '=', '-': '−', '+': '+', '++': '++' }
 
 interface Standing { rank: number; score: number; tier?: Tier; band?: { index: number; count: number; size: number } }
 interface ReactionResult { tier?: Tier; before?: Standing; after?: Standing; total: number }
@@ -310,7 +310,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
           <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">Where it stands now</p>
           <StandingLadder ladder={ladder} nameOf={nameOf} thisGame={title} />
           <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)] mt-1">Is it better than you thought?</p>
-          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Rating">
+          <div className="grid grid-cols-4 gap-2" role="group" aria-label="Rating">
             {REACTIONS.map(r => (
               <button
                 key={r}

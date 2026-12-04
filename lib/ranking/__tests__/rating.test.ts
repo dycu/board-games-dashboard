@@ -1,4 +1,4 @@
-import { rate, nextPair, nextGroup, withoutGame, tierAbove, TIERS, Duel, Tier, reactionOutcome, recheckWeight, bandLabel } from '../rating'
+import { isReaction, REACTIONS, rate, nextPair, nextGroup, withoutGame, tierAbove, TIERS, Duel, Tier, reactionOutcome, recheckWeight, bandLabel } from '../rating'
 
 const keys = ['a', 'b', 'c', 'd']
 
@@ -198,6 +198,11 @@ describe('reactionOutcome', () => {
   it('++ reaches two places up and counts fully; − loses to the game just below', () => {
     expect(reactionOutcome('c', '++', duels, tiers).duel).toMatchObject({ b: 'a', winner: 'c', w: 1 })
     expect(reactionOutcome('a', '-', duels, tiers).duel).toMatchObject({ b: 'b', winner: 'b', w: 0.5 })
+  })
+
+  it('= (as expected) neither sets a tier nor adds a duel', () => {
+    expect(reactionOutcome('x', '=', [], {})).toEqual({})
+    expect(reactionOutcome('b', '=', duels, tiers, 'bga:1')).toEqual({})
   })
 
   it('cannot move a game past the edge of its tier', () => {
@@ -419,5 +424,13 @@ describe('bands', () => {
     const rated = rate(ks, duelsFor(2), tiers)
     expect(bandLabel(rated[0])).toMatch(/^Great · place 1 of \d+$/)
     expect(bandLabel({})).toBe('no duels yet')
+  })
+})
+
+describe('isReaction', () => {
+  it('knows = (as expected), listed first', () => {
+    expect(isReaction('=')).toBe(true)
+    expect(REACTIONS).toEqual(['=', '-', '+', '++'])
+    expect(isReaction('==')).toBe(false)
   })
 })

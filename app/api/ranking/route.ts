@@ -62,10 +62,10 @@ export async function POST(req: NextRequest) {
         await setDismissed(body.key, { tier: body.tier, duels: body.seen })
       }
     } else if (body.action === 'reaction') {
-      // − / + / ++ after a finished play (null takes it back); `ref` is that play's id
+      // = / − / + / ++ after a finished play (null takes it back); `ref` is that play's id
       const { ref, key, reaction } = body as { ref?: unknown; key?: unknown; reaction?: unknown }
       if (!isKey(ref) || !isKey(key) || !(reaction === null || isReaction(reaction))) {
-        return NextResponse.json({ error: 'ref, key and reaction (-|+|++|null) are required' }, { status: 400 })
+        return NextResponse.json({ error: 'ref, key and reaction (=|-|+|++|null) are required' }, { status: 400 })
       }
       return NextResponse.json({ ok: true, result: await setReaction(ref, key, reaction) })
     } else if (body.action === 'reset') {

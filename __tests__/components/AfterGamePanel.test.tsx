@@ -42,6 +42,22 @@ describe('AfterGamePanel', () => {
     expect(screen.getByText(/place 4 → 3 of 6/)).toBeInTheDocument()
   })
 
+  it('offers = (as expected) first, before − + ++', () => {
+    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+    const buttons = within(screen.getByRole('group', { name: 'Rating' })).getAllByRole('button')
+    expect(buttons).toHaveLength(4)
+    expect(buttons.map(b => b.querySelector('span')!.textContent)).toEqual(['=', '−', '+', '++'])
+    expect(buttons[0]).toHaveTextContent('as expected')
+  })
+
+  it('saves = (as expected) like any rating', async () => {
+    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /^= as expected/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(posts.find(p => p.url === '/api/ranking')).toBeTruthy())
+    expect(posts.find(p => p.url === '/api/ranking')!.body).toEqual({ action: 'reaction', ref: 'yucata:77', key: 'yucata:oracle of delphi', reaction: '=' })
+  })
+
   it('shows the nudge already given after this play', async () => {
     const base = global.fetch as jest.Mock
     global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
