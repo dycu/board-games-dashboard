@@ -34,6 +34,7 @@ import PlatformBadge, { BADGE_FALLBACK } from '@/components/PlatformBadge'
 import LongNotPlayed from '@/components/LongNotPlayed'
 import { useReminderHides } from '@/hooks/useReminderHides'
 import { longNotPlayed, hiddenForever } from '@/lib/backlog/longNotPlayed'
+import { wildcardPool } from '@/lib/backlog/wildcard'
 import { gameTagsOf, allGameTags } from '@/lib/gameTags/match'
 import AchievementUnlockedBanner from '@/components/AchievementUnlockedBanner'
 import GoalsPanel, { GoalsSummary } from '@/components/GoalsPanel'
@@ -160,7 +161,7 @@ function readOrder(): ListOrder {
   try { return localStorage.getItem(ORDER_KEY) === 'score' ? 'score' : 'mine' } catch { return 'mine' }
 }
 
-function ListSection({ backlog, list, rankOf, played }: { backlog: Backlog; list: BacklogList; rankOf: (item: BacklogItem) => RankInfo | undefined; played: PlayedGame[] }) {
+function ListSection({ backlog, list, rankOf, played, wildcardItems }: { backlog: Backlog; list: BacklogList; rankOf: (item: BacklogItem) => RankInfo | undefined; played: PlayedGame[]; wildcardItems: BacklogItem[] }) {
   const items = (backlog.items ?? []).filter(i => listsOf(i).includes(list))
   // "By score" is only a view: the saved order (and its dragging) is untouched
   const [order, setOrder] = useState<ListOrder>(readOrder)
@@ -202,7 +203,8 @@ function ListSection({ backlog, list, rankOf, played }: { backlog: Backlog; list
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       {/* One column: beside the Add games panel each card only gets half the
           page, and a second column inside that made the rows too cramped to read. */}
-      <WildcardPicker items={items} played={played} rankOf={rankOf} />
+      {/* Draws from every game played, not just this tab, so it is the same on each list */}
+      <WildcardPicker items={wildcardItems} played={played} rankOf={rankOf} />
       <div className="mb-2 flex items-center gap-1.5 text-xs text-[var(--text-tertiary)]" role="group" aria-label="Order of this list">
         <span>Order</span>
         <button className={pill(order === 'mine')} aria-pressed={order === 'mine'} onClick={() => chooseOrder('mine')}>My order</button>
@@ -472,15 +474,22 @@ export default function BacklogPage() {
   const { lookup: rankLookup, ready: rankingReady, tiers } = useRankLookup(played)
   const reminders = useReminderHides()
   const active = useActiveSnapshot()
+  const runningKeys = useMemo(() => new Set((active ?? []).map(playedKey)), [active])
   const longUnplayed = useMemo(() => longNotPlayed({
     tiers,
     played,
     backlog: backlog.items ?? [],
-    runningKeys: new Set((active ?? []).map(playedKey)),
+    runningKeys,
     hides: reminders.hides ?? {},
     // eslint-disable-next-line react-hooks/purity -- day-sized thresholds; as of whenever the inputs last changed is close enough
     now: Date.now(),
-  }), [tiers, played, backlog.items, active, reminders.hides])
+  }), [tiers, played, backlog.items, runningKeys, reminders.hides])
+  const wildcardItems = useMemo(() => wildcardPool(played, {
+    runningKeys,
+    hides: reminders.hides ?? {},
+    // eslint-disable-next-line react-hooks/purity -- only permanent hides matter here, which don't expire
+    now: Date.now(),
+  }), [played, runningKeys, reminders.hides])
   const hiddenLongUnplayed = useMemo(() => hiddenForever(reminders.hides ?? {}, played), [reminders.hides, played])
   const { achievements, error: achievementsError, create: createGoal, remove: removeGoal, markAchieved } = useAchievements()
   const { celebrating, dismiss } = useAchievementUnlocks(achievements, finished.data?.games, markAchieved)
@@ -549,7 +558,7 @@ export default function BacklogPage() {
                   onDelete={removeGoal}
                 />
               ) : (
-                <ListSection backlog={backlog} list={activeList} rankOf={rankLookup} played={played} />
+                <ListSection backlog={backlog} list={activeList} rankOf={rankLookup} played={played} wildcardItems={wildcardItems} />
               )}
               {/* Waits for both, or every favourite would flash up as forgotten
                   before the hidden ones and the tiers are known */}

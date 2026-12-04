@@ -79,7 +79,7 @@ export function useWildcardSuggestion(candidates: BacklogItem[], exclude?: strin
     const mode = wildcardModeForDay(day)
     const item = pickWildcard(mode, {
       items: candidates.filter(c => c.id !== exclude),
-      scoreOf: i => lookup(i)?.score,
+      rankOf: lookup,
       played,
       rng: seededRng(`${day}:${ids}`),
     })

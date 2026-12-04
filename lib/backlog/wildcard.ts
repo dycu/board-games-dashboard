@@ -1,5 +1,7 @@
-import { BacklogItem } from './list'
-import { PlayedGame, playedKey } from './played'
+import { Tier } from '../ranking/rating'
+import { BacklogItem, backlogId } from './list'
+import { PlayedGame, playedGameUrl, playedKey } from './played'
+import { ReminderHides } from './longNotPlayed'
 
 // "Wildcard" picks: now and then let the app choose a game from a list so the
 // top of it doesn't get all the plays. Each mode is a different way of
@@ -16,8 +18,8 @@ export const WILDCARD_LABELS: Record<WildcardMode, string> = {
 }
 
 export const WILDCARD_HINTS: Record<WildcardMode, string> = {
-  random: 'Any game on this list, equal odds',
-  bottom: 'One of the lowest-scored games you have ranked',
+  random: 'Any of the games, equal odds',
+  bottom: 'One of the lowest-scored good games you have ranked',
   forgotten: 'Never played, or untouched the longest',
   rare: 'Random, but fewer plays means better odds',
 }
@@ -25,13 +27,14 @@ export const WILDCARD_HINTS: Record<WildcardMode, string> = {
 interface Candidate {
   item: BacklogItem
   score: number | undefined // ★ score from my ranking, when ranked
+  tier: Tier | undefined
   plays: number
   lastPlayedAt: number | null // ms; null = unknown/never
 }
 
 export interface WildcardInput {
   items: BacklogItem[]
-  scoreOf: (item: BacklogItem) => number | undefined
+  rankOf: (item: BacklogItem) => { score?: number; tier?: Tier } | undefined
   played: PlayedGame[]
   rng?: () => number // [0, 1)
   skip?: string[] // ids not to pick, e.g. the previous pick when rerolling
@@ -40,13 +43,15 @@ export interface WildcardInput {
 // How many of the lowest-scored games "From the bottom" draws from
 const BOTTOM_POOL = 3
 
-function candidates({ items, scoreOf, played }: WildcardInput): Candidate[] {
+function candidates({ items, rankOf, played }: WildcardInput): Candidate[] {
   const byKey = new Map(played.map(p => [playedKey(p), p]))
   return items.map(item => {
     const p = byKey.get(playedKey({ platform: item.platform, gameName: item.gameName }))
+    const rank = rankOf(item)
     return {
       item,
-      score: scoreOf(item),
+      score: rank?.score,
+      tier: rank?.tier,
       plays: p?.plays ?? 0,
       lastPlayedAt: p?.lastPlayedAt ? p.lastPlayedAt.getTime() : null,
     }
@@ -69,9 +74,12 @@ export function pickWildcard(mode: WildcardMode, input: WildcardInput): BacklogI
     case 'random':
       return pickOne(pool, rng).item
     case 'bottom': {
+      // The bottom of the good tier: games worth playing that rarely get picked.
+      // The very bottom of the whole ranking is mostly games not worth a replay.
       // Unranked games have no score to be "low" by, so they only count when nothing is ranked
+      const good = pool.filter(c => c.score !== undefined && c.tier === 'good')
       const ranked = pool.filter(c => c.score !== undefined)
-      const base = ranked.length > 0 ? ranked : pool
+      const base = good.length > 0 ? good : ranked.length > 0 ? ranked : pool
       const lowest = [...base].sort((a, b) => (a.score ?? 0) - (b.score ?? 0)).slice(0, BOTTOM_POOL)
       return pickOne(lowest, rng).item
     }
@@ -93,6 +101,30 @@ export function pickWildcard(mode: WildcardMode, input: WildcardInput): BacklogI
       return pool[pool.length - 1].item
     }
   }
+}
+
+// Every game I have played, as pickable items — the Backlog's "Pick one for me"
+// draws from all of them, not only the games already on a list. Running games
+// are left out (already being played), and so are the ones I asked never to be
+// reminded of; snoozed ones stay, since a snooze is only about the reminders.
+export function wildcardPool(
+  played: PlayedGame[],
+  // now: part of the hide-store contract; only "hidden for good" (0) matters here, and that never expires
+  opts: { runningKeys: Set<string>; hides: ReminderHides; now: number },
+): BacklogItem[] {
+  return played
+    .filter(g => {
+      const key = playedKey(g)
+      return !opts.runningKeys.has(key) && opts.hides[key] !== 0
+    })
+    .map(g => ({
+      id: backlogId(g.platform, g.gameName),
+      platform: g.platform,
+      gameName: g.gameName,
+      playUrl: playedGameUrl(g),
+      lists: ['play'],
+      addedAt: '',
+    }))
 }
 
 // --- When to suggest one -------------------------------------------------

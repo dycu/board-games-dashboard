@@ -6,8 +6,9 @@ import { WILDCARD_HINTS, WILDCARD_LABELS, WILDCARD_MODES, WildcardMode, pickWild
 import type { RankInfo } from '@/hooks/useRankLookup'
 import RankChip from './RankChip'
 
-// Now and then let the app pick from the list instead of reaching for the
-// best-rated game. Optional by design: it only suggests, nothing is locked.
+// Now and then let the app pick a game instead of reaching for the
+// best-rated one. Optional by design: it only suggests, nothing is locked.
+// `items` is every game it may pick from (see wildcardPool), not one list.
 export default function WildcardPicker({ items, played, rankOf }: {
   items: BacklogItem[]
   played: PlayedGame[]
@@ -17,11 +18,12 @@ export default function WildcardPicker({ items, played, rankOf }: {
   const [mode, setMode] = useState<WildcardMode | null>(null)
   const [pick, setPick] = useState<BacklogItem | null>(null)
 
+  // With one game or none there is nothing to choose between
   if (items.length < 2) return null
 
   const draw = (m: WildcardMode, skip?: string[]) => {
     setMode(m)
-    setPick(pickWildcard(m, { items, scoreOf: i => rankOf(i)?.score, played, skip }))
+    setPick(pickWildcard(m, { items, rankOf, played, skip }))
   }
 
   return (

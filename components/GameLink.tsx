@@ -1,12 +1,9 @@
 import { Platform } from '@/lib/types'
-import { bgaGamePanelUrl } from '@/lib/backlog/bgaSlug'
 
 export const SMALL_BUTTON = 'text-xs font-medium px-2.5 py-1 rounded-md bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-default)] hover:bg-[var(--bg-muted-hover)] whitespace-nowrap'
 
-// The game's own page: BGA's game panel, elsewhere the most recent table
-export function playedGameUrl(g: { platform: Platform; gameUrl: string }): string {
-  return (g.platform === 'bga' && bgaGamePanelUrl(g.gameUrl)) || g.gameUrl
-}
+// Lives with the played games so lib code can use it too; re-exported for the pages that import it from here
+export { playedGameUrl } from '@/lib/backlog/played'
 
 export default function GameLink({ url, platform }: { url: string; platform: Platform }) {
   return (

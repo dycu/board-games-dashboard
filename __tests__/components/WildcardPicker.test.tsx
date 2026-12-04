@@ -9,7 +9,7 @@ const scores: Record<string, number> = { Top: 9, Mid: 6, Low: 2 }
 const rankOf = (i: BacklogItem) => ({ score: scores[i.gameName], rank: 1 })
 
 describe('WildcardPicker', () => {
-  it('renders nothing for a list with fewer than two games', () => {
+  it('renders nothing when fewer than two games could be picked', () => {
     const { container } = render(<WildcardPicker items={[item('Top')]} played={[]} rankOf={rankOf} />)
     expect(container).toBeEmptyDOMElement()
   })

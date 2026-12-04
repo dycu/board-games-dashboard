@@ -1,5 +1,6 @@
 import { Platform } from '../types'
 import { formatTimeAgo } from '../connectors/utils'
+import { bgaGamePanelUrl } from './bgaSlug'
 
 interface PlayedInput {
   platform: Platform
@@ -28,6 +29,11 @@ export interface PlayTotal {
 // The aggregatePlayed entry a game (active, finished or totalled) belongs to
 export function playedKey(g: { platform: Platform; gameName: string; gameType?: string }): string {
   return `${g.platform}:${(g.gameType || g.gameName).toLowerCase()}`
+}
+
+// The game's own page: BGA's game panel, elsewhere the most recent table
+export function playedGameUrl(g: { platform: Platform; gameUrl: string }): string {
+  return (g.platform === 'bga' && bgaGamePanelUrl(g.gameUrl)) || g.gameUrl
 }
 
 export function playedNote(g: PlayedGame): string {
