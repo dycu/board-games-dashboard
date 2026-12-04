@@ -297,24 +297,27 @@ export function NoteEditor({ game, note, onSaveNote, compact }: Pick<GameItemPro
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
 
-  if (!onSaveNote) return note ? <p className="text-xs text-[var(--text-secondary)] italic whitespace-normal break-words">{note}</p> : null
+  if (!onSaveNote) return note ? <p className="text-xs text-[var(--text-secondary)] italic whitespace-pre-line break-words">{note}</p> : null
 
   if (editing) {
     const save = () => { onSaveNote(game.id, draft); setEditing(false) }
     return (
-      <input
+      // A textarea, not an input: a note can have several lines (Shift+Enter),
+      // which a single-line input would flatten. Enter still saves.
+      <textarea
         autoFocus
+        rows={1}
         value={draft}
         maxLength={300}
         onChange={e => setDraft(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Enter') save()
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save() }
           if (e.key === 'Escape') setEditing(false)
         }}
         onBlur={save}
         placeholder="Note for this game…"
         aria-label={`Note for ${game.gameName}`}
-        className={`relative z-10 text-xs bg-[var(--bg-surface)] text-[var(--text-primary)] px-2 py-1 rounded border border-[var(--accent)] ${compact ? 'w-40 sm:w-56' : 'w-full'}`}
+        className={`relative z-10 text-xs bg-[var(--bg-surface)] text-[var(--text-primary)] px-2 py-1 rounded border border-[var(--accent)] resize-none [field-sizing:content] ${compact ? 'w-40 sm:w-56' : 'w-full'}`}
       />
     )
   }
@@ -353,7 +356,7 @@ export function NoteEditor({ game, note, onSaveNote, compact }: Pick<GameItemPro
       <button
         onClick={startEditing}
         title="Edit note"
-        className="min-w-0 text-left text-xs text-[var(--text-secondary)] italic whitespace-normal break-words hover:text-[var(--text-primary)]">
+        className="min-w-0 text-left text-xs text-[var(--text-secondary)] italic whitespace-pre-line break-words hover:text-[var(--text-primary)]">
         ✎ {note}
       </button>
       <DeleteNote game={game} onSaveNote={onSaveNote} />
@@ -607,7 +610,7 @@ export function GameRow({ game, priority, onCyclePriority, onOpen, onShowDetails
           <TableLabelEditor game={game} label={tableLabel} onSaveLabel={onSaveTableLabel} compact />
           {/* Just the text here — its own edit/delete icons are the compact
               NoteEditor below, shown at every width, not only md:inline */}
-          {note && <span className="hidden md:inline text-xs text-[var(--text-secondary)] italic whitespace-normal break-words">{note}</span>}
+          {note && <span className="hidden md:inline text-xs text-[var(--text-secondary)] italic whitespace-pre-line break-words">{note}</span>}
         </div>
         {game.pending ? (
           <div className="text-xs text-[var(--text-tertiary)] whitespace-normal break-words">
