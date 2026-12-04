@@ -150,6 +150,9 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
     configuredPlatforms.map(p => [p, visible.filter(g => g.platform === p).length])
   )
   const myTurnCount = visible.filter(g => g.myTurn && !isOpened(g)).length
+  // A lobby still waiting for players isn't an active game yet — counted apart
+  const lobbyCount = games.filter(g => g.pending).length
+  const activeCount = games.length - lobbyCount
   // eslint-disable-next-line react-hooks/purity -- ages and deadlines are as of this data; recomputed on every refresh
   const now = useMemo(() => Date.now(), [data])
   const myTurnGames = sortAndFilter(visible.filter(g => g.myTurn && !isOpened(g)), prefs, now)
@@ -383,11 +386,28 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
     return () => { document.title = 'Board Games Dashboard' }
   }, [myTurnCount])
 
+  // The header counts scroll to their section of the page
+  const scrollToSection = (id: string) =>
+    document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+
   const navRight = (
     <>
       <span className="hidden sm:inline">
-        {games.length}{' '}active &nbsp;·&nbsp;
-        <span className="text-[var(--accent)] font-medium">{myTurnCount}{' '}your turn</span>
+        <button onClick={() => scrollToSection('section-my-turn')} className="hover:underline">
+          {activeCount}{' '}active
+        </button>
+        {' '}&nbsp;·&nbsp;{' '}
+        {lobbyCount > 0 && (
+          <>
+            <button onClick={() => scrollToSection('section-lobbies')} className="hover:underline">
+              {lobbyCount}{' '}waiting to start
+            </button>
+            {' '}&nbsp;·&nbsp;{' '}
+          </>
+        )}
+        <button onClick={() => scrollToSection('section-my-turn')} className="text-[var(--accent)] font-medium hover:underline">
+          {myTurnCount}{' '}your turn
+        </button>
       </span>
       {/* Outside the sm-only span above: "active"/"your turn" are already
           shown elsewhere on a phone (the pill counts, the "YOUR TURN · N"
@@ -506,7 +526,7 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
         )}
 
         {showMine && (
-          <section className="mb-7">
+          <section id="section-my-turn" className="mb-7 scroll-mt-16">
             <div className="flex items-center gap-3 mb-3">
               {myTurnGames.length > 0 && (
                 // A real link, so middle-click / ctrl-click open it in a new tab
@@ -625,7 +645,7 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
         )}
 
         {suggestion && (
-          <BacklogSuggestion item={suggestion} activeCount={games.length} className="mb-7" onRemove={() => backlog.remove(suggestion.id)} />
+          <BacklogSuggestion item={suggestion} activeCount={activeCount} className="mb-7" onRemove={() => backlog.remove(suggestion.id)} />
         )}
 
         {/* Independent of the classic/priority split above — a lobby
@@ -635,7 +655,7 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
             turn yet, so hiding it under "My turn" just made a table you
             yourself opened, waiting on other people to join, disappear. */}
         {pendingGames.length > 0 && (
-          <section className="mb-7">
+          <section id="section-lobbies" className="mb-7 scroll-mt-16">
             <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)] mb-2">
               Waiting to start · {pendingGames.length}
             </p>
