@@ -302,8 +302,8 @@ export function NoteEditor({ game, note, onSaveNote, compact }: Pick<GameItemPro
   if (editing) {
     const save = () => { onSaveNote(game.id, draft); setEditing(false) }
     return (
-      // A textarea, not an input: a note can have several lines (Shift+Enter),
-      // which a single-line input would flatten. Enter still saves.
+      // A textarea, not an input: a note can have several lines (Enter),
+      // which a single-line input would flatten. Enter adds a line.
       <textarea
         autoFocus
         rows={1}
@@ -311,7 +311,8 @@ export function NoteEditor({ game, note, onSaveNote, compact }: Pick<GameItemPro
         maxLength={300}
         onChange={e => setDraft(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save() }
+          // Enter adds a line (a note can have several); Ctrl/Cmd+Enter or leaving the field saves
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save() }
           if (e.key === 'Escape') setEditing(false)
         }}
         onBlur={save}

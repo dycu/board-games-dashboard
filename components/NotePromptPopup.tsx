@@ -2,6 +2,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Game } from '@/lib/types'
 
+// A note can have several lines (Shift-less Enter in its editor): the banner
+// shows them side by side, or stacked on a phone, each with its own ✕
+export function noteLines(note?: string): string[] {
+  return (note ?? '').split('\n').map(l => l.trim()).filter(Boolean)
+}
+
 // How long the collapsed chip waits before fading itself away if ignored —
 // long enough to actually notice it (a glance back at the dashboard right
 // after a move), short enough that it doesn't linger as clutter once the
@@ -55,7 +61,7 @@ export function noteClockStart(gameId: string, shownAt: number, now = Date.now()
 // it. Tapping it expands to the same note field as before, now with no
 // auto-dismiss once expanded, so actually writing something never races
 // the clock.
-export default function NotePromptPopup({ game, note, shownAt, onSave }: {
+export default function NotePromptPopup({ game, note, shownAt, onSave, onEditNote }: {
   game: Game
   note?: string
   // When this prompt actually became due (Unix ms) — lib/dismissal.ts's
@@ -69,7 +75,13 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
   shownAt?: number
   // Saving empty text deletes the note (useNotes) — that's how Delete works
   onSave: (text: string) => void
+  // Changes the note without closing the banner — what removing a single line
+  // does (onSave also marks the prompt handled, which would dismiss it, so
+  // removing three lines in a row would be one at a time)
+  onEditNote?: (text: string) => void
 }) {
+  const lines = noteLines(note)
+  const removeLine = (index: number) => onEditNote?.(lines.filter((_, i) => i !== index).join('\n'))
   const [expanded, setExpanded] = useState(false)
   const [draft, setDraft] = useState(note ?? '')
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -213,7 +225,38 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
         // earlier z-50 used to cover the top of
         className="fixed left-0 right-0 z-[35] bg-[var(--accent-tint)] border-b border-[var(--accent-border-hover)] shadow-sm"
       >
-        <div className="flex items-center gap-3 px-3 sm:px-5 py-2">
+        <div className="flex items-start gap-3 px-3 sm:px-5 py-2">
+          {lines.length > 1 ? (
+            // Several lines: each gets its own ✕ (a button beside the line's
+            // text, not inside the banner's own button), so it can be removed
+            // alone — the same as the note banner on game pages (userscript)
+            <div className="flex-1 min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
+              <button
+                onClick={() => setExpanded(true)}
+                aria-label={`Note for ${game.gameName}`}
+                className="text-left font-medium text-[var(--text-primary)]">
+                📝 {game.gameName}
+              </button>
+              <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline gap-x-2 gap-y-0.5">
+                {lines.map((line, i) => (
+                  <span key={`${i}:${line}`} className="inline-flex items-baseline gap-1 min-w-0">
+                    {i > 0 && <span aria-hidden="true" className="hidden sm:inline text-[var(--icon-muted)] mr-1">·</span>}
+                    <button onClick={() => setExpanded(true)} className="italic text-left text-[var(--text-secondary)] break-words min-w-0">{line}</button>
+                    {onEditNote && (
+                      <button
+                        onClick={() => removeLine(i)}
+                        aria-label={`Remove the line: ${line}`}
+                        title="Remove this line"
+                        className="shrink-0 text-xs leading-none px-1.5 py-1 -my-1 rounded text-[var(--icon-muted)] hover:text-red-500">
+                        ✕
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+              <button onClick={() => setExpanded(true)} aria-label={`Edit the note for ${game.gameName}`} className="text-[var(--accent)] text-xs font-medium">Edit ›</button>
+            </div>
+          ) : (
           <button
             onClick={() => setExpanded(true)}
             // Explicit aria-label: the visible content below is the note
@@ -234,6 +277,7 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
             {note && <span className="italic text-[var(--text-secondary)] break-words">{note}</span>}
             <span className="text-[var(--accent)] text-xs font-medium">{note ? 'Edit ›' : 'Add a note ›'}</span>
           </button>
+          )}
           <button
             onClick={save}
             aria-label="Dismiss note prompt"
@@ -277,14 +321,16 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
             ✕
           </button>
         </div>
-        <p className="text-xs text-[var(--text-tertiary)] mb-3">Plan for next round?</p>
+        <p className="text-xs text-[var(--text-tertiary)] mb-3">Plan for next round? <span className="hidden sm:inline">Enter adds a line, Ctrl+Enter saves.</span></p>
         <textarea
           ref={inputRef}
           value={draft}
           maxLength={300}
           rows={3}
           onChange={e => setDraft(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save() } }}
+          // Enter adds a line (a note can have several); Ctrl/Cmd+Enter, Save, Escape or
+          // clicking outside save
+          onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save() } }}
           placeholder="Note for this game…"
           aria-label={`Note for ${game.gameName}`}
           className="w-full text-sm bg-[var(--bg-surface)] text-[var(--text-primary)] px-2.5 py-1.5 rounded border border-[var(--accent)] mb-3 resize-none"

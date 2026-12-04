@@ -162,7 +162,7 @@ describe('GameCard', () => {
     await userEvent.click(screen.getByText(/build mines/))
     const input = screen.getByRole('textbox', { name: /note for wingspan/i })
     await userEvent.clear(input)
-    await userEvent.type(input, 'go for trains{Enter}')
+    await userEvent.type(input, 'go for trains{Control>}{Enter}{/Control}')
     expect(onSaveNote).toHaveBeenCalledWith('bga:1', 'go for trains')
   })
 
@@ -222,7 +222,7 @@ describe('GameRow', () => {
     const onSaveNote = jest.fn()
     render(<GameRow {...props({ game: waiting, onSaveNote })} />)
     await userEvent.click(screen.getByRole('button', { name: /add a note/i }))
-    await userEvent.type(screen.getByRole('textbox'), 'ask alice{Enter}')
+    await userEvent.type(screen.getByRole('textbox'), 'ask alice{Control>}{Enter}{/Control}')
     expect(onSaveNote).toHaveBeenCalledWith('bga:1', 'ask alice')
   })
 
