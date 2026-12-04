@@ -151,7 +151,14 @@ export interface UserPrefs {
   // your-turn games and waiting games alike — as one continuously numbered
   // grid, so reading order is never ambiguous. See components/GameGrid.tsx.
   yourTurnLayout?: 'classic' | 'priority'
+  maxGames?: number // most games I want running at once; undefined/missing = no limit set
+  // What "keeping up" means when suggesting maxGames: a typical wait on me of
+  // at most medianHours, with at most `waiting` games waiting on me at once.
+  // undefined/missing = DEFAULT_CAPACITY_TARGETS
+  capacityTargets?: { medianHours: number; waiting: number }
 }
+
+export const DEFAULT_CAPACITY_TARGETS = { medianHours: 2, waiting: 5 }
 
 export const DEFAULT_BACKLOG_PLATFORMS: Platform[] = ['bga', 'yucata']
 
