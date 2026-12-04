@@ -20,7 +20,7 @@ const props = (over: Partial<Parameters<typeof NotePromptPopup>[0]> = {}) =>
   ({ game, onSave: () => {}, ...over })
 
 async function expand() {
-  await userEvent.click(screen.getByRole('button', { name: /Note for Navegador/ }))
+  await userEvent.click(screen.getByRole('button', { name: /^(Edit the note on|Add a note to) Navegador/ }))
 }
 
 beforeEach(() => localStorage.clear())
@@ -65,6 +65,30 @@ describe('NotePromptPopup', () => {
     const input = screen.getByRole('textbox') as HTMLTextAreaElement
     expect(input.selectionStart).toBe(input.value.length)
     expect(input.selectionEnd).toBe(input.value.length)
+  })
+
+  it('has the same buttons as the game-page banner: Edit ›, a bin and ✕; the banner itself and ✕ dismiss it', async () => {
+    const onSave = jest.fn()
+    render(<NotePromptPopup {...props({ note: 'take the north pass', onSave })} />)
+    expect(screen.getByRole('button', { name: 'Edit the note on Navegador' })).toHaveTextContent('Edit ›')
+    expect(screen.getByRole('button', { name: 'Delete the note on Navegador' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Note for Navegador — dismiss/ }))
+    expect(onSave).toHaveBeenCalledWith('take the north pass')
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss note prompt' }))
+    expect(onSave).toHaveBeenCalledTimes(2)
+  })
+
+  it('deletes the note straight from the banner with the bin', async () => {
+    const onSave = jest.fn()
+    render(<NotePromptPopup {...props({ note: 'take the north pass', onSave })} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Delete the note on Navegador' }))
+    expect(onSave).toHaveBeenCalledWith('')
+  })
+
+  it('offers "Add a note ›" and no bin when there is no note', () => {
+    render(<NotePromptPopup {...props()} />)
+    expect(screen.getByRole('button', { name: 'Add a note to Navegador' })).toHaveTextContent('Add a note ›')
+    expect(screen.queryByRole('button', { name: /Delete the note/ })).toBeNull()
   })
 
   it('saves what was typed on Ctrl+Enter', async () => {

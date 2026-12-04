@@ -262,13 +262,14 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
       >
         <div className="flex items-start gap-3 px-3 sm:px-5 py-2">
           <button
-            onClick={() => setExpanded(true)}
+            onClick={save}
+            title="Dismiss"
             // Explicit aria-label: the visible content below is the note
             // itself once there is one, which would otherwise become the
             // accessible name in its place — a stable one matters more here
             // than usual, since this banner's whole point is to be found
             // again by its game, with or without an existing note.
-            aria-label={`Note for ${game.gameName}`}
+            aria-label={`Note for ${game.gameName} — dismiss`}
             className="flex-1 min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-left text-sm">
             {/* An existing note shown in full here (wrapping, not truncated
                 — a long one should still be fully readable), not just "Note
@@ -291,13 +292,30 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
             ) : (
               note && <span className="italic text-[var(--text-secondary)] break-words">{note}</span>
             )}
-            <span className="text-[var(--accent)] text-xs font-medium">{note ? 'Edit ›' : 'Add a note ›'}</span>
           </button>
+          {/* The same buttons as the note banner on game pages (userscript):
+              Edit ›, the bin, ✕ — except that ✕ (and the banner itself) dismisses
+              it for good rather than collapsing it to a tab. */}
+          <button
+            onClick={() => setExpanded(true)}
+            aria-label={note ? `Edit the note on ${game.gameName}` : `Add a note to ${game.gameName}`}
+            className="shrink-0 text-xs font-medium text-[var(--accent)] hover:underline py-1">
+            {note ? 'Edit ›' : 'Add a note ›'}
+          </button>
+          {note && (
+            <button
+              onClick={remove}
+              aria-label={`Delete the note on ${game.gameName}`}
+              title="Delete note"
+              className="shrink-0 p-1 text-[var(--icon-muted)] hover:text-red-500">
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2zm-3 6h12l-1 12H7L6 9zm4 2v8h2v-8h-2zm4 0v8h2v-8h-2z" /></svg>
+            </button>
+          )}
           <button
             onClick={save}
             aria-label="Dismiss note prompt"
             title="Dismiss"
-            className="shrink-0 text-[var(--icon-muted)] hover:text-[var(--text-primary)] text-sm leading-none px-1">
+            className="shrink-0 text-[var(--icon-muted)] hover:text-[var(--text-primary)] text-sm leading-none p-1">
             ✕
           </button>
         </div>
