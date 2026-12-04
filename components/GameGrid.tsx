@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { Game, Platform, Tournament, UserPrefs, GamesApiResponse, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { sortAndFilter } from '@/lib/sort-filter'
 import { BADGE_COLORS } from '@/lib/platform-colors'
@@ -23,6 +24,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { todayKey } from '@/lib/moveCounts/track'
 import { storeOpenedNow } from '@/lib/dismissal'
 import { useAutoAnimate } from '@formkit/auto-animate/react'
+import { capacityVerdict, CapacityVerdict, SET_A_LIMIT } from '@/lib/capacityVerdict'
 
 interface Props {
   data: GamesApiResponse
@@ -153,6 +155,10 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
   // A lobby still waiting for players isn't an active game yet — counted apart
   const lobbyCount = games.filter(g => g.pending).length
   const activeCount = games.length - lobbyCount
+  // Whether there's room for another game. Only a platform that failed to
+  // fetch makes the count uncertain — a disabled one is deliberately not
+  // being played, so its absence is the real picture.
+  const verdict = capacityVerdict({ games, maxGames: prefs.maxGames, erroredPlatforms: errors.map(e => e.platform) })
   // eslint-disable-next-line react-hooks/purity -- ages and deadlines are as of this data; recomputed on every refresh
   const now = useMemo(() => Date.now(), [data])
   const myTurnGames = sortAndFilter(visible.filter(g => g.myTurn && !isOpened(g)), prefs, now)
@@ -644,8 +650,12 @@ export default function GameGrid({ data, prefs, onPrefsChange, dismissed, onRefr
           <WildcardSuggestion item={wildcard.item} mode={wildcard.mode} onDismiss={wildcard.dismiss} />
         )}
 
-        {suggestion && (
-          <BacklogSuggestion item={suggestion} activeCount={activeCount} className="mb-7" onRemove={() => backlog.remove(suggestion.id)} />
+        {suggestion ? (
+          <BacklogSuggestion item={suggestion} verdict={verdict} className="mb-7" onRemove={() => backlog.remove(suggestion.id)} />
+        ) : (
+          <div className="mb-7 px-3 py-2 rounded-lg border border-dashed border-[var(--border-dashed)] text-xs text-[var(--text-secondary)]">
+            <VerdictText verdict={verdict} />
+          </div>
         )}
 
         {/* Independent of the classic/priority split above — a lobby
@@ -807,11 +817,24 @@ function WildcardSuggestion({ item, mode, onDismiss }: { item: BacklogItem; mode
   )
 }
 
-function BacklogSuggestion({ item, activeCount, className, onRemove }: { item: BacklogItem; activeCount: number; className: string; onRemove: () => void }) {
+// The capacity verdict, with its "Set a limit" tail turned into a link to /pace
+function VerdictText({ verdict }: { verdict: CapacityVerdict }) {
+  if (!verdict.text.endsWith(SET_A_LIMIT)) return <span>{verdict.text}</span>
+  return (
+    <span>
+      {verdict.text.slice(0, -SET_A_LIMIT.length)}
+      <Link href="/pace" className="underline hover:text-[var(--text-primary)]">{SET_A_LIMIT}</Link>
+    </span>
+  )
+}
+
+function BacklogSuggestion({ item, verdict, className, onRemove }: { item: BacklogItem; verdict: CapacityVerdict; className: string; onRemove: () => void }) {
   return (
     <div className={`${className} flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-[var(--accent-border-hover)] bg-[var(--accent-tint-alt)]`}>
-      <span className="hidden sm:inline text-xs text-[var(--text-secondary)]">
-        {activeCount} active {activeCount === 1 ? 'game' : 'games'}. Next from your backlog:
+      {/* Shown on a phone too — whether there's room for another game is the
+          thing to know before picking one from the backlog */}
+      <span className="text-xs text-[var(--text-secondary)]">
+        <VerdictText verdict={verdict} />
       </span>
       <span title={PLATFORM_LABELS[item.platform]} className={`shrink-0 text-[10px] font-bold uppercase tracking-wide px-1.5 py-px rounded-full ${BADGE_COLORS[item.platform] ?? 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'}`}>
         {PLATFORM_SHORT_LABELS[item.platform]}

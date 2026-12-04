@@ -307,6 +307,39 @@ describe('GameGrid backlog suggestion', () => {
   })
 })
 
+describe('GameGrid capacity verdict', () => {
+  it('leads the backlog suggestion with the verdict, visible on a phone too', async () => {
+    const items = [{ id: 'yucata:navegador', platform: 'yucata', gameName: 'Navegador', playUrl: 'https://x/3', addedAt: '', list: 'play' }]
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ notes: {}, items }) })) as unknown as typeof fetch
+    renderGrid([makeGame('bga', '1'), makeGame('bga', '2')], [], { ...DEFAULT_PREFS, maxGames: 5 })
+    expect(await screen.findByText('Navegador')).toBeInTheDocument()
+    const verdict = screen.getByText('2/5 games · room for 3')
+    expect(verdict.closest('.hidden')).toBeNull()
+    expect(screen.queryByText(/Next from your backlog/)).toBeNull()
+  })
+
+  it('shows the verdict as its own strip when there is no backlog suggestion', async () => {
+    renderGrid([makeGame('bga', '1'), makeGame('bga', '2')], [], { ...DEFAULT_PREFS, maxGames: 2 })
+    expect(await screen.findByText('Full (2/2)')).toBeInTheDocument()
+  })
+
+  it('counts an errored platform as a lower bound', async () => {
+    renderGrid([makeGame('bga', '1')], [{ platform: 'yucata', error: 'timed out' }], { ...DEFAULT_PREFS, maxGames: 3 })
+    expect(await screen.findByText('≥1/3 games · room for up to 2')).toBeInTheDocument()
+  })
+
+  it('does not treat a platform turned off in Settings as a lower bound', async () => {
+    renderGrid([makeGame('bga', '1')], [], { ...DEFAULT_PREFS, maxGames: 3, disabledPlatforms: ['yucata'] })
+    expect(await screen.findByText('1/3 games · room for 2')).toBeInTheDocument()
+  })
+
+  it('offers a link to set a limit when none is set', async () => {
+    renderGrid([makeGame('bga', '1'), makeGame('bga', '2')])
+    expect(await screen.findByText(/2 games running/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Set a limit' })).toHaveAttribute('href', '/pace')
+  })
+})
+
 describe('GameGrid favorite suggestions', () => {
   it('suggests a favorite with no active game, alongside the backlog suggestion', async () => {
     const items = [
