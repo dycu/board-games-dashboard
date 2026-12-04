@@ -354,29 +354,32 @@ export function nextGroup(
 // worse / better / much better than I thought", so it moves the game relative to
 // the other games of its own tier and never into another tier (one play is not
 // that much evidence). Each play can nudge again, so opinions add up over time.
-export type Reaction = '-' | '+' | '++'
-export const REACTIONS: Reaction[] = ['-', '+', '++']
+// = says "about what I thought": the play counts as rated, but nothing moves.
+export type Nudge = '-' | '+' | '++'
+export type Reaction = '=' | Nudge
+export const REACTIONS: Reaction[] = ['=', '-', '+', '++']
 export function isReaction(v: unknown): v is Reaction {
-  return v === '-' || v === '+' || v === '++'
+  return v === '=' || v === '-' || v === '+' || v === '++'
 }
 
 // A game with no tier yet takes its first one from the nudge
-const REACTION_TIER: Record<Reaction, Tier> = { '-': 'okay', '+': 'good', '++': 'great' }
+const REACTION_TIER: Record<Nudge, Tier> = { '-': 'okay', '+': 'good', '++': 'great' }
 // How much of a full duel each nudge is worth
-const REACTION_WEIGHT: Record<Reaction, number> = { '-': 0.5, '+': 0.5, '++': 1 }
+const REACTION_WEIGHT: Record<Nudge, number> = { '-': 0.5, '+': 0.5, '++': 1 }
 
 export interface ReactionOutcome {
   tier?: Tier // set when the game had no tier yet
   duel?: Duel // a weighted duel against a neighbour in its tier
 }
 
-// What a nudge does: with no tier yet, it sets one. Otherwise it adds a weighted
+// What a nudge does: = does nothing (no tier, no duel). With no tier yet, it sets one. Otherwise it adds a weighted
 // duel against a neighbour in the same tier: + wins against the game just above
 // it, ++ against the one two places above (and counts fully), − loses to the
 // game just below. A game already first in its tier can't move up, and one
 // already last can't move down, so nothing is added then. `duels` must not
 // contain this nudge's own earlier duel.
 export function reactionOutcome(key: string, reaction: Reaction, duels: Duel[], tiers: Record<string, Tier>, ref?: string): ReactionOutcome {
+  if (reaction === '=') return {}
   const tier = tiers[key]
   if (!tier) return { tier: REACTION_TIER[reaction] }
   const keys = [...new Set([...Object.keys(tiers), ...duels.flatMap(d => [d.a, d.b]), key])]

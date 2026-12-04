@@ -28,12 +28,14 @@ export default function LongNotPlayed({ rows, hiddenForever, onPlay, onSnooze, o
 }) {
   const [showHidden, setShowHidden] = useState(false)
   const paging = usePagination(rows, 10, 'long-not-played')
-  if (rows.length === 0 && hiddenForever.length === 0) return null
 
+  // No heading or card of its own: it is a tab of the Add games panel, which names it
   return (
-    <section className="mt-6 min-w-0" data-testid="long-not-played">
-      <h2 className="text-sm font-semibold text-[var(--text-primary)]">Long not played</h2>
+    <div className="min-w-0" data-testid="long-not-played">
       <p className="text-xs text-[var(--text-tertiary)] mb-2">Top picks untouched 30+ days, Great 60+</p>
+      {rows.length === 0 && (
+        <p className="text-xs text-[var(--text-tertiary)] mt-2">Nothing long unplayed for the chosen sites and tag</p>
+      )}
       {rows.length > 0 && (
         <ul className="flex flex-col divide-y divide-[var(--border-subtle)]">
           {paging.pageItems.map(row => (
@@ -77,6 +79,6 @@ export default function LongNotPlayed({ rows, hiddenForever, onPlay, onSnooze, o
           )}
         </div>
       )}
-    </section>
+    </div>
   )
 }

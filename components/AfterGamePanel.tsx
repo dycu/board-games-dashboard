@@ -21,8 +21,8 @@ import { formatDuration } from '@/lib/connectors/utils'
 import { niceTimeMax, formatDurationShort } from '@/lib/waitScale'
 import Link from 'next/link'
 
-const REACTION_LABEL: Record<Reaction, string> = { '-': 'lower', '+': 'higher', '++': 'much higher' }
-const REACTION_SIGN: Record<Reaction, string> = { '-': '−', '+': '+', '++': '++' }
+const REACTION_LABEL: Record<Reaction, string> = { '=': 'as expected', '-': 'lower', '+': 'higher', '++': 'much higher' }
+const REACTION_SIGN: Record<Reaction, string> = { '=': '=', '-': '−', '+': '+', '++': '++' }
 
 interface Standing { rank: number; score: number; tier?: Tier; band?: { index: number; count: number; size: number } }
 interface ReactionResult { tier?: Tier; before?: Standing; after?: Standing; total: number }
@@ -310,7 +310,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
           <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">Where it stands now</p>
           <StandingLadder ladder={ladder} nameOf={nameOf} thisGame={title} />
           <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)] mt-1">Is it better than you thought?</p>
-          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Rating">
+          <div className="grid grid-cols-4 gap-2" role="group" aria-label="Rating">
             {REACTIONS.map(r => (
               <button
                 key={r}
@@ -332,7 +332,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
               ) : result.after ? (
                 <>Score <b>{fmt(result.after.score)}</b> · {result.after.band ? bandLabel(result.after as Parameters<typeof bandLabel>[0] & Standing) : 'no duels yet'}{result.before ? ', unchanged' : ''}</>
               ) : null}
-              {!result.tier && (
+              {!result.tier && saved !== '=' && (
                 <> <Link href="/rank" className="font-medium text-[var(--accent)] hover:underline">A few duels will place it properly →</Link></>
               )}
             </div>
@@ -391,13 +391,12 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
 
 // Offered when a game ends: a bar under the top menu, floating over the page (so it
 // never pushes anything around) like the note banner, which it gives way to
-export function AfterGameBanner({ game, remaining, onOpen, onDismiss, onDismissAll, onStopAsking }: {
+export function AfterGameBanner({ game, remaining, onOpen, onDismiss, onDismissAll }: {
   game: ReviewGame
   remaining: number
   onOpen: () => void
   onDismiss: () => void
   onDismissAll: () => void
-  onStopAsking: () => void
 }) {
   // floats below the top menu, whose height is not a constant (it wraps on a narrow phone)
   const [topOffset, setTopOffset] = useState(0)
@@ -423,7 +422,6 @@ export function AfterGameBanner({ game, remaining, onOpen, onDismiss, onDismissA
         </span>
         <div className="flex items-center gap-3 text-xs">
           {remaining > 1 && <button onClick={onDismissAll} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] underline">Dismiss all {remaining}</button>}
-          <button onClick={onStopAsking} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] underline" title="Turn this off. Settings brings it back; History cards keep their Rate button">Stop asking</button>
           <button onClick={onOpen} className="font-semibold px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">Rate it</button>
           <button onClick={onDismiss} aria-label="Dismiss" className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] text-sm leading-none px-1">✕</button>
         </div>

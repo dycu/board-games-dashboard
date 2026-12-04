@@ -13,7 +13,6 @@ const handlers = () => ({ onPlay: jest.fn(), onSnooze: jest.fn(), onNever: jest.
 describe('LongNotPlayed', () => {
   it('shows name, tier chip, "last played <date>" and play count per row', () => {
     render(<LongNotPlayed rows={[row()]} hiddenForever={[]} {...handlers()} />)
-    expect(screen.getByText('Long not played')).toBeInTheDocument()
     expect(screen.getByText('Top picks untouched 30+ days, Great 60+')).toBeInTheDocument()
     expect(screen.getByText('Carcassonne')).toBeInTheDocument()
     expect(screen.getByTitle('Tier: Top picks')).toBeInTheDocument()
@@ -54,8 +53,14 @@ describe('LongNotPlayed', () => {
     expect(h.onRestore).toHaveBeenCalledWith('bga:azul')
   })
 
-  it('renders nothing when there are no rows and nothing hidden', () => {
-    const { container } = render(<LongNotPlayed rows={[]} hiddenForever={[]} {...handlers()} />)
-    expect(container).toBeEmptyDOMElement()
+  // It is a tab of its own now, so an empty one says so rather than showing a blank panel
+  it('says nothing is waiting when there are no rows', () => {
+    render(<LongNotPlayed rows={[]} hiddenForever={[]} {...handlers()} />)
+    expect(screen.getByText(/Nothing long unplayed/)).toBeInTheDocument()
+  })
+
+  it('has no heading or card of its own, since it sits inside the Add games panel', () => {
+    render(<LongNotPlayed rows={[row()]} hiddenForever={[]} {...handlers()} />)
+    expect(screen.queryByRole('heading')).toBeNull()
   })
 })

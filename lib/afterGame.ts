@@ -16,6 +16,8 @@ export interface ReviewGame {
 
 const QUEUE_KEY = 'after-game-queue'
 const HANDLED_KEY = 'after-game-handled'
+// Where an old "Stop asking" was kept on this device. It is always on now, so
+// this is only cleared away
 const OFF_KEY = 'after-game-off'
 const HANDLED_LIMIT = 300
 const QUEUE_LIMIT = 10
@@ -38,19 +40,12 @@ function write(key: string, value: unknown) {
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* storage unavailable — the queue just won't persist */ }
 }
 
-// Whether finished games are offered for the after-game panel at all. Kept on this
-// device for speed, and on the server so every device agrees (see syncAfterGame)
-export const isOffered = (): boolean => read<boolean>(OFF_KEY, false) !== true
-export function setOffered(on: boolean): void {
-  write(OFF_KEY, !on)
-  pushNudge({ action: 'off', off: !on })
-}
-
 // Brings this device in line with the server: games handled on any device are
-// handled here too (and the other way round for ones only this device knew), the
-// on/off switch is the server's once it has one, and the queue loses what was
-// handled elsewhere. Null when the server can't be reached: the local copy stands.
-export async function syncAfterGame(): Promise<{ offered: boolean; queue: ReviewGame[] } | null> {
+// handled here too (and the other way round for ones only this device knew), and the
+// queue loses what was handled elsewhere. Finished games are always offered: an old
+// "Stop asking" (on the server or this device) is switched back on. Null when the
+// server can't be reached: the local copy stands.
+export async function syncAfterGame(): Promise<{ queue: ReviewGame[] } | null> {
   const server = await fetchNudgeState()
   if (!server) return null
   const local = read<string[]>(HANDLED_KEY, [])
@@ -58,14 +53,12 @@ export async function syncAfterGame(): Promise<{ offered: boolean; queue: Review
   write(HANDLED_KEY, handled)
   const unknownToServer = local.filter(id => !server.handled.includes(id))
   if (unknownToServer.length > 0) pushNudge({ action: 'handled', ids: unknownToServer })
-  const localOff = read<boolean>(OFF_KEY, false) === true
-  const off = server.off ?? localOff
-  if (server.off === null && localOff) pushNudge({ action: 'off', off: true }) // this device's choice, the first the server hears of
-  write(OFF_KEY, off)
+  if (server.off === true) pushNudge({ action: 'off', off: false })
+  try { localStorage.removeItem(OFF_KEY) } catch { /* storage unavailable */ }
   const done = new Set(handled)
   const queue = readQueue().filter(g => !done.has(g.id))
   write(QUEUE_KEY, queue)
-  return { offered: !off, queue }
+  return { queue }
 }
 
 // The queue without anything older than a day (entries from before dates were

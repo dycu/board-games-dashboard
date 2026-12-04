@@ -13,7 +13,7 @@ import FetchProgress from '@/components/FetchProgress'
 import NewGamesPopup from '@/components/NewGamesPopup'
 import NotePromptPopup from '@/components/NotePromptPopup'
 import AfterGamePanel, { AfterGameBanner } from '@/components/AfterGamePanel'
-import { ReviewGame, readQueue, enqueueFinished, markHandled, markAllHandled, isOffered, setOffered, syncAfterGame } from '@/lib/afterGame'
+import { ReviewGame, readQueue, enqueueFinished, markHandled, markAllHandled, syncAfterGame } from '@/lib/afterGame'
 import NotificationTray from '@/components/NotificationTray'
 import NoticeToasts from '@/components/NoticeToasts'
 
@@ -144,14 +144,14 @@ export default function DashboardPage() {
   const [reviewOpen, setReviewOpen] = useState(false)
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage isn't readable during the server render, so the saved queue loads on mount
-    setReviewQueue(isOffered() ? readQueue() : [])
-    // then in line with the server, so a game rated (or "Stop asking") on another device is not asked about again here
+    setReviewQueue(readQueue())
+    // then in line with the server, so a game rated on another device is not asked about again here
     let cancelled = false
-    syncAfterGame().then(r => { if (r && !cancelled) setReviewQueue(r.offered ? r.queue : []) })
+    syncAfterGame().then(r => { if (r && !cancelled) setReviewQueue(r.queue) })
     return () => { cancelled = true }
   }, [])
   useEffect(() => {
-    if (departedGames.length === 0 || !isOffered()) return
+    if (departedGames.length === 0) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- departedGames comes from the fetch hook, and the queue also lives in localStorage
     setReviewQueue(enqueueFinished(departedGames.map(g => ({
       id: g.id, platform: g.platform, gameName: g.gameName, gameUrl: g.gameUrl,
@@ -355,7 +355,6 @@ export default function DashboardPage() {
           onOpen={() => setReviewOpen(true)}
           onDismiss={() => setReviewQueue(markHandled(reviewGame.id))}
           onDismissAll={() => setReviewQueue(markAllHandled())}
-          onStopAsking={() => { setOffered(false); setReviewQueue(markAllHandled()) }}
         />
       )}
       {reviewGame && reviewOpen && (

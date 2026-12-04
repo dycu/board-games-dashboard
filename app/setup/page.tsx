@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { Platform, UserPrefs, PLATFORM_LABELS, DEFAULT_BACKLOG_PLATFORMS } from '@/lib/types'
 import { CheckResult } from '@/lib/newGames/check'
 import { applyTheme } from '@/lib/theme'
-import { isOffered, setOffered, syncAfterGame } from '@/lib/afterGame'
 import TopNav from '@/components/TopNav'
 import PlatformFilterChips from '@/components/PlatformFilterChips'
 
@@ -37,14 +36,6 @@ export default function SetupPage() {
   const [bgaCookieSaved, setBgaCookieSaved] = useState(false)
   const [savedBgaPlayerId, setSavedBgaPlayerId] = useState('')
   const [theme, setTheme] = useState<UserPrefs['theme']>(undefined)
-  const [afterGameOffered, setAfterGameOffered] = useState(true) // this device's copy, brought in line with the server's on load
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage isn't readable during the server render
-    setAfterGameOffered(isOffered())
-    let cancelled = false
-    syncAfterGame().then(r => { if (r && !cancelled) setAfterGameOffered(r.offered) }) // the server's answer, the same on every device
-    return () => { cancelled = true }
-  }, [])
   const [yourTurnLayout, setYourTurnLayout] = useState<NonNullable<UserPrefs['yourTurnLayout']>>('classic')
   const [okcGameIds, setOkcGameIds] = useState<string[]>([])
   const [okcInput, setOkcInput] = useState('')
@@ -315,19 +306,6 @@ export default function SetupPage() {
               </button>
             ))}
           </div>
-        </div>
-
-        <div className="bg-[var(--bg-surface)] rounded-xl border border-[var(--border-default)] p-5 mb-5">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-1">After a game finishes</h2>
-          <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-            <input
-              id="after-game-offered"
-              type="checkbox"
-              checked={afterGameOffered}
-              onChange={e => { setAfterGameOffered(e.target.checked); setOffered(e.target.checked) }}
-            />
-            Offer to rate it, add it to lists and tag the players (this device)
-          </label>
         </div>
 
         <div className="bg-[var(--bg-surface)] rounded-xl border border-[var(--border-default)] p-5 mb-5">

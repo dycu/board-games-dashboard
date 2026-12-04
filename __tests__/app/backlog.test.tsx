@@ -274,3 +274,61 @@ describe('BacklogPage tier and score', () => {
     expect(rowNames()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta'])
   })
 })
+
+describe('BacklogPage Long not played tab', () => {
+  // Never finished, so both count as long not played ("no history")
+  function mockLongUnplayed() {
+    global.fetch = jest.fn(async (url: string) => {
+      if (url === '/api/backlog') return { ok: true, json: async () => ({ items: [] }) }
+      if (url === '/api/ranking') return { ok: true, json: async () => ({ tiers: { 'bga:alpha': 'top', 'yucata:bravo': 'great' }, duels: [] }) }
+      if (url === '/api/reminders') return { ok: true, json: async () => ({ hides: {} }) }
+      if (url === '/api/prefs') return { ok: true, json: async () => ({}) }
+      return { ok: true, json: async () => ({}) }
+    }) as unknown as typeof fetch
+  }
+  const tab = () => screen.getByRole('button', { name: /^Long not played/ })
+  const section = () => screen.getByTestId('long-not-played')
+  // Inactive source panels stay mounted, hidden with a CSS class (no stylesheet in jsdom)
+  const shown = (el: HTMLElement) => el.closest('.hidden') === null
+
+  beforeEach(() => mockLongUnplayed())
+
+  it('is a source tab under "Add games" with the number of rows', async () => {
+    render(<BacklogPage />)
+    await waitFor(() => expect(tab()).toHaveTextContent('Long not played (2)'))
+    expect(tab().closest('[class*="rounded-xl"]')?.textContent).toMatch(/Add games/)
+  })
+
+  it('keeps "From your games" as the default tab, with Long not played hidden until chosen', async () => {
+    render(<BacklogPage />)
+    await waitFor(() => expect(tab()).toHaveTextContent('(2)'))
+    expect(shown(screen.getByTestId('played-games'))).toBe(true)
+    expect(shown(section())).toBe(false)
+  })
+
+  it('shows its rows when the tab is clicked, and is no longer under the list on the left', async () => {
+    render(<BacklogPage />)
+    await waitFor(() => expect(tab()).toHaveTextContent('(2)'))
+    await userEvent.click(tab())
+    expect(shown(section())).toBe(true)
+    expect(shown(screen.getByTestId('played-games'))).toBe(false)
+    expect(within(section()).getByText('Alpha')).toBeInTheDocument()
+    expect(within(section()).getByText('Bravo')).toBeInTheDocument()
+    expect(section().closest('[class*="rounded-xl"]')?.textContent).toMatch(/Add games/)
+  })
+
+  it('is narrowed by the Sites filter, and the count follows', async () => {
+    render(<BacklogPage />)
+    await waitFor(() => expect(tab()).toHaveTextContent('(2)'))
+    await userEvent.click(tab())
+    await userEvent.click(screen.getByRole('button', { name: 'BGA' }))
+    expect(within(section()).queryByText('Alpha')).toBeNull()
+    expect(within(section()).getByText('Bravo')).toBeInTheDocument()
+    expect(tab()).toHaveTextContent('Long not played (1)')
+  })
+
+  it('shows no count until hides and ranking have loaded', () => {
+    render(<BacklogPage />)
+    expect(tab()).toHaveTextContent(/^Long not played$/)
+  })
+})
