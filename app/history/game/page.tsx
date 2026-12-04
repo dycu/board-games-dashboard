@@ -136,7 +136,11 @@ function GameHistory() {
   // boardgamearena.com host the same gamepanel.
   const normalizedPath = (url: string) => { try { const u = new URL(url); return u.pathname + u.search } catch { return url } }
   const newGameIsDuplicate = !!latestUrl && !!newGameUrl && normalizedPath(newGameUrl) === normalizedPath(latestUrl)
-  const inviteUrl = newGameUrl ?? latestUrl
+  // Invite again hands off to creating a game, so it needs the catalog's
+  // "new game" link. latestUrl is only a stand-in on BGA, where it already is
+  // the gamepanel; elsewhere it is the last played table, which would open that
+  // old game instead of a new one — so no invite until the catalog link is known.
+  const inviteUrl = newGameUrl ?? (platform === 'bga' ? latestUrl : null)
   const loading = (platform === 'bga' && key && !full && !fullError) || (!finished.data && finished.isLoading)
   const source = full
     ? `Every ${PLATFORM_LABELS[platform]} game of it since your account began`
