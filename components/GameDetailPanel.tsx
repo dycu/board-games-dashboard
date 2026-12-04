@@ -25,6 +25,7 @@ import EloChart from './EloChart'
 import PlayerAvatar from './PlayerAvatar'
 import VariantTag from './VariantTag'
 import InviteAgainButton from './InviteAgainButton'
+import { useNewGameUrl } from '@/hooks/useNewGameUrl'
 import HistoryLink from './HistoryLink'
 import { playedGameUrl } from './GameLink'
 
@@ -363,6 +364,10 @@ export default function GameDetailPanel(props: GameDetailPanelProps) {
   const { game, onClose, onOpen, priority, onCyclePriority, note, onSaveNote, tableLabel, onSaveTableLabel, now, opponentSlowDays, deadlineSoonHours, tournament, backlogLists, onToggleBacklogList, backlogBusy, gameTags, allTags, onSaveTags, siblings = [], tableLabels = {}, onSelectGame } = props
   const { panelRef, requestClose, panelStyle, scrimStyle } = useSlidePanel(onClose)
   const rank = useGameRank(game)
+  // Invite again must lead to creating a game, not to this running table: on
+  // BGA the game panel does that, elsewhere the catalog's "new game" link
+  const catalogNewGameUrl = useNewGameUrl(game.platform, game.gameType || game.gameName, game.platform !== 'bga')
+  const inviteUrl = game.platform === 'bga' ? playedGameUrl(game) : catalogNewGameUrl
 
   useEffect(() => {
     panelRef.current?.focus({ preventScroll: true })
@@ -433,7 +438,7 @@ export default function GameDetailPanel(props: GameDetailPanelProps) {
                 <PriorityButton game={game} priority={priority} onCyclePriority={onCyclePriority} />
                 <HistoryLink game={game} className="text-base" />
               </span>
-              {!game.pending && <InviteAgainButton platform={game.platform} gameName={game.gameType || game.gameName} url={playedGameUrl(game)} />}
+              {!game.pending && inviteUrl && <InviteAgainButton platform={game.platform} gameName={game.gameType || game.gameName} url={inviteUrl} />}
               <span className="ml-auto text-[11px] text-[var(--text-tertiary)]">on {PLATFORM_LABELS[game.platform]}</span>
             </div>
           </header>

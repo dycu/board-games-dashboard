@@ -18,6 +18,7 @@ import GameLink, { playedGameUrl, SMALL_BUTTON } from '@/components/GameLink'
 import BacklogListChips from '@/components/BacklogListChips'
 import PlayerHoverCard from '@/components/PlayerHoverCard'
 import InviteAgainButton from '@/components/InviteAgainButton'
+import { useNewGameUrl } from '@/hooks/useNewGameUrl'
 import TagEditor from '@/components/TagEditor'
 import { useGameTagsContext } from '@/components/GameTagsProvider'
 import { gameTagsOf, allGameTags } from '@/lib/gameTags/match'
@@ -112,20 +113,7 @@ function GameHistory() {
   // to link to until a game exists, leaving no way to start a new one from
   // here. The catalog lookup (the same one Find a game and the backlog use)
   // gives this page's own "New game" link regardless of platform.
-  const [newGameUrl, setNewGameUrl] = useState<string | null>(null)
-  useEffect(() => {
-    if (!platform || !name) return
-    let cancelled = false
-    fetch(`/api/game-search?q=${encodeURIComponent(name)}`)
-      .then(r => r.json())
-      .then((json: { results: { platform: string; matches: { name: string; url: string }[] }[] }) => {
-        if (cancelled) return
-        const url = json.results.find(r => r.platform === platform)?.matches[0]?.url
-        setNewGameUrl(url ?? null)
-      })
-      .catch(() => {})
-    return () => { cancelled = true }
-  }, [platform, name])
+  const newGameUrl = useNewGameUrl(platform, name)
 
   const latest = games[0]
   const latestUrl = latest ? playedGameUrl(latest) : null
