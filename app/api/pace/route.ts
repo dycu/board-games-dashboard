@@ -1,6 +1,8 @@
 import { kv } from '@vercel/kv'
 import { getMeta, getTables, getAllTurns } from '@/lib/pace/store'
-import { computePaceStats } from '@/lib/pace/stats'
+import { computePaceStats, capacityInputs } from '@/lib/pace/stats'
+import { capacityBands, suggestLimit } from '@/lib/pace/capacity'
+import { getPrefs } from '@/lib/prefs'
 import { getLoadSamples } from '@/lib/pace/loadSamples'
 import { listActiveGameEtas } from '@/lib/pace/progress'
 import { getRallyGames } from '@/lib/rallyPace/store'
@@ -9,7 +11,7 @@ import { listActiveEighteenxxGameEtas } from '@/lib/eighteenxxPace/progress'
 import { listActiveHansaGameEtas } from '@/lib/connectors/hansa'
 import { getTracked, getSamples } from '@/lib/firstSeenPace/store'
 import { listTrackedFirstSeenGameEtas } from '@/lib/firstSeenPace/progress'
-import { Platform } from '@/lib/types'
+import { Platform, DEFAULT_CAPACITY_TARGETS } from '@/lib/types'
 
 // Platforms with no start-time or turn-count signal of their own at all —
 // tracked by timing games ourselves instead (lib/firstSeenPace). Weaker
@@ -49,7 +51,14 @@ export async function GET(request?: Request) {
       return Response.json({ recent, trackingStartedAt: meta.trackingStartedAt })
     }
 
-    const stats = computePaceStats(tables, turns, Math.floor(Date.now() / 1000), 30, samples)
+    const now = Math.floor(Date.now() / 1000)
+    const stats = computePaceStats(tables, turns, now, 30, samples)
+
+    // The suggested game limit, judged by the targets I set (or the defaults)
+    const prefs = await getPrefs()
+    const targets = prefs.capacityTargets ?? DEFAULT_CAPACITY_TARGETS
+    const bands = capacityBands({ ...capacityInputs(tables, turns, now, samples), targets })
+    const capacity = { bands, suggestion: suggestLimit(bands, targets), targets, maxGames: prefs.maxGames ?? null }
 
     // How much history each platform's tracker actually has to work with —
     // a quick way to tell "no bar because no data yet" apart from "something's
@@ -112,6 +121,7 @@ export async function GET(request?: Request) {
       names,
       activeEtas,
       health,
+      capacity,
       sync: {
         lastSyncAt: meta.lastSyncAt,
         trackingStartedAt: meta.trackingStartedAt,

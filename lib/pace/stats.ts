@@ -70,9 +70,14 @@ export function quantile(sorted: number[], q: number): number {
 }
 
 // Number of tables running at time t, from sorted start/end times
-function makeLoadAt(tables: PaceTable[], now: number) {
-  const starts = tables.map(t => t.start).sort((a, b) => a - b)
-  const ends = tables.map(t => t.end ?? now).sort((a, b) => a - b)
+export function makeLoadAt(tables: PaceTable[], now: number) {
+  return makeOpenAt(tables.map(t => [t.start, t.end ?? now]))
+}
+
+// Number of [start, end) intervals open at time t
+function makeOpenAt(intervals: [number, number][]) {
+  const starts = intervals.map(([s]) => s).sort((a, b) => a - b)
+  const ends = intervals.map(([, e]) => e).sort((a, b) => a - b)
   const countLE = (arr: number[], t: number) => {
     let lo = 0, hi = arr.length
     while (lo < hi) {
@@ -147,6 +152,56 @@ function findKnee(turns: { load: number; resp: number }[], buckets: LoadBucket[]
   return buckets.find(b => b.n >= 15 && b.median > baseline * 1.5)?.load ?? null
 }
 
+// My turns at async tables, by when they ended, each with the async BGA
+// load when it started
+function myTurns(asyncTables: PaceTable[], turnsByTable: Record<string, Turn[]>, loadAt: (t: number) => number) {
+  const turns = asyncTables.flatMap(t =>
+    (turnsByTable[t.id] ?? [])
+      .filter(([s, e]) => e >= s)
+      .map(([start, end]) => ({ start, end, resp: end - start, load: loadAt(start) })),
+  )
+  return turns.sort((a, b) => a.end - b.end)
+}
+
+// Those turns a snapshot covers, with the load counting every platform
+function withTotalLoad(turns: { start: number; load: number; resp: number }[], otherLoadAt: (t: number) => number | null) {
+  return turns.flatMap(t => {
+    const other = otherLoadAt(t.start)
+    return other === null ? [] : [{ load: t.load + other, resp: t.resp }]
+  })
+}
+
+const sumExceptBga = (byPlatform: Partial<Record<string, number>>) =>
+  Object.entries(byPlatform).reduce((sum, [p, n]) => (p === 'bga' || n == null ? sum : sum + n), 0)
+
+// What the game-limit analysis (lib/pace/capacity) judges: my turns with the
+// load across every platform, and each load snapshot's load with how many
+// games waited on me then. BGA's own counts in a snapshot are left out — its
+// start/end and turn history say exactly how many async games ran and waited.
+export function capacityInputs(
+  allTables: PaceTable[],
+  turnsByTable: Record<string, Turn[]>,
+  now: number,
+  loadSamples: LoadSample[],
+) {
+  const tables = allTables.filter(isAsync)
+  const loadAt = makeLoadAt(tables, now)
+  const turns = myTurns(tables, turnsByTable, loadAt)
+  const bgaWaitingAt = makeOpenAt(turns.map(t => [t.start, t.end]))
+  return {
+    turns: withTotalLoad(turns, makeOtherLoadAt(loadSamples)),
+    samples: loadSamples.map(s => {
+      const waitingBga = bgaWaitingAt(s.t)
+      return {
+        load: loadAt(s.t) + sumExceptBga(s.counts),
+        // Older samples didn't record the other platforms' waiting games
+        waitingAll: s.waiting ? waitingBga + sumExceptBga(s.waiting) : null,
+        waitingBga,
+      }
+    }),
+  }
+}
+
 export function computePaceStats(
   allTables: PaceTable[],
   turnsByTable: Record<string, Turn[]>,
@@ -159,12 +214,7 @@ export function computePaceStats(
   const covered = tables.filter(hasHistory)
   const coveredLoadAt = makeLoadAt(covered, now)
 
-  const turns = tables.flatMap(t =>
-    (turnsByTable[t.id] ?? [])
-      .filter(([s, e]) => e >= s)
-      .map(([start, end]) => ({ start, end, resp: end - start, load: loadAt(start) })),
-  )
-  turns.sort((a, b) => a.end - b.end)
+  const turns = myTurns(tables, turnsByTable, loadAt)
 
   // Waiting on me now
   const running = tables.filter(t => t.end === null)
@@ -194,10 +244,7 @@ export function computePaceStats(
 
   // ...and by load across all platforms, for turns a snapshot covers
   const otherLoadAt = makeOtherLoadAt(loadSamples)
-  const totalTurns = turns.flatMap(t => {
-    const other = otherLoadAt(t.start)
-    return other === null ? [] : [{ load: t.load + other, resp: t.resp }]
-  })
+  const totalTurns = withTotalLoad(turns, otherLoadAt)
   const byTotalLoad = bucketByLoad(totalTurns)
 
   // Weekly series (Monday-aligned, UTC), from the first turn to now

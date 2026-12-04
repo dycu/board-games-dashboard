@@ -13,6 +13,7 @@ jest.mock('@/lib/eighteenxxPace/store', () => ({ getEighteenxxPaceGames: jest.fn
 jest.mock('@/lib/connectors/hansa', () => ({ listActiveHansaGameEtas: jest.fn() }))
 jest.mock('@/lib/firstSeenPace/store', () => ({ getTracked: jest.fn(), getSamples: jest.fn() }))
 jest.mock('@/lib/firstSeenPace/progress', () => ({ listTrackedFirstSeenGameEtas: jest.fn() }))
+jest.mock('@/lib/prefs', () => ({ getPrefs: jest.fn() }))
 
 import { getMeta, getTables, getAllTurns } from '@/lib/pace/store'
 import { getLoadSamples } from '@/lib/pace/loadSamples'
@@ -21,6 +22,9 @@ import { getEighteenxxPaceGames } from '@/lib/eighteenxxPace/store'
 import { listActiveHansaGameEtas } from '@/lib/connectors/hansa'
 import { getTracked, getSamples } from '@/lib/firstSeenPace/store'
 import { listTrackedFirstSeenGameEtas } from '@/lib/firstSeenPace/progress'
+import { getPrefs } from '@/lib/prefs'
+import { LoadSample } from '@/lib/pace/loadSamples'
+import { DEFAULT_CAPACITY_TARGETS } from '@/lib/types'
 import { GET } from '../route'
 import { PaceTable } from '@/lib/pace/store'
 import { INITIAL_TURN_STATE } from '@/lib/pace/bgaTurns'
@@ -35,6 +39,7 @@ const mockListActiveHansaGameEtas = listActiveHansaGameEtas as jest.Mock
 const mockGetTracked = getTracked as jest.Mock
 const mockGetSamples = getSamples as jest.Mock
 const mockListTrackedFirstSeenGameEtas = listTrackedFirstSeenGameEtas as jest.Mock
+const mockGetPrefs = getPrefs as jest.Mock
 
 const NOW = Math.floor(Date.now() / 1000)
 const table = (id: string, game: string, end: number | null, turnCount: number | null, extra: Partial<PaceTable> = {}): PaceTable => ({
@@ -54,6 +59,7 @@ describe('GET /api/pace', () => {
     mockGetTracked.mockResolvedValue({})
     mockGetSamples.mockResolvedValue({})
     mockListTrackedFirstSeenGameEtas.mockResolvedValue([])
+    mockGetPrefs.mockResolvedValue({})
   })
 
   it('reports an active game with an estimate in activeEtas, soonest first', async () => {
@@ -171,4 +177,78 @@ describe('GET /api/pace', () => {
     expect(mockGetAllTurns).toHaveBeenLastCalledWith(['edge', 'inside', 'running'])
     expect(mockGetLoadSamples).not.toHaveBeenCalled()
   })
+
+  // One running BGA game throughout; the other platforms' games set the total
+  // load. Light phase: 3 games elsewhere (load 4), 1h turns, 1 game elsewhere
+  // waiting. Heavy phase: 8 elsewhere (load 9), 5h turns, 6 waiting elsewhere.
+  function capacityHistory() {
+    const HOUR = 3600
+    const turns: [number, number][] = []
+    const samples: LoadSample[] = []
+    const phase = (base: number, other: number, waitingOther: number, respHours: number) => {
+      const counts = { bga: 1, obg: other }
+      // The BGA entry is ignored: BGA's own turns say whether a BGA game waited
+      const waiting = { bga: 9, obg: waitingOther }
+      samples.push({ t: base - 60, counts, waiting }) // so the first turn has a snapshot to be placed by
+      for (let k = 0; k < 20; k++) {
+        const start = base + k * 6 * HOUR
+        turns.push([start, start + respHours * HOUR])
+        samples.push({ t: start + 30 * 60, counts, waiting }) // my turn is open: 1 BGA game waits
+        if (k < 5) samples.push({ t: start + respHours * HOUR + 60, counts, waiting }) // answered: none
+      }
+    }
+    phase(NOW - 20 * 86400, 3, 1, 1)
+    phase(NOW - 10 * 86400, 8, 6, 5)
+    mockGetTables.mockResolvedValue({ g: { ...table('g', 'thecrew', null, null), start: NOW - 30 * 86400 } })
+    mockGetAllTurns.mockResolvedValue({ g: turns })
+    mockGetLoadSamples.mockResolvedValue(samples)
+  }
+
+  it('returns capacity bands and a suggestion', async () => {
+    capacityHistory()
+    const targets = { medianHours: 3, waiting: 5 }
+    mockGetPrefs.mockResolvedValue({ maxGames: 12, capacityTargets: targets })
+
+    const res = await GET()
+    const { capacity } = await res.json()
+    expect(capacity.targets).toEqual(targets)
+    expect(capacity.maxGames).toBe(12)
+    // waiting = BGA turn open (1 or 0) + the other platforms' waiting count
+    expect(capacity.bands).toEqual([
+      expect.objectContaining({ from: 0, to: 4, turns: 20, samples: 26, medianHours: 1, waiting: 2, bgaOnly: false, counted: true, passes: true }),
+      expect.objectContaining({ from: 5, to: 9, turns: 20, samples: 26, medianHours: 5, waiting: 7, bgaOnly: false, counted: true, passes: false }),
+    ])
+    expect(capacity.suggestion).toMatchObject({ kind: 'limit', games: 4 })
+  })
+
+  it('judges capacity by the default targets when none are set, with no limit', async () => {
+    capacityHistory()
+
+    const res = await GET()
+    const { capacity } = await res.json()
+    expect(capacity.targets).toEqual(DEFAULT_CAPACITY_TARGETS)
+    expect(capacity.maxGames).toBeNull()
+    expect(capacity.suggestion).toMatchObject({ kind: 'limit', games: 4 })
+  })
+
+  it('counts only BGA games as waiting in samples from before other platforms were recorded', async () => {
+    capacityHistory()
+    const samples: LoadSample[] = await mockGetLoadSamples()
+    mockGetLoadSamples.mockResolvedValue(samples.map(({ t, counts }) => ({ t, counts })))
+
+    const res = await GET()
+    const { capacity } = await res.json()
+    expect(capacity.bands[0]).toMatchObject({ bgaOnly: true, waiting: 1 })
+  })
+
+  it('period path (?from&to) does not compute capacity', async () => {
+    capacityHistory()
+    mockGetPrefs.mockClear()
+    const res = await GET(new Request(`https://x/api/pace?from=${NOW - 30 * 86400}&to=${NOW}`))
+    const json = await res.json()
+    expect(json.recent).toBeDefined()
+    expect(json.capacity).toBeUndefined()
+    expect(mockGetPrefs).not.toHaveBeenCalled()
+  })
 })
+
