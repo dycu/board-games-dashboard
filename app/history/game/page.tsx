@@ -7,6 +7,9 @@ import { useFinishedGamesData } from '@/hooks/useFinishedGamesData'
 import { useActiveSnapshot } from '@/hooks/useActiveSnapshot'
 import { useBacklog } from '@/hooks/useBacklog'
 import { useNotes } from '@/hooks/useNotes'
+import { useReminderHides } from '@/hooks/useReminderHides'
+import { isHidden } from '@/lib/backlog/longNotPlayed'
+import { playedKey } from '@/lib/backlog/played'
 import { gameStats, gamesOf } from '@/lib/gameStats'
 import { placeLabel, withEloDeltas } from '@/lib/results'
 import { formatTimeAgo } from '@/lib/connectors/utils'
@@ -58,6 +61,15 @@ function GameHistory() {
   const backlog = useBacklog()
   const gameTags = useGameTagsContext()
   const { notes } = useNotes()
+  const reminders = useReminderHides()
+  // Hiding happens on the Backlog's "Long not played" list, where a hidden
+  // game no longer shows; this page is the one place to bring it back
+  const reminderKey = playedKey({ platform, gameName: name })
+  const hiddenUntil = useMemo(() => {
+    const hides = reminders.hides
+    // eslint-disable-next-line react-hooks/purity -- snoozes last days; as of whenever the hides last changed is close enough
+    return hides && isHidden(hides, reminderKey, Date.now()) ? hides[reminderKey] : null
+  }, [reminders.hides, reminderKey])
 
   // BGA can list every game of one game since the account began; elsewhere
   // only what the general history fetch got
@@ -167,6 +179,12 @@ function GameHistory() {
             />
           )}
         </div>
+        {hiddenUntil !== null && (
+          <div className="flex items-center gap-2 mb-1 text-xs text-[var(--text-tertiary)]">
+            <span>{hiddenUntil === 0 ? 'Hidden from reminders' : `Snoozed in reminders until ${new Date(hiddenUntil).toLocaleDateString()}`}</span>
+            <button onClick={() => reminders.restore(reminderKey)} className={SMALL_BUTTON}>Restore</button>
+          </div>
+        )}
         {/* The only place a title's own tags (e.g. "live") can be added or
             removed — everywhere else (dashboard, History list, Backlog)
             just shows and filters by whatever's set here. */}
