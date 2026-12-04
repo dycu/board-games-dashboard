@@ -16,7 +16,7 @@ const PROXY_PATH: Partial<Record<Platform, string>> = {
 
 export async function GET(req: NextRequest) {
   const platform = req.nextUrl.searchParams.get('platform') as Platform | null
-  const prefs = await getPrefs()
+  const prefs = await getPrefs({ fresh: true })
   const connectors = makeConnectors(prefs)
 
   if (!platform || !(platform in connectors)) {

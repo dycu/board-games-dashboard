@@ -23,7 +23,7 @@ export async function GET() {
       getTableLabels(),
       getBacklog(),
       getAchievements(),
-      getPrefs(),
+      getPrefs({ fresh: true }),
       Promise.all(PLATFORMS.map(p => getOpponents(p))),
     ])
     const opponents = Object.fromEntries(PLATFORMS.map((p, i) => [p, opponentsEntries[i]]))

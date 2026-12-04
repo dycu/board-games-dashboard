@@ -1,4 +1,4 @@
-import { getPrefs, savePrefs } from '@/lib/prefs'
+import { getPrefs, savePrefs, MEMO_MS } from '@/lib/prefs'
 import { DEFAULT_PREFS } from '@/lib/types'
 
 jest.mock('@vercel/kv', () => ({
@@ -11,7 +11,14 @@ jest.mock('@vercel/kv', () => ({
 import { kv } from '@vercel/kv'
 
 describe('prefs', () => {
-  beforeEach(() => jest.clearAllMocks())
+  // each test starts past the previous one's remembered read (see MEMO_MS)
+  let clock = Date.now()
+  beforeEach(() => {
+    jest.clearAllMocks()
+    clock += MEMO_MS + 1
+    jest.spyOn(Date, 'now').mockImplementation(() => clock)
+  })
+  afterEach(() => jest.restoreAllMocks())
 
   it('returns defaults when KV has no entry', async () => {
     ;(kv.get as jest.Mock).mockResolvedValue(null)
@@ -39,5 +46,49 @@ describe('prefs', () => {
     ;(kv.get as jest.Mock).mockRejectedValue(new Error('KV down'))
     const result = await getPrefs()
     expect(result).toEqual(DEFAULT_PREFS)
+  })
+})
+
+describe('prefs memo', () => {
+  let clock = Date.now() + 10 * MEMO_MS
+  beforeEach(() => {
+    jest.clearAllMocks()
+    clock += MEMO_MS + 1
+    jest.spyOn(Date, 'now').mockImplementation(() => clock)
+  })
+  afterEach(() => jest.restoreAllMocks())
+
+  it('reuses a read for MEMO_MS, then reads again', async () => {
+    ;(kv.get as jest.Mock).mockResolvedValue({ ...DEFAULT_PREFS, pins: ['a'] })
+    await getPrefs()
+    ;(kv.get as jest.Mock).mockResolvedValue({ ...DEFAULT_PREFS, pins: ['b'] })
+    clock += MEMO_MS - 1
+    expect((await getPrefs()).pins).toEqual(['a'])
+    clock += 1
+    expect((await getPrefs()).pins).toEqual(['b'])
+    expect(kv.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('fresh reads always go to the database', async () => {
+    ;(kv.get as jest.Mock).mockResolvedValue({ ...DEFAULT_PREFS, pins: ['a'] })
+    await getPrefs()
+    ;(kv.get as jest.Mock).mockResolvedValue({ ...DEFAULT_PREFS, pins: ['b'] })
+    expect((await getPrefs({ fresh: true })).pins).toEqual(['b'])
+  })
+
+  it('saving merges into a fresh read, and this instance then sees what it saved', async () => {
+    ;(kv.get as jest.Mock).mockResolvedValue({ ...DEFAULT_PREFS, pins: ['old'] })
+    await getPrefs()
+    ;(kv.get as jest.Mock).mockResolvedValue({ ...DEFAULT_PREFS, pins: ['other device'] })
+    await savePrefs({ refreshIntervalSeconds: 300 })
+    expect(kv.set).toHaveBeenCalledWith('user-prefs', { ...DEFAULT_PREFS, pins: ['other device'], refreshIntervalSeconds: 300 })
+    expect((await getPrefs()).refreshIntervalSeconds).toBe(300)
+  })
+
+  it('a caller changing what it got does not change the next read', async () => {
+    ;(kv.get as jest.Mock).mockResolvedValue({ ...DEFAULT_PREFS, pins: ['a'] })
+    const first = await getPrefs()
+    first.pins!.push('mutated')
+    expect((await getPrefs()).pins).toEqual(['a'])
   })
 })

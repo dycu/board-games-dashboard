@@ -1,4 +1,4 @@
-import { presentAt, resolveOpened, judge, parseStoredOpened, nextNotePrompt, openedPlatforms, decideReturnRefresh, stillShownAsOpened, justGainedTurn, formatTurnGainedMessage, Opened, RETURN_GRACE_MS } from '../dismissal'
+import { presentAt, resolveOpened, judge, parseStoredOpened, nextNotePrompt, openedPlatforms, hasUnconfirmed, decideReturnRefresh, stillShownAsOpened, justGainedTurn, formatTurnGainedMessage, Opened, RETURN_GRACE_MS } from '../dismissal'
 
 describe('presentAt', () => {
   it('counts a time after returning', () => {
@@ -308,5 +308,25 @@ describe('parseStoredOpened', () => {
   it('ignores junk', () => {
     expect(parseStoredOpened(null)).toEqual({})
     expect(parseStoredOpened('nope')).toEqual({})
+  })
+})
+
+describe('hasUnconfirmed', () => {
+  const opened: Opened = {
+    'bga:1': { openedAt: 1, movedSeenAt: 5 },
+    'obg:2': { openedAt: 1 },
+    'obg:3': { openedAt: 1, movedSeenAt: 5 },
+  }
+  it('is true while a game on one of the platforms has no confirmed move', () => {
+    expect(hasUnconfirmed(opened, ['obg'])).toBe(true)
+    expect(hasUnconfirmed(opened, ['bga', 'obg'])).toBe(true)
+  })
+  it('is false once every opened game there is confirmed, or none is open', () => {
+    expect(hasUnconfirmed(opened, ['bga'])).toBe(false)
+    expect(hasUnconfirmed(opened, ['rally'])).toBe(false)
+    expect(hasUnconfirmed({}, ['bga'])).toBe(false)
+  })
+  it('a game whose grace ran out without a move is still waited for', () => {
+    expect(hasUnconfirmed({ 'bga:1': { openedAt: 1, dimExpired: true } }, ['bga'])).toBe(true)
   })
 })

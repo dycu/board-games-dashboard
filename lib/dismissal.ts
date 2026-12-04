@@ -169,6 +169,14 @@ export function openedPlatforms(opened: Opened): string[] {
   return [...new Set(Object.keys(opened).map(id => id.split(':')[0]))]
 }
 
+// Whether any of `platforms` still has an opened game whose move isn't
+// confirmed yet (no movedSeenAt) — the same test the unconfirmed poll uses.
+// The extra checks after a return only exist to get that confirmation sooner,
+// so once there's none left to wait for, the remaining ones are skipped.
+export function hasUnconfirmed(opened: Opened, platforms: string[]): boolean {
+  return Object.entries(opened).some(([id, o]) => o.movedSeenAt === undefined && platforms.includes(id.split(':')[0]))
+}
+
 export type ReturnRefresh =
   | { kind: 'full' }               // the auto-refresh interval has already lapsed — refresh everything, it's all due anyway
   | { kind: 'platforms'; platforms: string[] } // not due yet, but a game is open — just re-check its platform(s)

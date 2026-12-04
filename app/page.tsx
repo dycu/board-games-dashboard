@@ -5,7 +5,7 @@ import { usePrefs } from '@/hooks/usePrefs'
 import { useNotes } from '@/hooks/useNotes'
 import { isBackForwardNavigation } from '@/lib/navigation'
 import { Platform } from '@/lib/types'
-import { Presence, Opened, resolveOpened, readStoredOpened, writeStoredOpened, storeOpenedNow, nextNotePrompt, decideReturnRefresh, stillShownAsOpened, justGainedTurn, formatTurnGainedMessage, RETURN_GRACE_MS, AWAY_REFRESH_MS } from '@/lib/dismissal'
+import { Presence, Opened, resolveOpened, readStoredOpened, writeStoredOpened, storeOpenedNow, nextNotePrompt, decideReturnRefresh, stillShownAsOpened, justGainedTurn, hasUnconfirmed, formatTurnGainedMessage, RETURN_GRACE_MS, AWAY_REFRESH_MS } from '@/lib/dismissal'
 import { reportNotice } from '@/lib/notify'
 import { takeNewlyReady, formatLobbyReadyMessage, readAnnounced, writeAnnounced } from '@/lib/lobbies'
 import GameGrid from '@/components/GameGrid'
@@ -186,14 +186,16 @@ export default function DashboardPage() {
   // return, purely so the card settles sooner than waiting for the next
   // periodic refresh if this particular move happens to land slowly —
   // correctness doesn't depend on this (see the comment above
-  // PLATFORM_REFRESH_RETRY_DELAYS_MS), so none of them need to inspect
-  // what an earlier one found; all are scheduled upfront rather than
-  // chained, so there's nothing to re-check before firing the next one.
+  // PLATFORM_REFRESH_RETRY_DELAYS_MS). All are scheduled upfront rather than
+  // chained; each one only checks, when its time comes, whether an opened
+  // game there is still unconfirmed (hasUnconfirmed) — if not, it is skipped,
+  // since the database budget is spent on every check.
   const schedulePoke = useCallback((platforms: Platform[]) => {
     let cumulative = 0
     pokeTimersRef.current = PLATFORM_REFRESH_RETRY_DELAYS_MS.map(delay => {
       cumulative += delay
-      return setTimeout(() => triggerRefresh(true, platforms), cumulative)
+      // once every opened game there is confirmed (or gone), the later checks have nothing to wait for
+      return setTimeout(() => { if (hasUnconfirmed(openedRef.current, platforms)) triggerRefresh(true, platforms) }, cumulative)
     })
   }, [triggerRefresh])
 
