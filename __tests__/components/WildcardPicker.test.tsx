@@ -34,4 +34,13 @@ describe('WildcardPicker', () => {
     fireEvent.click(screen.getByText('Another'))
     expect(screen.getByTestId('wildcard-pick').textContent).not.toBe(before)
   })
+
+  it('shows the pick without a Play link when there is nowhere to start it', () => {
+    render(<WildcardPicker items={[{ ...item('Top'), playUrl: '' }, { ...item('Mid'), playUrl: '' }]} played={[]} rankOf={rankOf} />)
+    fireEvent.click(screen.getByText(/Pick one for me/))
+    fireEvent.click(screen.getByText('Random'))
+    expect(screen.getByTestId('wildcard-pick')).toBeInTheDocument()
+    // React drops an empty href but would still render a dead "Play" anchor
+    expect(screen.queryByText(/Play ↗/)).toBeNull()
+  })
 })

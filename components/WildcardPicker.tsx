@@ -57,14 +57,17 @@ export default function WildcardPicker({ items, played, rankOf }: {
             <div className="flex flex-wrap items-center gap-2 rounded-md bg-[var(--bg-muted)] px-2.5 py-2" data-testid="wildcard-pick">
               <span className="text-sm font-medium text-[var(--text-primary)]">{pick.gameName}</span>
               <RankChip info={rankOf(pick)} />
-              <a
-                href={pick.playUrl}
-                target={pick.platform === 'bga' ? '_self' : '_blank'}
-                rel="noopener noreferrer"
-                className="text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] whitespace-nowrap"
-              >
-                Play ↗
-              </a>
+              {/* A game that is only ranked has no known place to start it */}
+              {pick.playUrl && (
+                <a
+                  href={pick.playUrl}
+                  target={pick.platform === 'bga' ? '_self' : '_blank'}
+                  rel="noopener noreferrer"
+                  className="text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] whitespace-nowrap"
+                >
+                  Play ↗
+                </a>
+              )}
               <button
                 onClick={() => draw(mode, [pick.id])}
                 className="text-xs px-2 py-1 rounded-md border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-muted-hover)]"

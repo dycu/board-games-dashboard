@@ -39,7 +39,7 @@ function titleCase(s: string): string {
 
 // How a game is shown, by its ranking key: the name from the history when it
 // was played, else the caller's lookup, else the key made readable
-function nameFor(key: string, p: PlayedGame | undefined, nameOf?: (key: string) => string): string {
+export function nameFor(key: string, p: PlayedGame | undefined, nameOf?: (key: string) => string): string {
   return p?.gameName ?? nameOf?.(key) ?? titleCase(key.slice(key.indexOf(':') + 1))
 }
 

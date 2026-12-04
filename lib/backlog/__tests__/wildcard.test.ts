@@ -72,6 +72,19 @@ describe('pickWildcard', () => {
     expect(pickWildcard('forgotten', { items: [A, B, C], rankOf, played, rng: first })?.id).toBe(B.id)
   })
 
+  it('forgotten: a played game with no known date counts as the oldest', () => {
+    // BGA totals-only and choochoo epoch-0 games have plays but no date
+    const played = [game('A', 5, '2020-01-01'), game('B', 2, null)]
+    expect(pickWildcard('forgotten', { items: [A, B], rankOf, played, rng: first })?.id).toBe(B.id)
+  })
+
+  it('forgotten: undated played games tie and the pick is among them', () => {
+    const played = [game('A', 5, '2020-01-01'), game('B', 2, null), game('C', 1, null)]
+    const input = { items: [A, B, C], rankOf, played }
+    expect(pickWildcard('forgotten', { ...input, rng: first })?.id).toBe(B.id)
+    expect(pickWildcard('forgotten', { ...input, rng: last })?.id).toBe(C.id)
+  })
+
   it('rare: weights by 1 / (1 + plays)', () => {
     // weights: A 1/11, B 1 -> a roll of 0 lands on A, anything past A's sliver on B
     const played = [game('A', 10, '2026-01-01')]
@@ -85,15 +98,43 @@ describe('pickWildcard', () => {
 describe('wildcardPool', () => {
   const played = [game('Azul', 3, '2026-01-01'), game('Carcassonne', 1, '2025-06-01'), game('Ark Nova', 2, '2026-02-01'), game('Wingspan', 5, '2026-03-01')]
   const now = Date.parse('2026-12-04T00:00:00Z')
+  const base = { played, backlog: [] as BacklogItem[], tiers: {} as Record<string, Tier>, runningKeys: new Set<string>(), hides: {} }
+  const names = (pool: BacklogItem[]) => pool.map(i => i.gameName).sort()
 
-  it('wildcardPool drops running and hidden-forever games and keeps snoozed', () => {
-    const pool = wildcardPool(played, {
+  it('drops running and hidden-forever games and keeps snoozed', () => {
+    const pool = wildcardPool({
+      ...base,
       runningKeys: new Set(['bga:azul']),
       hides: { 'bga:carcassonne': 0, 'bga:ark nova': now + 864e5, 'bga:wingspan': now - 864e5 },
-      now,
     })
-    expect(pool.map(i => i.gameName)).toEqual(['Ark Nova', 'Wingspan'])
-    expect(pool[0]).toEqual({ id: 'bga:arknova', platform: 'bga', gameName: 'Ark Nova', playUrl: 'x', lists: ['play'], addedAt: '' })
+    expect(names(pool)).toEqual(['Ark Nova', 'Wingspan'])
+    expect(pool.find(i => i.gameName === 'Ark Nova')).toEqual({ id: 'bga:arknova', platform: 'bga', gameName: 'Ark Nova', playUrl: 'x', lists: ['play'], addedAt: '' })
+  })
+
+  it('includes unplayed backlog items from any list', () => {
+    const solo: BacklogItem = { id: 'bga:spirit', platform: 'bga', gameName: 'Spirit', playUrl: 'https://start/spirit', addedAt: '2026-01-01', lists: ['solo'] }
+    expect(wildcardPool({ ...base, played: [], backlog: [solo] })).toEqual([solo])
+  })
+
+  it('includes ranked games never played and on no list, with no play URL', () => {
+    const pool = wildcardPool({ ...base, played: [], tiers: { 'bga:brass': 'top' } })
+    expect(pool).toEqual([{ id: 'bga:brass', platform: 'bga', gameName: 'Brass', playUrl: '', lists: ['play'], addedAt: '' }])
+  })
+
+  it('a game both played and on the backlog appears once, with the backlog item play URL', () => {
+    const onList: BacklogItem = { id: 'bga:azul', platform: 'bga', gameName: 'Azul', playUrl: 'https://start/azul', addedAt: '2026-01-01', lists: ['play'] }
+    const pool = wildcardPool({ ...base, backlog: [onList], tiers: { 'bga:azul': 'great' } })
+    expect(pool.filter(i => i.id === 'bga:azul')).toEqual([onList])
+    expect(pool).toHaveLength(4)
+  })
+
+  it('drops running and hidden-forever backlog items and ranked-only games too', () => {
+    const onList: BacklogItem = { id: 'bga:spirit', platform: 'bga', gameName: 'Spirit', playUrl: 'u', addedAt: '', lists: ['play'] }
+    const pool = wildcardPool({
+      ...base, played: [], backlog: [onList], tiers: { 'bga:brass': 'top', 'bga:root': 'good' },
+      runningKeys: new Set(['bga:spirit']), hides: { 'bga:brass': 0, 'bga:root': now + 864e5 },
+    })
+    expect(names(pool)).toEqual(['Root'])
   })
 })
 

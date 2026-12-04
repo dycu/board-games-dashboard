@@ -26,6 +26,12 @@ describe('LongNotPlayed', () => {
     expect(screen.getByText('no history')).toBeInTheDocument()
   })
 
+  it('a played game with no known date shows its plays, not "no history"', () => {
+    render(<LongNotPlayed rows={[row({ lastPlayedAt: null, plays: 7 })]} hiddenForever={[]} {...handlers()} />)
+    expect(screen.getByText('7 plays · not in recent history')).toBeInTheDocument()
+    expect(screen.queryByText('no history')).toBeNull()
+  })
+
   it('+ Play, Not now and Don\'t remind call their handlers with the row', () => {
     const h = handlers()
     const r = row()

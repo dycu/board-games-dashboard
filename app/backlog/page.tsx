@@ -484,12 +484,13 @@ export default function BacklogPage() {
     // eslint-disable-next-line react-hooks/purity -- day-sized thresholds; as of whenever the inputs last changed is close enough
     now: Date.now(),
   }), [tiers, played, backlog.items, runningKeys, reminders.hides])
-  const wildcardItems = useMemo(() => wildcardPool(played, {
+  const wildcardItems = useMemo(() => wildcardPool({
+    played,
+    backlog: backlog.items ?? [],
+    tiers,
     runningKeys,
     hides: reminders.hides ?? {},
-    // eslint-disable-next-line react-hooks/purity -- only permanent hides matter here, which don't expire
-    now: Date.now(),
-  }), [played, runningKeys, reminders.hides])
+  }), [played, backlog.items, tiers, runningKeys, reminders.hides])
   const hiddenLongUnplayed = useMemo(() => hiddenForever(reminders.hides ?? {}, played), [reminders.hides, played])
   const { achievements, error: achievementsError, create: createGoal, remove: removeGoal, markAchieved } = useAchievements()
   const { celebrating, dismiss } = useAchievementUnlocks(achievements, finished.data?.games, markAchieved)

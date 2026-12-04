@@ -1,7 +1,7 @@
 import { Tier } from '../ranking/rating'
 import { BacklogItem, backlogId } from './list'
 import { PlayedGame, playedGameUrl, playedKey } from './played'
-import { ReminderHides } from './longNotPlayed'
+import { ReminderHides, nameFor } from './longNotPlayed'
 
 // "Wildcard" picks: now and then let the app choose a game from a list so the
 // top of it doesn't get all the plays. Each mode is a different way of
@@ -20,7 +20,7 @@ export const WILDCARD_LABELS: Record<WildcardMode, string> = {
 export const WILDCARD_HINTS: Record<WildcardMode, string> = {
   random: 'Any of the games, equal odds',
   bottom: 'One of the lowest-scored good games you have ranked',
-  forgotten: 'Never played, or untouched the longest',
+  forgotten: 'Not played yet, or untouched the longest',
   rare: 'Random, but fewer plays means better odds',
 }
 
@@ -87,8 +87,10 @@ export function pickWildcard(mode: WildcardMode, input: WildcardInput): BacklogI
       // Never-played games go first; among them (or the rest) the longest untouched
       const never = pool.filter(c => c.lastPlayedAt === null && c.plays === 0)
       if (never.length > 0) return pickOne(never, rng).item
-      const oldest = Math.min(...pool.map(c => c.lastPlayedAt ?? Infinity))
-      const tied = pool.filter(c => (c.lastPlayedAt ?? Infinity) === oldest)
+      // Played games with no known date (BGA lifetime totals, choochoo's epoch-0
+      // finishes) fell out of the fetched history, so they are the oldest of all
+      const oldest = Math.min(...pool.map(c => c.lastPlayedAt ?? -Infinity))
+      const tied = pool.filter(c => (c.lastPlayedAt ?? -Infinity) === oldest)
       return pickOne(tied, rng).item
     }
     case 'rare': {
@@ -103,28 +105,38 @@ export function pickWildcard(mode: WildcardMode, input: WildcardInput): BacklogI
   }
 }
 
-// Every game I have played, as pickable items — the Backlog's "Pick one for me"
-// draws from all of them, not only the games already on a list. Running games
-// are left out (already being played), and so are the ones I asked never to be
-// reminded of; snoozed ones stay, since a snooze is only about the reminders.
-export function wildcardPool(
-  played: PlayedGame[],
-  // now: part of the hide-store contract; only "hidden for good" (0) matters here, and that never expires
-  opts: { runningKeys: Set<string>; hides: ReminderHides; now: number },
-): BacklogItem[] {
-  return played
-    .filter(g => {
-      const key = playedKey(g)
-      return !opts.runningKeys.has(key) && opts.hides[key] !== 0
-    })
-    .map(g => ({
-      id: backlogId(g.platform, g.gameName),
-      platform: g.platform,
-      gameName: g.gameName,
-      playUrl: playedGameUrl(g),
-      lists: ['play'],
-      addedAt: '',
-    }))
+// Every game I know of, as pickable items — the Backlog's "Pick one for me"
+// draws from all of them, not only the games already on a list: everything
+// played, everything on any list, and everything ranked. Running games are left
+// out (already being played), and so are the ones I asked never to be reminded
+// of; snoozed ones stay, since a snooze is only about the reminders.
+export function wildcardPool({ played, backlog, tiers, runningKeys, hides }: {
+  played: PlayedGame[]
+  backlog: BacklogItem[]
+  tiers: Record<string, Tier>
+  runningKeys: Set<string>
+  hides: ReminderHides
+}): BacklogItem[] {
+  const keep = (key: string) => !runningKeys.has(key) && hides[key] !== 0
+  const pool = new Map<string, BacklogItem>()
+  const add = (key: string, item: BacklogItem) => {
+    if (keep(key) && !pool.has(item.id)) pool.set(item.id, item)
+  }
+  // A game on a list goes in as that item: its play URL starts a new game
+  for (const item of backlog) add(playedKey(item), item)
+  // A game only played links to its own page: BGA's game panel, elsewhere the
+  // latest finished table, the closest thing to "play it" we know of
+  for (const g of played) {
+    add(playedKey(g), { id: backlogId(g.platform, g.gameName), platform: g.platform, gameName: g.gameName, playUrl: playedGameUrl(g), lists: ['play'], addedAt: '' })
+  }
+  // A game only ranked has nowhere known to start it; the picker shows it without a link
+  const playedByKey = new Map(played.map(p => [playedKey(p), p]))
+  for (const key of Object.keys(tiers)) {
+    const platform = key.slice(0, key.indexOf(':')) as BacklogItem['platform']
+    const gameName = nameFor(key, playedByKey.get(key))
+    add(key, { id: backlogId(platform, gameName), platform, gameName, playUrl: '', lists: ['play'], addedAt: '' })
+  }
+  return [...pool.values()]
 }
 
 // --- When to suggest one -------------------------------------------------

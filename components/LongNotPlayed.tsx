@@ -9,8 +9,10 @@ import Pagination, { usePagination } from './Pagination'
 const fmtDate = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
 function note(row: LongNotPlayedRow): string {
-  if (!row.lastPlayedAt) return 'no history'
-  return `last played ${fmtDate(row.lastPlayedAt)} · ${row.plays} ${row.plays === 1 ? 'play' : 'plays'}`
+  const plays = `${row.plays} ${row.plays === 1 ? 'play' : 'plays'}`
+  // Plays without a date: counted by the site's lifetime total, but older than the fetched history
+  if (!row.lastPlayedAt) return row.plays > 0 ? `${plays} · not in recent history` : 'no history'
+  return `last played ${fmtDate(row.lastPlayedAt)} · ${plays}`
 }
 
 // Favourite games that haven't been played in a while, so they don't get
