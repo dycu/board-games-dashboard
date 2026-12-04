@@ -1,4 +1,4 @@
-import { enqueueFinished, markHandled, markAllHandled, readQueue, isOffered, setOffered, syncAfterGame, QUEUE_MAX_AGE_MS, ReviewGame } from '../afterGame'
+import { enqueueFinished, markHandled, markAllHandled, readQueue, syncAfterGame, QUEUE_MAX_AGE_MS, ReviewGame } from '../afterGame'
 
 const game = (id: string): ReviewGame => ({ id, platform: 'bga', gameName: `Game ${id}`, gameUrl: `https://x/${id}`, players: ['bob'] })
 
@@ -49,26 +49,16 @@ describe('after-game queue housekeeping', () => {
     expect(readQueue()).toEqual([])
     expect(enqueueFinished([game('bga:2')])).toEqual([])
   })
-
-  it('can be turned off and back on, per device', () => {
-    expect(isOffered()).toBe(true)
-    setOffered(false)
-    expect(isOffered()).toBe(false)
-    setOffered(true)
-    expect(isOffered()).toBe(true)
-  })
 })
 
 describe('after-game state shared between devices', () => {
-  it('tells the server what was handled and switched off', () => {
+  it('tells the server what was handled', () => {
     enqueueFinished([game('bga:1'), game('bga:2'), game('bga:3')])
     markHandled('bga:1')
     markAllHandled()
-    setOffered(false)
     expect(posts).toEqual([
       { action: 'handled', ids: ['bga:1'] },
       { action: 'handled', ids: ['bga:2', 'bga:3'] },
-      { action: 'off', off: true },
     ])
   })
 
@@ -88,22 +78,23 @@ describe('after-game state shared between devices', () => {
     expect(posts).toEqual([{ action: 'handled', ids: ['bga:7'] }])
   })
 
-  it('takes the server\'s on/off switch once it has one', async () => {
-    expect(isOffered()).toBe(true)
+  it('is always on: an old "stop asking" on the server is switched back on, once', async () => {
+    enqueueFinished([game('bga:1')])
     serverState.off = true
-    expect((await syncAfterGame())!.offered).toBe(false)
-    expect(isOffered()).toBe(false)
+    expect((await syncAfterGame())!.queue.map(g => g.id)).toEqual(['bga:1'])
+    expect(posts).toEqual([{ action: 'off', off: false }])
+    posts = []
     serverState.off = false
-    expect((await syncAfterGame())!.offered).toBe(true)
-    expect(isOffered()).toBe(true)
+    await syncAfterGame()
+    expect(posts).toEqual([])
   })
 
-  it('keeps this device\'s "stop asking" when the server never heard of one, and tells it', async () => {
-    setOffered(false)
-    posts = []
-    serverState.off = null
-    expect((await syncAfterGame())!.offered).toBe(false)
-    expect(posts).toEqual([{ action: 'off', off: true }])
+  it('ignores an old "stop asking" kept on this device', async () => {
+    localStorage.setItem('after-game-off', 'true')
+    enqueueFinished([game('bga:1')])
+    expect((await syncAfterGame())!.queue.map(g => g.id)).toEqual(['bga:1'])
+    expect(posts).toEqual([])
+    expect(localStorage.getItem('after-game-off')).toBeNull()
   })
 
   it('leaves the local copy alone when the server can\'t be reached', async () => {

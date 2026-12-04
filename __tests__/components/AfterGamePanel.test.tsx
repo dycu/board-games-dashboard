@@ -58,6 +58,21 @@ describe('AfterGamePanel', () => {
     expect(posts.find(p => p.url === '/api/ranking')!.body).toEqual({ action: 'reaction', ref: 'yucata:77', key: 'yucata:oracle of delphi', reaction: '=' })
   })
 
+  it('after saving =, does not ask for duels to place it', async () => {
+    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /^= as expected/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByText(/7\.9/)).toBeInTheDocument())
+    expect(screen.queryByRole('link', { name: /A few duels will place it/ })).toBeNull()
+  })
+
+  it('after saving a nudge, offers duels to place it', async () => {
+    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /^\+ higher/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('link', { name: /A few duels will place it/ })).toBeInTheDocument()
+  })
+
   it('shows the nudge already given after this play', async () => {
     const base = global.fetch as jest.Mock
     global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
@@ -179,7 +194,7 @@ describe('AfterGameBanner', () => {
   const noop = () => {}
 
   it('floats under the top menu over the page, like the note banner, so it pushes nothing', () => {
-    render(<AfterGameBanner game={game} remaining={1} onOpen={noop} onDismiss={noop} onDismissAll={noop} onStopAsking={noop} />)
+    render(<AfterGameBanner game={game} remaining={1} onOpen={noop} onDismiss={noop} onDismissAll={noop} />)
     const bar = screen.getByRole('status')
     expect(bar.className).toMatch(/\bfixed\b/)
     expect(bar.className).toMatch(/\bleft-0\b/)
@@ -188,14 +203,13 @@ describe('AfterGameBanner', () => {
     expect(bar.className).toContain('z-[35]')
   })
 
-  it('offers Dismiss all only when several are waiting, and Stop asking always', async () => {
-    const onAll = jest.fn(), onStop = jest.fn()
-    const { rerender } = render(<AfterGameBanner game={game} remaining={1} onOpen={noop} onDismiss={noop} onDismissAll={onAll} onStopAsking={onStop} />)
+  it('offers Dismiss all only when several are waiting, and never Stop asking', async () => {
+    const onAll = jest.fn()
+    const { rerender } = render(<AfterGameBanner game={game} remaining={1} onOpen={noop} onDismiss={noop} onDismissAll={onAll} />)
     expect(screen.queryByRole('button', { name: /Dismiss all/ })).toBeNull()
-    rerender(<AfterGameBanner game={game} remaining={3} onOpen={noop} onDismiss={noop} onDismissAll={onAll} onStopAsking={onStop} />)
+    rerender(<AfterGameBanner game={game} remaining={3} onOpen={noop} onDismiss={noop} onDismissAll={onAll} />)
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss all 3' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Stop asking' }))
+    expect(screen.queryByRole('button', { name: /Stop asking/ })).toBeNull()
     expect(onAll).toHaveBeenCalled()
-    expect(onStop).toHaveBeenCalled()
   })
 })
