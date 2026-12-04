@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Game } from '@/lib/types'
 
-// A note can have several lines (Shift-less Enter in its editor): the banner
-// shows them side by side, or stacked on a phone, each with its own ✕
+// A note can have several lines (Enter in its editor adds one): the banner
+// shows them side by side with a thin divider, or stacked on a phone
 export function noteLines(note?: string): string[] {
   return (note ?? '').split('\n').map(l => l.trim()).filter(Boolean)
 }
+const NOTE_MAX_LENGTH = 300
 
 // How long the collapsed chip waits before fading itself away if ignored —
 // long enough to actually notice it (a glance back at the dashboard right
@@ -61,7 +62,7 @@ export function noteClockStart(gameId: string, shownAt: number, now = Date.now()
 // it. Tapping it expands to the same note field as before, now with no
 // auto-dismiss once expanded, so actually writing something never races
 // the clock.
-export default function NotePromptPopup({ game, note, shownAt, onSave, onEditNote }: {
+export default function NotePromptPopup({ game, note, shownAt, onSave }: {
   game: Game
   note?: string
   // When this prompt actually became due (Unix ms) — lib/dismissal.ts's
@@ -75,16 +76,13 @@ export default function NotePromptPopup({ game, note, shownAt, onSave, onEditNot
   shownAt?: number
   // Saving empty text deletes the note (useNotes) — that's how Delete works
   onSave: (text: string) => void
-  // Changes the note without closing the banner — what removing a single line
-  // does (onSave also marks the prompt handled, which would dismiss it, so
-  // removing three lines in a row would be one at a time)
-  onEditNote?: (text: string) => void
 }) {
   const lines = noteLines(note)
-  const removeLine = (index: number) => onEditNote?.(lines.filter((_, i) => i !== index).join('\n'))
   const [expanded, setExpanded] = useState(false)
   const [draft, setDraft] = useState(note ?? '')
-  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const rowRefs = useRef<(HTMLInputElement | null)[]>([])
+  // Where the cursor goes once the rows have re-rendered (after Enter, Backspace, …)
+  const pendingFocus = useRef<{ index: number; pos?: number } | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
 
   // The collapsed banner floats (fixed) rather than pushing the page down —
@@ -123,11 +121,24 @@ export default function NotePromptPopup({ game, note, shownAt, onSave, onEditNot
   // anyway) but not with a keyboard-only flow (Enter to open, then type).
   useEffect(() => {
     if (!expanded) return
-    const el = inputRef.current
+    const els = rowRefs.current.filter(Boolean) as HTMLInputElement[]
+    const el = els[els.length - 1]
     if (!el) return
     el.focus()
     el.setSelectionRange(el.value.length, el.value.length)
   }, [expanded, game.id])
+
+  // Puts the cursor where the last row edit asked for, once the rows are drawn
+  useEffect(() => {
+    const p = pendingFocus.current
+    if (!p) return
+    pendingFocus.current = null
+    const el = rowRefs.current[p.index]
+    if (!el) return
+    el.focus()
+    const pos = p.pos ?? el.value.length
+    el.setSelectionRange(pos, pos)
+  })
 
   // Every way of closing (Escape, clicking outside, the Save button, the
   // collapsed chip's own dismiss, or it simply timing out) saves whatever's
@@ -137,7 +148,7 @@ export default function NotePromptPopup({ game, note, shownAt, onSave, onEditNot
   // any — the point isn't the save itself, it's that this is what marks
   // the prompt handled (see dismissNotePrompt in app/page.tsx), so it
   // doesn't show again for this same move.
-  const save = () => onSave(draft)
+  const save = () => onSave(noteLines(draft).join('\n'))
   const saveRef = useRef(save)
   useEffect(() => { saveRef.current = save })
 
@@ -213,7 +224,31 @@ export default function NotePromptPopup({ game, note, shownAt, onSave, onEditNot
   // the cursor in it (see its onMouseDown) so a fresh plan can be typed right
   // away without the on-screen keyboard closing and reopening.
   const remove = () => { onSave(''); setExpanded(false) }
-  const clear = () => { setDraft(''); inputRef.current?.focus() }
+  const clear = () => { setDraft(''); pendingFocus.current = { index: 0 } }
+
+  // The editor is a list of lines (rows), each with its own ✕ — removing a
+  // line is only offered while editing. The draft stays one string, lines
+  // joined by \n; empty rows are kept while editing and dropped on save.
+  const rows = draft.split('\n')
+  const setRows = (next: string[]) => {
+    let joined = next.join('\n')
+    if (joined.length > NOTE_MAX_LENGTH) joined = joined.slice(0, NOTE_MAX_LENGTH)
+    setDraft(joined)
+  }
+  const editRow = (i: number, value: string) => setRows(rows.map((r, j) => (j === i ? value.replace(/\n/g, ' ') : r)))
+  const removeRow = (i: number) => {
+    const next = rows.filter((_, j) => j !== i)
+    setRows(next.length ? next : [''])
+    pendingFocus.current = { index: Math.max(0, i - 1) }
+  }
+  const addRowAfter = (i: number, split?: number) => {
+    const next = [...rows]
+    const cur = next[i] ?? ''
+    next[i] = split === undefined ? cur : cur.slice(0, split)
+    next.splice(i + 1, 0, split === undefined ? '' : cur.slice(split))
+    setRows(next)
+    pendingFocus.current = { index: i + 1, pos: 0 }
+  }
 
   if (!expanded) {
     return (
@@ -226,37 +261,6 @@ export default function NotePromptPopup({ game, note, shownAt, onSave, onEditNot
         className="fixed left-0 right-0 z-[35] bg-[var(--accent-tint)] border-b border-[var(--accent-border-hover)] shadow-sm"
       >
         <div className="flex items-start gap-3 px-3 sm:px-5 py-2">
-          {lines.length > 1 ? (
-            // Several lines: each gets its own ✕ (a button beside the line's
-            // text, not inside the banner's own button), so it can be removed
-            // alone — the same as the note banner on game pages (userscript)
-            <div className="flex-1 min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
-              <button
-                onClick={() => setExpanded(true)}
-                aria-label={`Note for ${game.gameName}`}
-                className="text-left font-medium text-[var(--text-primary)]">
-                📝 {game.gameName}
-              </button>
-              <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline gap-x-2 gap-y-0.5">
-                {lines.map((line, i) => (
-                  <span key={`${i}:${line}`} className="inline-flex items-baseline gap-1 min-w-0">
-                    {i > 0 && <span aria-hidden="true" className="hidden sm:inline text-[var(--icon-muted)] mr-1">·</span>}
-                    <button onClick={() => setExpanded(true)} className="italic text-left text-[var(--text-secondary)] break-words min-w-0">{line}</button>
-                    {onEditNote && (
-                      <button
-                        onClick={() => removeLine(i)}
-                        aria-label={`Remove the line: ${line}`}
-                        title="Remove this line"
-                        className="shrink-0 text-xs leading-none px-1.5 py-1 -my-1 rounded text-[var(--icon-muted)] hover:text-red-500">
-                        ✕
-                      </button>
-                    )}
-                  </span>
-                ))}
-              </div>
-              <button onClick={() => setExpanded(true)} aria-label={`Edit the note for ${game.gameName}`} className="text-[var(--accent)] text-xs font-medium">Edit ›</button>
-            </div>
-          ) : (
           <button
             onClick={() => setExpanded(true)}
             // Explicit aria-label: the visible content below is the note
@@ -270,14 +274,25 @@ export default function NotePromptPopup({ game, note, shownAt, onSave, onEditNot
                 — a long one should still be fully readable), not just "Note
                 for X?" — the point is to let the current plan be judged
                 still fine at a glance, without having to expand just to
-                check. */}
+                check. Several lines are set apart by a thin divider (side by
+                side), or stacked with a bar at their left on a phone. */}
             <span className="font-medium text-[var(--text-primary)]">
               📝 {note ? game.gameName : `Note for ${game.gameName}?`}
             </span>
-            {note && <span className="italic text-[var(--text-secondary)] break-words">{note}</span>}
+            {lines.length > 1 ? (
+              <span className="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline gap-y-1 sm:gap-x-2 min-w-0">
+                {lines.map((line, i) => (
+                  <span key={`${i}:${line}`} className="flex items-baseline gap-x-2 min-w-0">
+                    {i > 0 && <span aria-hidden="true" className="hidden sm:inline-block self-center w-px h-3.5 bg-[var(--accent-border-hover)]" />}
+                    <span className="italic text-[var(--text-secondary)] break-words border-l-2 border-[var(--accent-border-hover)] pl-2 sm:border-l-0 sm:pl-0">{line}</span>
+                  </span>
+                ))}
+              </span>
+            ) : (
+              note && <span className="italic text-[var(--text-secondary)] break-words">{note}</span>
+            )}
             <span className="text-[var(--accent)] text-xs font-medium">{note ? 'Edit ›' : 'Add a note ›'}</span>
           </button>
-          )}
           <button
             onClick={save}
             aria-label="Dismiss note prompt"
@@ -322,19 +337,64 @@ export default function NotePromptPopup({ game, note, shownAt, onSave, onEditNot
           </button>
         </div>
         <p className="text-xs text-[var(--text-tertiary)] mb-3">Plan for next round? <span className="hidden sm:inline">Enter adds a line, Ctrl+Enter saves.</span></p>
-        <textarea
-          ref={inputRef}
-          value={draft}
-          maxLength={300}
-          rows={3}
-          onChange={e => setDraft(e.target.value)}
-          // Enter adds a line (a note can have several); Ctrl/Cmd+Enter, Save, Escape or
-          // clicking outside save
-          onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save() } }}
-          placeholder="Note for this game…"
-          aria-label={`Note for ${game.gameName}`}
-          className="w-full text-sm bg-[var(--bg-surface)] text-[var(--text-primary)] px-2.5 py-1.5 rounded border border-[var(--accent)] mb-3 resize-none"
-        />
+        <div className="mb-3 flex flex-col gap-1.5">
+          {rows.map((row, i) => (
+            <div key={i} className="flex items-center gap-1.5">
+              <input
+                ref={el => { rowRefs.current[i] = el }}
+                value={row}
+                onChange={e => editRow(i, e.target.value)}
+                // Enter adds a line (splitting this one at the cursor);
+                // Ctrl/Cmd+Enter, Save, Escape or clicking outside save;
+                // Backspace in an empty line removes it
+                onKeyDown={e => {
+                  const input = e.currentTarget
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    if (e.ctrlKey || e.metaKey) save()
+                    else addRowAfter(i, input.selectionStart ?? row.length)
+                  } else if (e.key === 'Backspace' && row === '' && rows.length > 1) {
+                    e.preventDefault()
+                    removeRow(i)
+                  } else if (e.key === 'ArrowUp' && i > 0) {
+                    e.preventDefault()
+                    rowRefs.current[i - 1]?.focus()
+                  } else if (e.key === 'ArrowDown' && i < rows.length - 1) {
+                    e.preventDefault()
+                    rowRefs.current[i + 1]?.focus()
+                  }
+                }}
+                onPaste={e => {
+                  const text = e.clipboardData.getData('text')
+                  if (!text.includes('\n')) return
+                  e.preventDefault()
+                  const pasted = text.split(/\r?\n/)
+                  const at = e.currentTarget.selectionStart ?? row.length
+                  const end = e.currentTarget.selectionEnd ?? at
+                  const next = [...rows]
+                  const merged = [row.slice(0, at) + pasted[0], ...pasted.slice(1)]
+                  merged[merged.length - 1] += row.slice(end)
+                  next.splice(i, 1, ...merged)
+                  setRows(next)
+                  pendingFocus.current = { index: i + merged.length - 1 }
+                }}
+                placeholder={i === 0 ? 'Note for this game…' : 'Next line…'}
+                aria-label={i === 0 ? `Note for ${game.gameName}` : `Note for ${game.gameName}, line ${i + 1}`}
+                className="flex-1 min-w-0 text-sm bg-[var(--bg-surface)] text-[var(--text-primary)] px-2.5 py-1.5 rounded border border-[var(--accent)]"
+              />
+              {rows.length > 1 && (
+                <button
+                  onClick={() => removeRow(i)}
+                  onMouseDown={e => e.preventDefault()}
+                  aria-label={`Remove line ${i + 1}`}
+                  title="Remove this line"
+                  className="shrink-0 text-sm leading-none px-2 py-1.5 rounded text-[var(--icon-muted)] hover:text-red-500">
+                  ✕
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
         <div className="flex items-center gap-3">
           {note && (
             <button
@@ -345,6 +405,13 @@ export default function NotePromptPopup({ game, note, shownAt, onSave, onEditNot
               Delete
             </button>
           )}
+          <button
+            onClick={() => addRowAfter(rows.length - 1)}
+            onMouseDown={e => e.preventDefault()}
+            title="Add another line to the note"
+            className="text-xs text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
+            + Line
+          </button>
           {draft && (
             <button
               onClick={clear}

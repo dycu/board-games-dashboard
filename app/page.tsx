@@ -346,7 +346,6 @@ export default function DashboardPage() {
             if (text.trim() !== (notes[promptGame.id] ?? '')) saveNote(promptGame.id, text)
             dismissNotePrompt(promptGame.id)
           }}
-          onEditNote={text => saveNote(promptGame.id, text)}
         />
       )}
       {reviewGame && !promptGame && (

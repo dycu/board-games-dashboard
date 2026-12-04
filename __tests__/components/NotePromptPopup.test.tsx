@@ -75,33 +75,64 @@ describe('NotePromptPopup', () => {
     expect(onSave).toHaveBeenCalledWith('go for trains')
   })
 
-  it('is a multi-line textarea, with Enter adding a line instead of saving', async () => {
+  it('adds a line on Enter instead of saving, each line its own field', async () => {
     const onSave = jest.fn()
     render(<NotePromptPopup {...props({ onSave })} />)
     await expand()
-    const textarea = screen.getByRole('textbox')
-    expect(textarea.tagName).toBe('TEXTAREA')
-    await userEvent.type(textarea, 'go for trains{Enter}then castles')
+    await userEvent.type(screen.getAllByRole('textbox')[0], 'go for trains{Enter}')
     expect(onSave).not.toHaveBeenCalled()
-    expect(textarea).toHaveValue('go for trains\nthen castles')
+    expect(screen.getAllByRole('textbox')).toHaveLength(2)
+    await userEvent.type(screen.getAllByRole('textbox')[1], 'then castles')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith('go for trains\nthen castles')
   })
 
-  it('shows a several-line note as separate lines, each with a ✕ that removes only it and leaves the banner open', async () => {
+  it('splits a line at the cursor on Enter', async () => {
+    render(<NotePromptPopup {...props({ note: 'goalnext' })} />)
+    await expand()
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    input.setSelectionRange(4, 4)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect((screen.getAllByRole('textbox') as HTMLInputElement[]).map(i => i.value)).toEqual(['goal', 'next'])
+  })
+
+  it('removes a line with its ✕ while editing, leaving the others', async () => {
     const onSave = jest.fn()
-    const onEditNote = jest.fn()
-    render(<NotePromptPopup {...props({ note: 'goal\nnext step\nremark', onSave, onEditNote })} />)
+    render(<NotePromptPopup {...props({ note: 'goal\nnext step\nremark', onSave })} />)
+    await expand()
+    await userEvent.click(screen.getByRole('button', { name: 'Remove line 2' }))
+    expect((screen.getAllByRole('textbox') as HTMLInputElement[]).map(i => i.value)).toEqual(['goal', 'remark'])
+    expect(onSave).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith('goal\nremark')
+  })
+
+  it('removes an empty line with Backspace', async () => {
+    render(<NotePromptPopup {...props({ note: 'goal' })} />)
+    await expand()
+    await userEvent.click(screen.getByRole('button', { name: '+ Line' }))
+    expect(screen.getAllByRole('textbox')).toHaveLength(2)
+    await userEvent.keyboard('{Backspace}')
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+  })
+
+  it('offers no ✕ on a single line, and drops empty lines on save', async () => {
+    const onSave = jest.fn()
+    render(<NotePromptPopup {...props({ note: 'goal', onSave })} />)
+    await expand()
+    expect(screen.queryByRole('button', { name: /Remove line/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: '+ Line' }))
+    await userEvent.click(screen.getByRole('button', { name: '+ Line' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith('goal')
+  })
+
+  it('shows a several-line note as separate lines on the banner, with no ✕ to remove them there', () => {
+    render(<NotePromptPopup {...props({ note: 'goal\nnext step\nremark' })} />)
     expect(screen.getByText('goal')).toBeInTheDocument()
     expect(screen.getByText('next step')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Remove the line: next step' }))
-    expect(onEditNote).toHaveBeenCalledWith('goal\nremark')
-    expect(onSave).not.toHaveBeenCalled()
-  })
-
-  it('offers no per-line ✕ on a one-line note, nor without a way to edit it', () => {
-    const { rerender } = render(<NotePromptPopup {...props({ note: 'just one', onEditNote: jest.fn() })} />)
-    expect(screen.queryByRole('button', { name: /Remove the line/ })).toBeNull()
-    rerender(<NotePromptPopup {...props({ note: 'one\ntwo' })} />)
-    expect(screen.queryByRole('button', { name: /Remove the line/ })).toBeNull()
+    expect(screen.getByText('remark')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull()
   })
 
   it('saves via the Save button without requiring Enter', async () => {
