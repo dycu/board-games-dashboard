@@ -7,6 +7,9 @@ import { BacklogItem, backlogId, listsOf } from './list'
 // very best sooner than the merely great
 export const REMIND_AFTER_DAYS: Record<'top' | 'great', number> = { top: 30, great: 60 }
 
+// How long "remind me later" keeps a game out of the list
+export const SNOOZE_DAYS = 30
+
 const DAY = 864e5
 
 // key → hidden until (ms); 0 hides it for good
