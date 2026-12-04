@@ -10,7 +10,7 @@ jest.mock('@/components/TopNav', () => ({
 }))
 
 const band = (from: number, over: Partial<CapacityBand> = {}): CapacityBand => ({
-  from, to: from + 4, turns: 40, medianHours: 1.5, p90Hours: 6, samples: 30, waiting: 3,
+  from, to: from + 4, maxLoad: from + 4, turns: 40, medianHours: 1.5, p90Hours: 6, samples: 30, waiting: 3,
   bgaOnly: false, counted: true, passes: true, ...over,
 })
 
@@ -32,12 +32,6 @@ function paceResponse(capacity: Partial<{ bands: CapacityBand[]; suggestion: Cap
       { id: 'bga:1', platform: 'bga', game: 'Soon Game', percent: 99, sampleCount: 30, etaSeconds: 0 },
       { id: 'bga:2', platform: 'bga', game: 'Later Game', percent: 50, sampleCount: 30, etaSeconds: 3 * 86400 },
     ],
-    health: {
-      bga: { tracked: 1, finishedWithSample: 1 }, rally: { tracked: 0, finishedWithSample: 0 },
-      eighteenxx: { tracked: 0, finishedWithSample: 0 }, hansa: null, obg: { tracked: 0, finishedWithSample: 0 },
-      yucata: { tracked: 0, finishedWithSample: 0 }, boardgamers: { tracked: 0, finishedWithSample: 0 },
-      choochoo: { tracked: 0, finishedWithSample: 0 },
-    },
     capacity: {
       bands: [band(45), band(50, { medianHours: 3, waiting: 7, passes: false }), band(55, { counted: false, passes: null, turns: 3, bgaOnly: true })],
       suggestion: limitSuggestion,
@@ -147,6 +141,47 @@ describe('PacePage', () => {
     expect(await screen.findByText(/Full \(49\/49\)/)).toBeInTheDocument()
   })
 
+  // A failed save from here on: the server answers 500
+  const failPrefSaves = () => {
+    const ok = global.fetch as jest.Mock
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) =>
+      url === '/api/prefs' && init?.method === 'POST'
+        ? { ok: false, status: 500, json: async () => ({ error: 'KV down' }) }
+        : ok(url, init)) as unknown as typeof fetch
+  }
+
+  it('a failed limit save shows the error and puts the field back to the saved limit', async () => {
+    render(<PacePage />)
+    const input = await screen.findByLabelText('Game limit') as HTMLInputElement
+    failPrefSaves()
+    await userEvent.clear(input)
+    await userEvent.type(input, '60{Enter}')
+    expect(await screen.findByText(/Couldn.t save: KV down/)).toBeInTheDocument()
+    await waitFor(() => expect((screen.getByLabelText('Game limit') as HTMLInputElement).value).toBe('55'))
+    expect(screen.getByText('49/55 games · room for 6')).toBeInTheDocument()
+  })
+
+  it('a failed targets save shows the error and puts the fields back to the saved targets', async () => {
+    render(<PacePage />)
+    const hours = await screen.findByLabelText('Target answer time (hours)') as HTMLInputElement
+    failPrefSaves()
+    await userEvent.clear(hours)
+    await userEvent.type(hours, '3{Enter}')
+    expect(await screen.findByText(/Couldn.t save: KV down/)).toBeInTheDocument()
+    await waitFor(() => expect((screen.getByLabelText('Target answer time (hours)') as HTMLInputElement).value).toBe('2'))
+  })
+
+  it('the limit and target inputs are 16px on a phone, so focusing them does not zoom', async () => {
+    render(<PacePage />)
+    const inputs = [
+      await screen.findByLabelText('Game limit'),
+      screen.getByLabelText('Target games waiting on you'),
+      screen.getByLabelText('Target answer time (hours)'),
+    ]
+    for (const input of inputs) expect(input).toHaveClass('text-base', 'sm:text-sm')
+    expect(screen.getByLabelText('Game limit').closest('label')).toHaveClass('flex-wrap')
+  })
+
   it('saves edited targets', async () => {
     render(<PacePage />)
     const hours = await screen.findByLabelText('Target answer time (hours)')
@@ -156,9 +191,9 @@ describe('PacePage', () => {
   })
 
   it('no-slowdown and none suggestions render their sentence', async () => {
-    pace = paceResponse({ suggestion: { kind: 'no-slowdown', games: 59, reason: "No slowdown up to 59 games (the most you've run)." } })
+    pace = paceResponse({ suggestion: { kind: 'no-slowdown', games: 52, reason: "No slowdown up to 52 games (the most you've run); above that: no data." } })
     const { unmount } = render(<PacePage />)
-    expect(await screen.findByText("No slowdown up to 59 games (the most you've run).")).toBeInTheDocument()
+    expect(await screen.findByText("No slowdown up to 52 games (the most you've run); above that: no data.")).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Use / })).not.toBeInTheDocument()
     unmount()
 
@@ -175,6 +210,16 @@ describe('PacePage', () => {
     expect(rows[1]).toHaveTextContent('45–49')
     expect(rows[1]).toHaveAttribute('aria-current', 'true')
     expect(rows[3]).toHaveTextContent('BGA only')
+  })
+
+  it('marks the band holding a no-slowdown count that falls inside it', async () => {
+    pace = paceResponse({ suggestion: { kind: 'no-slowdown', games: 52, reason: "No slowdown up to 52 games (the most you've run); above that: no data." } })
+    render(<PacePage />)
+    const table = await screen.findByRole('table', { name: 'Load bands' })
+    const rows = within(table).getAllByRole('row')
+    expect(rows[2]).toHaveTextContent('50–54')
+    expect(rows[2]).toHaveAttribute('aria-current', 'true')
+    expect(rows[1]).not.toHaveAttribute('aria-current')
   })
 
   it('hides any-time rows in When slots free up', async () => {

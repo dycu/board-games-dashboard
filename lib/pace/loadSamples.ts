@@ -7,8 +7,8 @@ import { Game, Platform } from '../types'
 export interface LoadSample {
   t: number                                // Unix seconds
   counts: Partial<Record<Platform, number>> // platforms that errored are left out
-  // How many of those games were waiting on me. Left out of older samples and
-  // whenever no game was; platforms with none are left out to keep samples small
+  // How many of those games were waiting on me. Left out of older samples;
+  // platforms with none are left out to keep samples small, so {} = none waited
   waiting?: Partial<Record<Platform, number>>
 }
 
@@ -47,8 +47,9 @@ export async function recordLoadSample(counts: LoadSample['counts'], waiting?: L
     if (!acquired) return
     ownLockUntil = asked + SAMPLE_EVERY_SECONDS * 1000
     const sample: LoadSample = { t: Math.floor(Date.now() / 1000), counts }
-    const nonZero = Object.entries(waiting ?? {}).filter(([, n]) => n)
-    if (nonZero.length > 0) sample.waiting = Object.fromEntries(nonZero)
+    // Kept even when empty: {} says nothing waited, which an old sample
+    // without the field can't say
+    if (waiting) sample.waiting = Object.fromEntries(Object.entries(waiting).filter(([, n]) => n))
     await kv.rpush(SAMPLES_KEY, sample)
     await kv.ltrim(SAMPLES_KEY, -MAX_SAMPLES, -1)
   } catch {

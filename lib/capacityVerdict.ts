@@ -1,6 +1,6 @@
 import { Game, Platform } from './types'
 
-// The tail of the no-limit verdict; the dashboard swaps it for a link to /pace
+// The tail of the no-limit verdict; the dashboard turns it into a link to /pace
 export const SET_A_LIMIT = 'Set a limit'
 
 export interface CapacityVerdict {
@@ -11,6 +11,8 @@ export interface CapacityVerdict {
   lowerBound: boolean
   // When full: the running games nearest their end, i.e. where a slot frees up first
   closest: { name: string; percent: number }[]
+  // No limit is set: the text ends with SET_A_LIMIT
+  needsLimit: boolean
 }
 
 export function capacityVerdict({ games, maxGames, erroredPlatforms }: {
@@ -27,7 +29,7 @@ export function capacityVerdict({ games, maxGames, erroredPlatforms }: {
   if (maxGames == null) {
     return {
       text: `${atLeast}${count} ${count === 1 ? 'game' : 'games'} running · ${SET_A_LIMIT}`,
-      full: false, lowerBound, closest: [],
+      full: false, lowerBound, closest: [], needsLimit: true,
     }
   }
 
@@ -37,7 +39,7 @@ export function capacityVerdict({ games, maxGames, erroredPlatforms }: {
       text: lowerBound
         ? `≥${count}/${maxGames} games · room for up to ${room}`
         : `${count}/${maxGames} games · room for ${room}`,
-      full: false, lowerBound, closest: [],
+      full: false, lowerBound, closest: [], needsLimit: false,
     }
   }
 
@@ -51,6 +53,6 @@ export function capacityVerdict({ games, maxGames, erroredPlatforms }: {
     text: closest.length > 0
       ? `${head} · closest to the end: ${closest.map(c => `${c.name} ${c.percent}%`).join(', ')}`
       : head,
-    full: true, lowerBound, closest,
+    full: true, lowerBound, closest, needsLimit: false,
   }
 }

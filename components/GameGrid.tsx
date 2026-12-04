@@ -819,7 +819,7 @@ function WildcardSuggestion({ item, mode, onDismiss }: { item: BacklogItem; mode
 
 // The capacity verdict, with its "Set a limit" tail turned into a link to /pace
 function VerdictText({ verdict }: { verdict: CapacityVerdict }) {
-  if (!verdict.text.endsWith(SET_A_LIMIT)) return <span>{verdict.text}</span>
+  if (!verdict.needsLimit) return <span>{verdict.text}</span>
   return (
     <span>
       {verdict.text.slice(0, -SET_A_LIMIT.length)}
@@ -834,7 +834,7 @@ function BacklogSuggestion({ item, verdict, className, onRemove }: { item: Backl
       {/* Shown on a phone too — whether there's room for another game is the
           thing to know before picking one from the backlog */}
       <span className="text-xs text-[var(--text-secondary)]">
-        <VerdictText verdict={verdict} />
+        <VerdictText verdict={verdict} /> · Next:
       </span>
       <span title={PLATFORM_LABELS[item.platform]} className={`shrink-0 text-[10px] font-bold uppercase tracking-wide px-1.5 py-px rounded-full ${BADGE_COLORS[item.platform] ?? 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'}`}>
         {PLATFORM_SHORT_LABELS[item.platform]}

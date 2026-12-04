@@ -10,6 +10,7 @@ const MIN_SAMPLES = 20
 export interface CapacityBand {
   from: number
   to: number
+  maxLoad: number          // the most games actually seen in this band
   turns: number
   medianHours: number | null
   p90Hours: number | null
@@ -41,7 +42,8 @@ export function capacityBands(input: {
   const { turns, samples, targets } = input
   const starts = new Set([...turns, ...samples].map(x => bandStart(x.load)))
   return [...starts].sort((a, b) => a - b).map(from => {
-    const resp = turns.filter(t => bandStart(t.load) === from).map(t => hours(t.resp)).sort((a, b) => a - b)
+    const turnsInBand = turns.filter(t => bandStart(t.load) === from)
+    const resp = turnsInBand.map(t => hours(t.resp)).sort((a, b) => a - b)
     const inBand = samples.filter(s => bandStart(s.load) === from)
     const all = inBand.flatMap(s => s.waitingAll === null ? [] : [s.waitingAll])
     // Other platforms' waiting counts only started being recorded recently;
@@ -54,6 +56,8 @@ export function capacityBands(input: {
     return {
       from,
       to: from + BAND_WIDTH - 1,
+      // Not Math.max(...spread): a band can hold thousands of samples
+      maxLoad: [...turnsInBand, ...inBand].reduce((max, x) => Math.max(max, x.load), from),
       turns: resp.length,
       medianHours,
       p90Hours: resp.length ? quantile(resp, 0.9) : null,
@@ -77,8 +81,10 @@ export function suggestLimit(bands: CapacityBand[], targets: Targets = DEFAULT_C
   }
   const failIdx = counted.findIndex(b => !b.passes)
   if (failIdx === -1) {
-    const top = counted[counted.length - 1].to
-    return { kind: 'no-slowdown', games: top, reason: `No slowdown up to ${top} games (the most you've run).` }
+    // The most games actually run, not the band's edge: a 45–49 band reached
+    // only at 46 says nothing about 49
+    const top = counted[counted.length - 1].maxLoad
+    return { kind: 'no-slowdown', games: top, reason: `No slowdown up to ${top} games (the most you've run); above that: no data.` }
   }
   const fail = counted[failIdx]
   // Bands judged against other targets than these: name both numbers

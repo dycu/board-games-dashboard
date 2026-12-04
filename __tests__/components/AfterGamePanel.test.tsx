@@ -32,7 +32,8 @@ describe('AfterGamePanel', () => {
   })
 
   it('saves the rating against the game itself and shows how its position moved', async () => {
-    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+    const onDone = jest.fn()
+    render(<AfterGamePanel game={game} onClose={() => {}} onDone={onDone} />)
     await userEvent.click(screen.getByRole('button', { name: /^\+\+/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -40,6 +41,10 @@ describe('AfterGamePanel', () => {
     const reaction = posts.find(p => p.url === '/api/ranking')!
     expect(reaction.body).toEqual({ action: 'reaction', ref: 'yucata:77', key: 'yucata:oracle of delphi', reaction: '++' })
     expect(screen.getByText(/place 4 → 3 of 6/)).toBeInTheDocument()
+    // A nudge moves the game: the panel stays open to show where to, until Done
+    expect(onDone).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onDone).toHaveBeenCalledTimes(1)
   })
 
   it('offers = (as expected) first, before − + ++', () => {
@@ -50,20 +55,27 @@ describe('AfterGamePanel', () => {
     expect(buttons[0]).toHaveTextContent('as expected')
   })
 
-  it('saves = (as expected) like any rating', async () => {
-    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+  it('saves = (as expected) like any rating, then closes at once: nothing moved to show', async () => {
+    const onDone = jest.fn()
+    render(<AfterGamePanel game={game} onClose={() => {}} onDone={onDone} />)
     await userEvent.click(screen.getByRole('button', { name: /^= as expected/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(posts.find(p => p.url === '/api/ranking')).toBeTruthy())
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     expect(posts.find(p => p.url === '/api/ranking')!.body).toEqual({ action: 'reaction', ref: 'yucata:77', key: 'yucata:oracle of delphi', reaction: '=' })
   })
 
-  it('after saving =, does not ask for duels to place it', async () => {
-    render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+  it('a failed = save stays open with the error', async () => {
+    const onDone = jest.fn()
+    const ok = global.fetch as jest.Mock
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) =>
+      url === '/api/ranking' && init?.method === 'POST'
+        ? { ok: false, status: 500, json: async () => ({ error: 'KV down' }) }
+        : ok(url, init)) as unknown as typeof fetch
+    render(<AfterGamePanel game={game} onClose={() => {}} onDone={onDone} />)
     await userEvent.click(screen.getByRole('button', { name: /^= as expected/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(screen.getByText(/7\.9/)).toBeInTheDocument())
-    expect(screen.queryByRole('link', { name: /A few duels will place it/ })).toBeNull()
+    expect(await screen.findByText(/KV down/)).toBeInTheDocument()
+    expect(onDone).not.toHaveBeenCalled()
   })
 
   it('after saving a nudge, offers duels to place it', async () => {

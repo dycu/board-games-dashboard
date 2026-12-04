@@ -35,6 +35,7 @@ describe('capacityVerdict', () => {
     expect(v.full).toBe(false)
     expect(v.lowerBound).toBe(false)
     expect(v.closest).toEqual([])
+    expect(v.needsLimit).toBe(false)
   })
 
   it('full at 55/55 lists the two games closest to the end', () => {
@@ -52,6 +53,7 @@ describe('capacityVerdict', () => {
     const v = capacityVerdict({ games: games(58), maxGames: 55, erroredPlatforms: [] })
     expect(v.full).toBe(true)
     expect(v.text).toBe('Full (58/55)')
+    expect(v.needsLimit).toBe(false)
   })
 
   it('full with no progress data omits the closest part', () => {
@@ -80,6 +82,7 @@ describe('capacityVerdict', () => {
   it('no limit set → Set a limit', () => {
     const v = capacityVerdict({ games: games(49), erroredPlatforms: [] })
     expect(v.text).toBe('49 games running · Set a limit')
+    expect(v.needsLimit).toBe(true)
     expect(v.full).toBe(false)
   })
 })

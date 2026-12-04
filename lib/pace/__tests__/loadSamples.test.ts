@@ -46,11 +46,12 @@ describe('recordLoadSample waiting counts', () => {
     return freshKv.rpush.mock.calls.at(-1)[1]
   }
 
-  it('recordLoadSample stores waiting without zero entries and omits it when empty', async () => {
+  it('recordLoadSample stores waiting without zero entries, keeping an all-zero moment as {}', async () => {
     expect(await recordFresh({ bga: 28, yucata: 4 }, { bga: 3, yucata: 0 }))
       .toEqual({ t: expect.any(Number), counts: { bga: 28, yucata: 4 }, waiting: { bga: 3 } })
+    // Nothing waited, but it was counted: unlike an old sample without the field
     expect(await recordFresh({ bga: 28 }, { bga: 0 }))
-      .toEqual({ t: expect.any(Number), counts: { bga: 28 } })
+      .toEqual({ t: expect.any(Number), counts: { bga: 28 }, waiting: {} })
     expect(await recordFresh({ bga: 28 }))
       .toEqual({ t: expect.any(Number), counts: { bga: 28 } })
   })

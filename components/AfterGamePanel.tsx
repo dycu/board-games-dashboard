@@ -271,6 +271,8 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
         rankingAttention.reload() // the Rank tab picks up the re-check this nudge asks for
         setRefreshTick(n => n + 1)
         setSaved(reaction)
+        // As expected moves nothing, so there is no result worth stopping for
+        if (reaction === '=') { onDone(); return }
       }
       if (reaction === saved) { onDone(); return }
       if (!reaction) { onDone(); return }
@@ -332,7 +334,7 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
               ) : result.after ? (
                 <>Score <b>{fmt(result.after.score)}</b> · {result.after.band ? bandLabel(result.after as Parameters<typeof bandLabel>[0] & Standing) : 'no duels yet'}{result.before ? ', unchanged' : ''}</>
               ) : null}
-              {!result.tier && saved !== '=' && (
+              {!result.tier && (
                 <> <Link href="/rank" className="font-medium text-[var(--accent)] hover:underline">A few duels will place it properly →</Link></>
               )}
             </div>

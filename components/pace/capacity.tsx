@@ -1,4 +1,5 @@
 'use client'
+import { useState } from 'react'
 import type { CapacityBand, CapacitySuggestion } from '@/lib/pace/capacity'
 import { capacityVerdict } from '@/lib/capacityVerdict'
 import type { Game } from '@/lib/types'
@@ -9,7 +10,8 @@ export type CapacityTargets = { medianHours: number; waiting: number }
 const MAX_LIMIT = 500
 const round1 = (x: number) => Math.round(x * 10) / 10
 
-const inputClass = 'w-20 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-sm text-[var(--text-primary)]'
+// 16px on a phone: iOS zooms into any smaller field when it gets focus
+const inputClass = 'w-20 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-base sm:text-sm text-[var(--text-primary)]'
 
 // Saved when the field is left or Enter is pressed, not on every keystroke —
 // "6" on the way to "60" isn't a limit anyone meant to set
@@ -24,9 +26,17 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
   maxGames: number | null
   suggestion: CapacitySuggestion
   targets: CapacityTargets
-  onSaveLimit: (maxGames: number | null) => void
-  onSaveTargets: (targets: CapacityTargets) => void
+  // Resolve to whether the save went through
+  onSaveLimit: (maxGames: number | null) => Promise<boolean>
+  onSaveTargets: (targets: CapacityTargets) => Promise<boolean>
 }) {
+  // Bumped when a save fails, remounting the fields so they show the saved
+  // values again instead of one that never got saved
+  const [resets, setResets] = useState(0)
+  const resetIfFailed = async (saved: Promise<boolean>) => {
+    if (!(await saved)) setResets(n => n + 1)
+  }
+
   // Same wording as the dashboard's header, from the same snapshot of running games
   const verdict = games && capacityVerdict({ games, maxGames: maxGames ?? undefined, erroredPlatforms: [] })
 
@@ -40,7 +50,7 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
       input.value = maxGames === null ? '' : String(maxGames)
       return
     }
-    if (next !== maxGames) onSaveLimit(next)
+    if (next !== maxGames) resetIfFailed(onSaveLimit(next))
   }
 
   const commitTargets = (form: HTMLFormElement) => {
@@ -55,7 +65,7 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
       waitingInput.value = String(targets.waiting)
       return
     }
-    if (medianHours !== targets.medianHours || waiting !== targets.waiting) onSaveTargets({ medianHours, waiting })
+    if (medianHours !== targets.medianHours || waiting !== targets.waiting) resetIfFailed(onSaveTargets({ medianHours, waiting }))
   }
 
   return (
@@ -64,10 +74,10 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
         {verdict ? verdict.text : '…'}
       </p>
 
-      <label className="mt-3 flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+      <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]">
         <span>My limit</span>
         {/* Keyed by the saved value so a save from elsewhere (Use N) resets the field */}
-        <input key={maxGames ?? 'none'} type="number" min={1} max={MAX_LIMIT} step={1}
+        <input key={`${maxGames ?? 'none'}/${resets}`} type="number" min={1} max={MAX_LIMIT} step={1}
           aria-label="Game limit" placeholder="none" defaultValue={maxGames ?? ''}
           onKeyDown={commitOnEnter} onBlur={e => commitLimit(e.currentTarget)}
           className={inputClass} />
@@ -77,14 +87,14 @@ export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit
       <div className="mt-3 text-sm text-[var(--text-secondary)]">
         <p>{suggestion.reason}</p>
         {suggestion.kind === 'limit' && suggestion.games !== null && suggestion.games !== maxGames && (
-          <button onClick={() => onSaveLimit(suggestion.games)}
+          <button onClick={() => resetIfFailed(onSaveLimit(suggestion.games))}
             className="mt-2 text-xs px-3 py-1 rounded-full font-medium bg-[var(--text-primary)] text-[var(--bg-surface)]">
             Use {suggestion.games}
           </button>
         )}
       </div>
 
-      <form key={`${targets.medianHours}/${targets.waiting}`} onSubmit={e => e.preventDefault()}
+      <form key={`${targets.medianHours}/${targets.waiting}/${resets}`} onSubmit={e => e.preventDefault()}
         // Only once focus leaves both fields: a save remounts the form, which
         // would drop focus while tabbing from one target to the other
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitTargets(e.currentTarget) }}
@@ -126,7 +136,7 @@ export function BandTable({ bands, suggestion }: { bands: CapacityBand[]; sugges
         </thead>
         <tbody>
           {bands.map(b => {
-            const suggested = suggestion.kind !== 'none' && suggestion.games === b.to
+            const suggested = suggestion.kind !== 'none' && suggestion.games !== null && b.from <= suggestion.games && suggestion.games <= b.to
             return (
               <tr key={b.from} aria-current={suggested ? 'true' : undefined}
                 className={`border-b border-[var(--bg-muted)] ${suggested ? 'bg-[var(--bg-muted)] font-semibold' : ''} ${b.counted ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}>

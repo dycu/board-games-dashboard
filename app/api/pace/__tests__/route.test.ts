@@ -101,48 +101,37 @@ describe('GET /api/pace', () => {
     expect(json.activeEtas.some((g: any) => g.platform === 'hansa')).toBe(false)
   })
 
-  it('reports per-platform tracker health counts', async () => {
-    mockGetTables.mockResolvedValue({
-      f1: table('f1', 'thecrew', 1000, 30),
-      f2: table('f2', 'thecrew', 1000, 0), // finished but no turn sample
-    })
+  it('no longer reports tracker health, nor reads the stores only it needed', async () => {
+    mockGetTables.mockResolvedValue({ f1: table('f1', 'thecrew', 1000, 30) })
 
     const res = await GET()
     const json = await res.json()
-    expect(json.health).toMatchObject({
-      bga: { tracked: 2, finishedWithSample: 1 },
-      rally: { tracked: 1, finishedWithSample: 1 },
-      eighteenxx: { tracked: 1, finishedWithSample: 0 },
-      hansa: null,
-    })
+    expect(json).not.toHaveProperty('health')
+    expect(mockGetRallyGames).not.toHaveBeenCalled()
+    // The self-timed ETAs read their own stores inside listTrackedFirstSeenGameEtas
+    expect(mockGetTracked).not.toHaveBeenCalled()
+    expect(mockGetSamples).not.toHaveBeenCalled()
   })
 
-  it('includes self-timed platforms (OBG etc.) in activeEtas and health', async () => {
+  it('includes self-timed platforms (OBG etc.) in activeEtas', async () => {
     mockGetTables.mockResolvedValue({})
     mockListTrackedFirstSeenGameEtas.mockImplementation(async (platform: string) =>
       platform === 'obg' ? [{ id: 'obg:1', game: 'Indonesia', percent: 60, sampleCount: 4, timeBased: true, etaSeconds: 5000 }] : [])
-    mockGetTracked.mockImplementation(async (platform: string) =>
-      platform === 'obg' ? { 'obg:1': { typeId: 'Indonesia', firstSeenAt: NOW - 1000 } } : {})
-    mockGetSamples.mockImplementation(async (platform: string) =>
-      platform === 'obg' ? { Indonesia: [8000, 9000] } : {})
 
     const res = await GET()
     const json = await res.json()
     const byId = Object.fromEntries(json.activeEtas.map((g: any) => [g.id, g]))
     expect(byId['obg:1']).toMatchObject({ platform: 'obg', game: 'Indonesia', selfTimed: true, etaSeconds: 5000 })
-    expect(json.health.obg).toEqual({ tracked: 1 + 2, finishedWithSample: 2 })
-    expect(json.health.yucata).toEqual({ tracked: 0, finishedWithSample: 0 })
   })
 
-  it('still responds when the rally/18xx stores fail to load', async () => {
+  it('still responds when the 18xx store fails to load', async () => {
     mockGetTables.mockResolvedValue({})
-    mockGetRallyGames.mockRejectedValue(new Error('kv down'))
     mockGetEighteenxxPaceGames.mockRejectedValue(new Error('kv down'))
 
     const res = await GET()
     expect(res.status).toBe(200)
     const json = await res.json()
-    expect(json.health.rally).toMatchObject({ tracked: 0 })
+    expect(json.activeEtas.some((g: any) => g.platform === 'eighteenxx')).toBe(false)
   })
 
   it("a period's summary reads only the turns of tables running in it, with the same result", async () => {

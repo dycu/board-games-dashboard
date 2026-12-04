@@ -158,15 +158,17 @@ export default function PacePage() {
   }
 
   const saveLimit = async (maxGames: number | null) => {
-    if (await savePrefs({ maxGames })) {
-      setData(d => d && { ...d, capacity: { ...d.capacity, maxGames } })
-    }
+    const saved = await savePrefs({ maxGames })
+    if (saved) setData(d => d && { ...d, capacity: { ...d.capacity, maxGames } })
+    return saved
   }
 
   // Which bands pass, and so the suggestion, depend on the targets — the
   // server works them out again
   const saveTargets = async (capacityTargets: CapacityTargets) => {
-    if (await savePrefs({ capacityTargets })) await load()
+    const saved = await savePrefs({ capacityTargets })
+    if (saved) await load()
+    return saved
   }
 
   const stats = data?.stats
@@ -211,7 +213,7 @@ export default function PacePage() {
             {data.capacity.bands.length > 0 && (
               <Section
                 title="How you kept up at each load"
-                note="Games running on every platform, five at a time. Faded = too few turns or samples to judge. BGA only = how many waited on you counts BGA games alone, until other platforms have enough samples."
+                note="Games running on every platform, five at a time. Faded = too few turns or samples to judge. BGA only = how many waited on you counts BGA games alone, until other platforms have enough samples. Samples before Dec 2026 also counted a few lobbies still waiting to start, so older bands may read slightly high."
               >
                 <BandTable bands={data.capacity.bands} suggestion={data.capacity.suggestion} />
               </Section>

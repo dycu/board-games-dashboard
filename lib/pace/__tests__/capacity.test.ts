@@ -11,7 +11,7 @@ const samplesAt = (load: number, n: number, waitingBga: number, waitingAll: numb
   Array.from({ length: n }, () => ({ load, waitingAll, waitingBga }))
 
 const band = (from: number, extra: Partial<CapacityBand>): CapacityBand => ({
-  from, to: from + 4, turns: 20, medianHours: 1, p90Hours: 1, samples: 25, waiting: 2,
+  from, to: from + 4, maxLoad: from + 4, turns: 20, medianHours: 1, p90Hours: 1, samples: 25, waiting: 2,
   bgaOnly: false, counted: true, passes: true, ...extra,
 })
 
@@ -27,6 +27,8 @@ describe('capacityBands', () => {
     expect(bands[0].p90Hours).toBeCloseTo(2.8)
     expect(bands[0].waiting).toBe(3)
     expect(bands[1].waiting).toBe(6)
+    // The most games actually seen in each band, from turns or samples
+    expect(bands.map(b => b.maxLoad)).toEqual([49, 52])
   })
 
   it('a band needs ≥15 turns and ≥20 samples to count', () => {
@@ -81,11 +83,11 @@ describe('suggestLimit', () => {
     expect(s.reason).toContain('you answered in 2.6h')
   })
 
-  it('all counted bands pass → no-slowdown up to the highest band\'s top', () => {
-    const s = suggestLimit([band(30, {}), band(40, {}), band(50, { counted: false, passes: null })])
+  it('all counted bands pass → no-slowdown up to the most games seen in the highest counted band', () => {
+    const s = suggestLimit([band(30, {}), band(40, { maxLoad: 42 }), band(50, { counted: false, passes: null, maxLoad: 51 })])
     expect(s.kind).toBe('no-slowdown')
-    expect(s.games).toBe(44)
-    expect(s.reason).toContain('44')
+    expect(s.games).toBe(42)
+    expect(s.reason).toBe("No slowdown up to 42 games (the most you've run); above that: no data.")
   })
 
   it('lowest counted band fails → none', () => {

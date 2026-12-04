@@ -1,4 +1,4 @@
-import { computePaceStats, quantile, isAsync } from '../stats'
+import { computePaceStats, quantile, isAsync, capacityInputs } from '../stats'
 import { PaceTable } from '../store'
 import { INITIAL_TURN_STATE, Turn } from '../bgaTurns'
 
@@ -148,5 +148,15 @@ describe('computePaceStats with load snapshots', () => {
     expect(s.byLoad.map(b => [b.load, b.n])).toEqual([[1, 2]])
     expect(s.byTotalLoad).toEqual([{ load: 6, n: 1, median: 4, p25: 4, p75: 4 }])
     expect(s.allPlatformsSince).toBe(NOW - 3 * D)
+  })
+})
+
+describe('capacityInputs', () => {
+  it('reads an empty waiting record as nothing waiting elsewhere, and a missing one as unknown', () => {
+    const { samples } = capacityInputs([], {}, NOW, [
+      { t: NOW - H, counts: { yucata: 2 }, waiting: {} },
+      { t: NOW - H, counts: { yucata: 2 } },
+    ])
+    expect(samples.map(s => s.waitingAll)).toEqual([0, null])
   })
 })

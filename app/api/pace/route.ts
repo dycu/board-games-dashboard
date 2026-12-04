@@ -5,11 +5,9 @@ import { capacityBands, suggestLimit } from '@/lib/pace/capacity'
 import { getPrefs } from '@/lib/prefs'
 import { getLoadSamples } from '@/lib/pace/loadSamples'
 import { listActiveGameEtas } from '@/lib/pace/progress'
-import { getRallyGames } from '@/lib/rallyPace/store'
 import { getEighteenxxPaceGames } from '@/lib/eighteenxxPace/store'
 import { listActiveEighteenxxGameEtas } from '@/lib/eighteenxxPace/progress'
 import { listActiveHansaGameEtas } from '@/lib/connectors/hansa'
-import { getTracked, getSamples } from '@/lib/firstSeenPace/store'
 import { listTrackedFirstSeenGameEtas } from '@/lib/firstSeenPace/progress'
 import { Platform, DEFAULT_CAPACITY_TARGETS } from '@/lib/types'
 
@@ -60,23 +58,15 @@ export async function GET(request?: Request) {
     const bands = capacityBands({ ...capacityInputs(tables, turns, now, samples), targets })
     const capacity = { bands, suggestion: suggestLimit(bands, targets), targets, maxGames: prefs.maxGames ?? null }
 
-    // How much history each platform's tracker actually has to work with —
-    // a quick way to tell "no bar because no data yet" apart from "something's
-    // wrong", without reaching for a one-off debug route each time. Also
-    // doubles as the source for each platform's own active-game ETAs below.
-    const [rallyGames, eighteenxxGames, hansaEtas, firstSeen] = await Promise.all([
-      getRallyGames().catch(() => ({})),
+    // Each platform's own active-game ETAs, for the chart of when slots free up
+    const [eighteenxxGames, hansaEtas, firstSeen] = await Promise.all([
       getEighteenxxPaceGames().catch(() => ({})),
       listActiveHansaGameEtas(process.env.HANSA_USER_ID ?? '').catch(() => []),
       Promise.all(FIRST_SEEN_PLATFORMS.map(async platform => ({
         platform,
         etas: await listTrackedFirstSeenGameEtas(platform),
-        tracked: await getTracked(platform).catch(() => ({})),
-        samples: await getSamples(platform).catch(() => ({})),
       }))),
     ])
-    const rally = Object.values(rallyGames)
-    const eighteenxx = Object.values(eighteenxxGames)
 
     // Combined across every platform with an ETA-capable tracker. Rally has
     // no accessible game-start timestamp (lib/rallyPace/progress.ts), so it
@@ -102,25 +92,10 @@ export async function GET(request?: Request) {
       slugs.forEach((s, i) => { names[s] = cached[i]?.name ?? s })
     }
 
-    const health = {
-      bga: { tracked: tables.length, finishedWithSample: tables.filter(t => t.end !== null && (t.totalTurnState?.count ?? 0) > 0).length },
-      rally: { tracked: rally.length, finishedWithSample: rally.filter(g => g.end !== null && (g.turn ?? 0) > 0).length },
-      eighteenxx: { tracked: eighteenxx.length, finishedWithSample: eighteenxx.filter(g => g.end !== null && (g.actionCount ?? 0) > 0).length },
-      hansa: null, // no stored tracker — the median is recomputed live from the public API on every request
-      // "Tracked" here means currently-active + every duration sample ever
-      // collected (there's no per-game record once a game becomes a sample,
-      // just the rolling duration list — see lib/firstSeenPace/store.ts)
-      ...Object.fromEntries(firstSeen.map(({ platform, tracked, samples }) => {
-        const finishedWithSample = Object.values(samples).reduce((n, arr) => n + arr.length, 0)
-        return [platform, { tracked: Object.keys(tracked).length + finishedWithSample, finishedWithSample }]
-      })),
-    }
-
     return Response.json({
       stats,
       names,
       activeEtas,
-      health,
       capacity,
       sync: {
         lastSyncAt: meta.lastSyncAt,
