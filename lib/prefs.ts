@@ -26,9 +26,16 @@ export async function getPrefs(opts?: { fresh?: boolean }): Promise<UserPrefs> {
   }
 }
 
-export async function savePrefs(partial: Partial<UserPrefs>): Promise<void> {
+// Optional settings that are switched back off by sending null: the key is
+// removed rather than stored. Not every key — historyPlatformFilter stores
+// null on purpose ("none selected", unlike missing = "all").
+const NULL_REMOVES: ReadonlySet<string> = new Set(['maxGames'])
+
+export async function savePrefs(partial: Omit<Partial<UserPrefs>, 'maxGames'> & { maxGames?: number | null }): Promise<void> {
   const current = await getPrefs({ fresh: true })
-  const next = { ...current, ...partial }
+  const merged: Record<string, unknown> = { ...current, ...partial }
+  for (const key of NULL_REMOVES) if (merged[key] === null) delete merged[key]
+  const next = merged as unknown as UserPrefs
   await kv.set(KEY, next)
   memo = { at: Date.now(), prefs: next }
 }

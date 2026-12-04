@@ -1,0 +1,132 @@
+'use client'
+import type { CapacityBand, CapacitySuggestion } from '@/lib/pace/capacity'
+import { capacityVerdict } from '@/lib/capacityVerdict'
+import type { Game } from '@/lib/types'
+import { formatHours } from './charts'
+
+export type CapacityTargets = { medianHours: number; waiting: number }
+
+const MAX_LIMIT = 500
+const round1 = (x: number) => Math.round(x * 10) / 10
+
+const inputClass = 'w-20 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-sm text-[var(--text-primary)]'
+
+// Saved when the field is left or Enter is pressed, not on every keystroke —
+// "6" on the way to "60" isn't a limit anyone meant to set
+function commitOnEnter(e: React.KeyboardEvent<HTMLInputElement>) {
+  if (e.key === 'Enter') e.currentTarget.blur()
+}
+
+// The page's one question — is there room for another game? — with the limit
+// it is judged against, and what the history suggests that limit should be
+export function CapacityCard({ games, maxGames, suggestion, targets, onSaveLimit, onSaveTargets }: {
+  games: Game[] | null
+  maxGames: number | null
+  suggestion: CapacitySuggestion
+  targets: CapacityTargets
+  onSaveLimit: (maxGames: number | null) => void
+  onSaveTargets: (targets: CapacityTargets) => void
+}) {
+  // Same wording as the dashboard's header, from the same snapshot of running games
+  const verdict = games && capacityVerdict({ games, maxGames: maxGames ?? undefined, erroredPlatforms: [] })
+
+  const commitLimit = (raw: string) => {
+    const text = raw.trim()
+    // An emptied field means no limit at all
+    const next = text === '' ? null : Number(text)
+    if (next !== null && !(Number.isInteger(next) && next >= 1 && next <= MAX_LIMIT)) return
+    if (next !== maxGames) onSaveLimit(next)
+  }
+
+  const commitTargets = (form: HTMLFormElement) => {
+    const medianHours = Number((form.elements.namedItem('medianHours') as HTMLInputElement).value)
+    const waiting = Number((form.elements.namedItem('waiting') as HTMLInputElement).value)
+    if (!(medianHours >= 0.1 && medianHours <= 48) || !(Number.isInteger(waiting) && waiting >= 0 && waiting <= 100)) return
+    if (medianHours !== targets.medianHours || waiting !== targets.waiting) onSaveTargets({ medianHours, waiting })
+  }
+
+  return (
+    <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 mb-4">
+      <p className={`text-lg font-semibold ${verdict?.full ? 'text-amber-700' : 'text-[var(--text-primary)]'}`}>
+        {verdict ? verdict.text : '…'}
+      </p>
+
+      <label className="mt-3 flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+        <span>My limit</span>
+        {/* Keyed by the saved value so a save from elsewhere (Use N) resets the field */}
+        <input key={maxGames ?? 'none'} type="number" min={1} max={MAX_LIMIT} step={1}
+          aria-label="Game limit" placeholder="none" defaultValue={maxGames ?? ''}
+          onKeyDown={commitOnEnter} onBlur={e => commitLimit(e.currentTarget.value)}
+          className={inputClass} />
+        <span className="text-xs text-[var(--text-tertiary)]">games · leave empty for no limit</span>
+      </label>
+
+      <div className="mt-3 text-sm text-[var(--text-secondary)]">
+        <p>{suggestion.reason}</p>
+        {suggestion.kind === 'limit' && suggestion.games !== null && suggestion.games !== maxGames && (
+          <button onClick={() => onSaveLimit(suggestion.games)}
+            className="mt-2 text-xs px-3 py-1 rounded-full font-medium bg-[var(--text-primary)] text-[var(--bg-surface)]">
+            Use {suggestion.games}
+          </button>
+        )}
+      </div>
+
+      <form key={`${targets.medianHours}/${targets.waiting}`} onSubmit={e => e.preventDefault()}
+        onBlur={e => commitTargets(e.currentTarget)}
+        className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-[var(--text-secondary)]">
+        <span>Keeping up means a typical</span>
+        <label className="flex items-center gap-1">
+          <input name="waiting" type="number" min={0} max={100} step={1} defaultValue={targets.waiting}
+            aria-label="Target games waiting on you" onKeyDown={commitOnEnter} className={inputClass} />
+          games waiting on me
+        </label>
+        <span>and</span>
+        <label className="flex items-center gap-1">
+          <input name="medianHours" type="number" min={0.1} max={48} step={0.1} defaultValue={targets.medianHours}
+            aria-label="Target answer time (hours)" onKeyDown={commitOnEnter} className={inputClass} />
+          h to answer
+        </label>
+      </form>
+    </section>
+  )
+}
+
+// Every load level seen so far, five games wide, and how I kept up at it.
+// Thin bands (too few turns or samples to judge) are faded; the band the
+// suggestion comes from is highlighted.
+export function BandTable({ bands, suggestion }: { bands: CapacityBand[]; suggestion: CapacitySuggestion }) {
+  if (bands.length === 0) return null
+  return (
+    <table className="w-full text-xs" aria-label="Load bands">
+      <thead>
+        <tr className="text-left text-[var(--text-secondary)] border-b border-[var(--border-default)]">
+          <th className="py-1 font-normal">Games running</th>
+          <th className="py-1 font-normal text-right">Typically waiting</th>
+          <th className="py-1 font-normal text-right">Median answer</th>
+          <th className="py-1 font-normal text-right">Slowest 10%</th>
+          <th className="py-1 font-normal text-right">Turns</th>
+          <th className="py-1 font-normal text-right">Samples</th>
+        </tr>
+      </thead>
+      <tbody>
+        {bands.map(b => {
+          const suggested = suggestion.kind !== 'none' && suggestion.games === b.to
+          return (
+            <tr key={b.from} aria-current={suggested ? 'true' : undefined}
+              className={`border-b border-[var(--bg-muted)] ${suggested ? 'bg-[var(--bg-muted)] font-semibold' : ''} ${b.counted ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}>
+              <td className="py-1">{b.from}–{b.to}</td>
+              <td className="py-1 text-right">
+                {b.bgaOnly && <span className="mr-1 text-[10px] text-[var(--text-tertiary)]">BGA only</span>}
+                {b.waiting === null ? '–' : round1(b.waiting)}
+              </td>
+              <td className="py-1 text-right">{formatHours(b.medianHours)}</td>
+              <td className="py-1 text-right">{formatHours(b.p90Hours)}</td>
+              <td className="py-1 text-right">{b.turns}</td>
+              <td className="py-1 text-right">{b.samples}</td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}

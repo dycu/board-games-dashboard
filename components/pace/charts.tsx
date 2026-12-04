@@ -39,7 +39,7 @@ function Tooltip({ x, top, width, children }: { x: number; top: string; width: n
 }
 
 // Median response per load level, with the middle 50% of turns as a bar
-export function LoadChart({ buckets, knee, xLabel }: { buckets: LoadBucket[]; knee: number | null; xLabel: string }) {
+export function LoadChart({ buckets, xLabel }: { buckets: LoadBucket[]; xLabel: string }) {
   const [hover, setHover] = useState<number | null>(null)
   const W = 640, H = 240, L = 44, R = 12, T = 12, B = 34
   if (buckets.length === 0) return null
@@ -66,12 +66,6 @@ export function LoadChart({ buckets, knee, xLabel }: { buckets: LoadBucket[]; kn
             <text x={L - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize="10" fill={MUTED}>{formatHours(t)}</text>
           </g>
         ))}
-        {knee !== null && (
-          <g>
-            <line x1={x(knee) - slot / 2} x2={x(knee) - slot / 2} y1={T} y2={H - B} stroke={INK} strokeDasharray="3 3" strokeOpacity={0.5} />
-            <text x={x(knee) - slot / 2 + 4} y={T + 8} fontSize="10" fill={INK}>slows down here</text>
-          </g>
-        )}
         {buckets.map(b => {
           const faint = b.n < MIN_RELIABLE_N
           const active = hover === b.load

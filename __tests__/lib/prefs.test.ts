@@ -42,6 +42,20 @@ describe('prefs', () => {
     )
   })
 
+  it('a null value removes that key', async () => {
+    ;(kv.get as jest.Mock).mockResolvedValue({ ...DEFAULT_PREFS, maxGames: 55 })
+    await savePrefs({ maxGames: null })
+    const saved = (kv.set as jest.Mock).mock.calls[0][1]
+    expect(saved).toEqual(DEFAULT_PREFS)
+    expect('maxGames' in saved).toBe(false)
+  })
+
+  it('keeps a null that means something (history filter: none selected)', async () => {
+    ;(kv.get as jest.Mock).mockResolvedValue(DEFAULT_PREFS)
+    await savePrefs({ historyPlatformFilter: null })
+    expect(kv.set).toHaveBeenCalledWith('user-prefs', { ...DEFAULT_PREFS, historyPlatformFilter: null })
+  })
+
   it('falls back to defaults when KV throws', async () => {
     ;(kv.get as jest.Mock).mockRejectedValue(new Error('KV down'))
     const result = await getPrefs()

@@ -2,31 +2,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import TopNav from '@/components/TopNav'
 import { LoadChart, WeekChart, FinishTimelineChart, DailyMovesChart, formatHours, MIN_RELIABLE_N, type ActiveGameEta, type DailyMoveCount } from '@/components/pace/charts'
+import { CapacityCard, BandTable, type CapacityTargets } from '@/components/pace/capacity'
 import type { PaceStats } from '@/lib/pace/stats'
+import type { CapacityBand, CapacitySuggestion } from '@/lib/pace/capacity'
 import { todayKey } from '@/lib/moveCounts/track'
-import { useActiveSnapshotWithTime } from '@/hooks/useActiveSnapshot'
-import { Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
-import { BADGE_COLORS } from '@/lib/platform-colors'
-
-interface TrackerHealth {
-  tracked: number
-  finishedWithSample: number
-}
+import { useActiveSnapshot, useActiveSnapshotWithTime } from '@/hooks/useActiveSnapshot'
 
 interface PaceResponse {
   stats: PaceStats
   names: Record<string, string>
   activeEtas: ActiveGameEta[]
-  health: {
-    bga: TrackerHealth
-    rally: TrackerHealth
-    eighteenxx: TrackerHealth
-    hansa: null // no stored tracker — recomputed live from the public API every request
-    // Self-timed (lib/firstSeenPace) — see ActiveGameEta.selfTimed
-    obg: TrackerHealth
-    yucata: TrackerHealth
-    boardgamers: TrackerHealth
-    choochoo: TrackerHealth
+  capacity: {
+    bands: CapacityBand[]
+    suggestion: CapacitySuggestion
+    targets: CapacityTargets
+    maxGames: number | null
   }
   sync: {
     lastSyncAt: number | null
@@ -48,64 +38,6 @@ function timeAgo(unix: number): string {
   if (s < 3600) return `${Math.round(s / 60)}m ago`
   if (s < 86400) return `${Math.round(s / 3600)}h ago`
   return `${Math.round(s / 86400)}d ago`
-}
-
-function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3">
-      <div className="text-xs text-[var(--text-secondary)]">{label}</div>
-      <div className="text-2xl font-semibold text-[var(--text-primary)] mt-0.5">{value}</div>
-      {sub && <div className="text-[11px] text-[var(--text-tertiary)] mt-0.5">{sub}</div>}
-    </div>
-  )
-}
-
-// Every platform's current state, not just BGA's — reads the server's copy of
-// the games the dashboard fetched last, instead of fetching live (this page
-// shouldn't need its own round of logins to every site just to show counts). It
-// is the same on every device, whichever one loaded the dashboard last.
-function PlatformOverview() {
-  const snap = useActiveSnapshotWithTime()
-
-  if (snap === null) return null // avoid a flash of "no data" before the server answers
-
-  if (!snap.fetchedAt) {
-    return (
-      <Section title="Across every platform">
-        <p className="text-xs text-[var(--text-tertiary)]">No cached data yet — open the dashboard once, then come back.</p>
-      </Section>
-    )
-  }
-
-  const games = snap.items
-  const byPlatform = new Map<Platform, { total: number; myTurn: number }>()
-  for (const g of games) {
-    const e = byPlatform.get(g.platform) ?? { total: 0, myTurn: 0 }
-    e.total++
-    if (g.myTurn) e.myTurn++
-    byPlatform.set(g.platform, e)
-  }
-  const rows = [...byPlatform.entries()].sort(([, a], [, b]) => b.total - a.total)
-
-  return (
-    <Section title="Across every platform" note={`From the last dashboard load, ${timeAgo(Math.floor(new Date(snap.fetchedAt).getTime() / 1000))}.`}>
-      <div className="grid grid-cols-2 gap-3 mb-3">
-        <Tile label="Games running" value={String(games.length)} />
-        <Tile label="Waiting on you" value={String(games.filter(g => g.myTurn).length)} />
-      </div>
-      {rows.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {rows.map(([platform, { total, myTurn }]) => (
-            <li key={platform} title={PLATFORM_LABELS[platform]}
-              className={`text-xs px-2.5 py-1 rounded-md ${BADGE_COLORS[platform] ?? 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'}`}>
-              <span className="font-bold uppercase tracking-wide">{PLATFORM_SHORT_LABELS[platform]}</span>
-              {' '}{total}{myTurn > 0 && <span className="font-semibold"> · {myTurn} on you</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
-  )
 }
 
 const MOVES_HISTORY_DAYS = 30
@@ -158,9 +90,11 @@ export default function PacePage() {
   const [error, setError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [syncError, setSyncError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [showTable, setShowTable] = useState(false)
   const [scope, setScope] = useState<'bga' | 'all'>('bga')
   const syncingRef = useRef(false)
+  const games = useActiveSnapshot()
 
   const load = useCallback(async (): Promise<PaceResponse | null> => {
     try {
@@ -176,7 +110,8 @@ export default function PacePage() {
     }
   }, [])
 
-  // Each sync call does ~15s of work; keep calling until the backfill is done
+  // Each sync call does ~15s of work; keep calling until the backfill is done.
+  // Runs quietly — only a failure is worth showing.
   const sync = useCallback(async () => {
     if (syncingRef.current) return
     syncingRef.current = true
@@ -210,9 +145,34 @@ export default function PacePage() {
     })
   }, [load, sync])
 
+  const savePrefs = async (body: { maxGames: number | null } | { capacityTargets: CapacityTargets }) => {
+    setSaveError(null)
+    try {
+      const res = await fetch('/api/prefs', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`)
+      return true
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Save failed')
+      return false
+    }
+  }
+
+  const saveLimit = async (maxGames: number | null) => {
+    if (await savePrefs({ maxGames })) {
+      setData(d => d && { ...d, capacity: { ...d.capacity, maxGames } })
+    }
+  }
+
+  // Which bands pass, and so the suggestion, depend on the targets — the
+  // server works them out again
+  const saveTargets = async (capacityTargets: CapacityTargets) => {
+    if (await savePrefs({ capacityTargets })) await load()
+  }
+
   const stats = data?.stats
   const s = data?.sync
-  const backfilling = s ? (!s.indexComplete || s.pendingHistory > 0) : false
+  // A game "due any time now" is already past its estimate — no slot date to show
+  const withFutureEta = data?.activeEtas.filter(g => g.etaSeconds !== undefined && g.etaSeconds > 0) ?? []
 
   const navRight = (
     <>
@@ -234,52 +194,43 @@ export default function PacePage() {
       <div className="flex-1 overflow-y-auto p-5 max-w-4xl mx-auto w-full">
         {error && !data && <p className="text-center py-12 text-red-500">Failed to load pace data: {error}</p>}
         {syncError && <p className="mb-3 text-xs text-red-600">Sync failed: {syncError}</p>}
+        {saveError && <p className="mb-3 text-xs text-red-600">Couldn&apos;t save: {saveError}</p>}
         {!data && !error && <p className="text-center py-12 text-[var(--text-tertiary)]">Loading…</p>}
 
         {data && (
           <>
-            <PlatformOverview />
-            <MovesPerDayChart />
+            <CapacityCard
+              games={games}
+              maxGames={data.capacity.maxGames}
+              suggestion={data.capacity.suggestion}
+              targets={data.capacity.targets}
+              onSaveLimit={saveLimit}
+              onSaveTargets={saveTargets}
+            />
 
-            {data.activeEtas.length > 0 && (
+            {data.capacity.bands.length > 0 && (
               <Section
-                title="When your active games are projected to finish"
-                note="Every platform with enough history to estimate a pace — not just BGA. Each bar is that game's own pace since it started, projected forward. Dotted = time-based (no turn-count history for this game type). Fainter = fewer finished games to compare against — hover a bar for details."
+                title="How you kept up at each load"
+                note="Games running on every platform, five at a time. Faded = too few turns or samples to judge. BGA only = how many waited on you counts BGA games alone, until other platforms have enough samples."
               >
-                <FinishTimelineChart games={data.activeEtas} names={data.names} />
+                <BandTable bands={data.capacity.bands} suggestion={data.capacity.suggestion} />
               </Section>
             )}
 
-            {s && backfilling && (
-              <p className="mb-4 text-xs text-[var(--text-secondary)]">
-                Reading your BGA move history{syncing ? '' : ' (paused — press Sync to continue)'}:{' '}
-                {s.tables} tables found{s.indexComplete ? '' : ' so far'}, {s.pendingHistory} still to read.
-              </p>
+            {withFutureEta.length > 0 && (
+              <Section
+                title="When slots free up"
+                note="Each bar is that game's own pace since it started, projected forward. Dotted = time-based (no turn-count history for this game type). Fainter = fewer finished games to compare against — hover a bar for details."
+              >
+                <FinishTimelineChart games={withFutureEta} names={data.names} />
+              </Section>
             )}
 
-            {stats && stats.firstTurnAt === null && !backfilling && (
-              <p className="mb-4 text-xs text-[var(--text-tertiary)]">
-                No BGA turns tracked yet, so the BGA-only pace detail below is empty — Tracker health further down still covers every platform.
-              </p>
-            )}
+            <MovesPerDayChart />
 
             {stats && stats.firstTurnAt !== null && (
-              <>
-                <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-1">BGA pace detail</h2>
-                <p className="text-xs text-[var(--text-secondary)] mb-3">
-                  BGA is the only platform with full turn-by-turn move history, so this section down to Tracker health is BGA-specific — other platforms don&apos;t expose enough data for the same depth.
-                </p>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-                  <Tile label="BGA games running" value={String(stats.running)}
-                    sub={stats.rule ? `rule of thumb: ~${stats.rule.suggestedGames}` : undefined} />
-                  <Tile label="BGA waiting on you" value={String(stats.waiting.length)}
-                    sub={stats.waiting[0] ? `oldest ${timeAgo(stats.waiting[0].since)}` : 'none'} />
-                  <Tile label={`Median response · ${stats.recent.days}d`} value={formatHours(stats.recent.medianHours)}
-                    sub={`slowest 10%: over ${formatHours(stats.recent.p90Hours)}`} />
-                  <Tile label={`Turns per day · ${stats.recent.days}d`} value={stats.recent.turnsPerDay === null ? '–' : String(stats.recent.turnsPerDay)}
-                    sub={stats.recent.coverage < 1 ? `estimated · history for ${Math.round(stats.recent.coverage * 100)}% of game time` : `${stats.recent.turns} turns`} />
-                </div>
+              <details className="mb-4">
+                <summary className="cursor-pointer text-sm font-medium text-[var(--text-primary)] mb-3">Details</summary>
 
                 <Section
                   title="Response time by number of games running"
@@ -304,22 +255,9 @@ export default function PacePage() {
                   ) : (
                     <LoadChart
                       buckets={scope === 'bga' ? stats.byLoad : stats.byTotalLoad}
-                      knee={scope === 'bga' ? stats.knee : stats.kneeTotal}
                       xLabel={scope === 'bga' ? 'BGA games running when the turn started' : 'Games running on all platforms when the turn started'}
                     />
                   )}
-                  {!(scope === 'all' && stats.byTotalLoad.length === 0) && <p className="text-xs text-[var(--text-secondary)] mt-2">
-                    {scope === 'all'
-                      ? (stats.kneeTotal !== null
-                        ? <>Counting every platform, your BGA pace slips from about <strong className="text-[var(--text-primary)]">{stats.kneeTotal} games in total</strong>.</>
-                        : `Not enough turns yet to find a slow-down point across all platforms (${stats.byTotalLoad.reduce((a, b) => a + b.n, 0)} turns so far).`)
-                      : stats.knee !== null
-                        ? <>Your median response is clearly slower from about <strong className="text-[var(--text-primary)]">{stats.knee} BGA games</strong> (1.5× your light-load pace){stats.otherNow ? <>, alongside your games elsewhere (currently {stats.otherNow})</> : null}.</>
-                        : 'No clear slow-down point yet — your pace holds across the loads seen so far, or there isn\'t enough data.'}
-                    {scope === 'bga' && stats.rule && (
-                      <> Rule of thumb: each game hands you {stats.rule.turnsPerGameDay} turns/day and your best week averaged {stats.rule.bestTurnsPerDay} turns/day, so about <strong className="text-[var(--text-primary)]">{stats.rule.suggestedGames} games</strong> keeps you at ~75% capacity.</>
-                    )}
-                  </p>}
                   <button onClick={() => setShowTable(v => !v)} className="mt-2 text-xs text-[var(--accent)] hover:underline">
                     {showTable ? 'Hide table' : 'Show as table'}
                   </button>
@@ -355,82 +293,13 @@ export default function PacePage() {
                   </div>
                 </Section>
 
-                {stats.waiting.length > 0 && (
-                  <Section title="Waiting on you (BGA)" note="As of the last sync.">
-                    <ul className="text-sm divide-y divide-[var(--bg-muted)]">
-                      {stats.waiting.map(w => (
-                        <li key={w.id} className="flex justify-between py-1.5">
-                          <span className="text-[var(--text-primary)]">{data.names[w.game] ?? w.game}</span>
-                          <span className="text-[var(--text-secondary)]">{timeAgo(w.since)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </Section>
-                )}
-
-                <p className="text-[11px] text-[var(--text-tertiary)] mb-6">
+                <p className="text-[11px] text-[var(--text-tertiary)]">
                   Based on move timestamps from BGA. Real-time games (finished within 4 hours) are left out.
                   BGA deletes a finished game&apos;s move log within hours, so only games read while still running have turns —
                   older finished games still count toward how many games were running, and turns per day is scaled up to cover them.
                 </p>
-              </>
+              </details>
             )}
-
-            <Section title="Tracker health" note="How much history each platform's progress-bar tracker actually has to work with — so a missing bar reads as 'not enough data yet' rather than a mystery.">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="text-left text-[var(--text-secondary)] border-b border-[var(--border-default)]">
-                    <th className="py-1 font-normal">Platform</th>
-                    <th className="py-1 font-normal text-right">Tracked</th>
-                    <th className="py-1 font-normal text-right">Finished w/ a sample</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {([
-                    ['BGA', data.health.bga],
-                    ['Rally the Troops', data.health.rally],
-                    ['18xx.games', data.health.eighteenxx],
-                  ] as const).map(([label, h]) => (
-                    <tr key={label} className="border-b border-[var(--bg-muted)] text-[var(--text-primary)]">
-                      <td className="py-1">{label}</td>
-                      <td className="py-1 text-right">{h.tracked}</td>
-                      <td className="py-1 text-right">{h.finishedWithSample}</td>
-                    </tr>
-                  ))}
-                  <tr className="text-[var(--text-tertiary)]">
-                    <td className="py-1">Hansa Teutonica</td>
-                    <td className="py-1 text-right" colSpan={2}>no tracker — read live from the public API each time</td>
-                  </tr>
-                  {([
-                    ['OBG', data.health.obg],
-                    ['Yucata', data.health.yucata],
-                    ['Boardgamers.space', data.health.boardgamers],
-                    ['choochoo.games', data.health.choochoo],
-                  ] as const).map(([label, h]) => (
-                    <tr key={label} className="border-b border-[var(--bg-muted)] text-amber-700">
-                      <td className="py-1">{label} <span className="text-amber-500">⚠ self-timed</span></td>
-                      <td className="py-1 text-right">{h.tracked}</td>
-                      <td className="py-1 text-right">{h.finishedWithSample}</td>
-                    </tr>
-                  ))}
-                  <tr className="text-[var(--text-tertiary)]">
-                    <td className="py-1">Boardtogether.games</td>
-                    <td className="py-1 text-right" colSpan={2}>not tracked yet</td>
-                  </tr>
-                  <tr className="text-[var(--text-tertiary)]">
-                    <td className="py-1">TableTapas</td>
-                    <td className="py-1 text-right" colSpan={2}>not tracked yet</td>
-                  </tr>
-                  <tr className="text-[var(--text-tertiary)]">
-                    <td className="py-1">The Old King&apos;s Crown</td>
-                    <td className="py-1 text-right" colSpan={2}>not tracked yet</td>
-                  </tr>
-                </tbody>
-              </table>
-              <p className="mt-2 text-[11px] text-amber-700">
-                ⚠ Self-timed platforms never report a game&apos;s real start time — the clock starts the first time our own tracker sees the game, so early estimates run inflated until enough full games have been watched start to finish.
-              </p>
-            </Section>
           </>
         )}
       </div>

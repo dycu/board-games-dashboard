@@ -14,7 +14,8 @@ const isNumIn = (v: unknown, min: number, max: number) => typeof v === 'number' 
 function capacityError(body: unknown): string | null {
   if (typeof body !== 'object' || body === null) return null
   const b = body as Record<string, unknown>
-  if ('maxGames' in b && !isIntIn(b.maxGames, 1, 500)) return 'maxGames must be a whole number from 1 to 500'
+  // null removes the limit
+  if ('maxGames' in b && b.maxGames !== null && !isIntIn(b.maxGames, 1, 500)) return 'maxGames must be a whole number from 1 to 500 (or null for no limit)'
   if ('capacityTargets' in b) {
     const t = b.capacityTargets as Record<string, unknown> | null
     if (typeof t !== 'object' || t === null) return 'capacityTargets must be an object'

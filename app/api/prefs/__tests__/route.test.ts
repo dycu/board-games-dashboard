@@ -114,4 +114,12 @@ describe('POST /api/prefs capacity validation', () => {
     expect(res.status).toBe(200)
     expect(mockSavePrefs).toHaveBeenCalledWith(body)
   })
+
+  it('accepts maxGames null, which removes the limit', async () => {
+    mockSavePrefs.mockResolvedValue(undefined)
+    mockGetPrefs.mockResolvedValue(defaultPrefs)
+    const res = await post({ maxGames: null })
+    expect(res.status).toBe(200)
+    expect(mockSavePrefs).toHaveBeenCalledWith({ maxGames: null })
+  })
 })
