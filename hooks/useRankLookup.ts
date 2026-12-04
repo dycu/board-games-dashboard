@@ -22,5 +22,5 @@ export function useRankLookup(played: PlayedGame[], enabled = true) {
     const r = ranking.byKey.get(playedKey(g))
     return r ? { tier: r.tier, score: r.score, rank: r.rank, band: r.band } : undefined
   }, [ranking.byKey])
-  return { lookup, ready: !!ranking.state }
+  return { lookup, ready: !!ranking.state, tiers: ranking.tiers }
 }

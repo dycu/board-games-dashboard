@@ -37,6 +37,12 @@ function titleCase(s: string): string {
   return s.replace(/\b\w/g, c => c.toUpperCase())
 }
 
+// How a game is shown, by its ranking key: the name from the history when it
+// was played, else the caller's lookup, else the key made readable
+function nameFor(key: string, p: PlayedGame | undefined, nameOf?: (key: string) => string): string {
+  return p?.gameName ?? nameOf?.(key) ?? titleCase(key.slice(key.indexOf(':') + 1))
+}
+
 // Top and great games not played for a while. Games already queued on the
 // Play list or running right now don't need the reminder; hidden ones were
 // dismissed by the user.
@@ -60,7 +66,7 @@ export function longNotPlayed(input: {
     const sep = key.indexOf(':')
     const platform = key.slice(0, sep) as Platform
     const p = playedByKey.get(key)
-    const gameName = p?.gameName ?? nameOf?.(key) ?? titleCase(key.slice(sep + 1))
+    const gameName = nameFor(key, p, nameOf)
     if (onPlayList.has(backlogId(platform, gameName))) continue
     const lastPlayedAt = p?.lastPlayedAt ?? null
     if (lastPlayedAt && now - lastPlayedAt.getTime() < REMIND_AFTER_DAYS[tier] * DAY) continue
@@ -71,4 +77,17 @@ export function longNotPlayed(input: {
   return rows.sort((a, b) =>
     (a.lastPlayedAt?.getTime() ?? Infinity) - (b.lastPlayedAt?.getTime() ?? Infinity)
     || a.gameName.localeCompare(b.gameName))
+}
+
+// The games the user said never to suggest again, so they can be taken back
+export function hiddenForever(
+  hides: ReminderHides,
+  played: PlayedGame[],
+  nameOf?: (key: string) => string,
+): { key: string; name: string }[] {
+  const playedByKey = new Map(played.map(p => [playedKey(p), p]))
+  return Object.entries(hides)
+    .filter(([, until]) => until === 0)
+    .map(([key]) => ({ key, name: nameFor(key, playedByKey.get(key), nameOf) }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 }

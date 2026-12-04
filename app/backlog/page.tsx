@@ -10,7 +10,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS, DEFAULT_BACKLOG_PLATFORMS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { BacklogItem, BacklogList, BACKLOG_LISTS, LIST_LABELS, SHORT_LIST_LABELS, listsOf } from '@/lib/backlog/list'
-import { PlayedGame, PlayedSort, aggregatePlayed, sortPlayed, playedNote } from '@/lib/backlog/played'
+import { PlayedGame, PlayedSort, aggregatePlayed, sortPlayed, playedNote, playedKey } from '@/lib/backlog/played'
 import { playedFrom } from '@/hooks/usePlayedGames'
 import { useRankLookup, RankInfo } from '@/hooks/useRankLookup'
 import RankChip from '@/components/RankChip'
@@ -30,6 +30,10 @@ import TagFilterChips from '@/components/TagFilterChips'
 import { GameTagBadge } from '@/components/GameCard'
 import { useGameTagsContext } from '@/components/GameTagsProvider'
 import Pagination, { usePagination } from '@/components/Pagination'
+import PlatformBadge, { BADGE_FALLBACK } from '@/components/PlatformBadge'
+import LongNotPlayed from '@/components/LongNotPlayed'
+import { useReminderHides } from '@/hooks/useReminderHides'
+import { longNotPlayed, hiddenForever } from '@/lib/backlog/longNotPlayed'
 import { gameTagsOf, allGameTags } from '@/lib/gameTags/match'
 import AchievementUnlockedBanner from '@/components/AchievementUnlockedBanner'
 import GoalsPanel, { GoalsSummary } from '@/components/GoalsPanel'
@@ -39,8 +43,6 @@ type Backlog = ReturnType<typeof useBacklog>
 type FinishedGames = ReturnType<typeof useFinishedGamesData>
 
 const ALL_PLATFORMS = Object.keys(PLATFORM_LABELS) as Platform[]
-
-const BADGE_FALLBACK = 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
 
 // One "select one of N" tab/pill style, shared by every such control on
 // this page (the list/source tabs below, and PlayedPanel's own sort
@@ -52,15 +54,6 @@ const pill = (active: boolean) => `text-xs px-3 py-1 rounded-full font-medium tr
 // here, but it's a regular platform now, so no special-casing is needed.
 export type SearchSite = Platform
 const siteLabel = (p: SearchSite): string => PLATFORM_LABELS[p]
-const siteShortLabel = (p: SearchSite): string => PLATFORM_SHORT_LABELS[p]
-
-function Badge({ platform }: { platform: SearchSite }) {
-  return (
-    <span title={siteLabel(platform)} className={`shrink-0 text-[11px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${BADGE_COLORS[platform] ?? BADGE_FALLBACK}`}>
-      {siteShortLabel(platform)}
-    </span>
-  )
-}
 
 function ParallelTargetInput({ item, onChange }: { item: BacklogItem; onChange: (target: number | null) => void }) {
   return (
@@ -122,7 +115,7 @@ function Row({ item, position, rank, draggable, onTop, onToggleList, onSetParall
         {/* On a phone the title gets a line of its own (and may wrap) with the
             badges under it; from sm up it is the single line it always was. */}
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1 min-w-0 flex-1">
-          <Badge platform={item.platform} />
+          <PlatformBadge platform={item.platform} />
           <span className="order-first basis-full sm:order-none sm:basis-auto min-w-0 text-sm font-medium text-[var(--text-primary)] break-words sm:truncate">{item.gameName}</span>
           <GameTagBadge tags={gameTagsOf(gameTags.byPlatform, item.platform, item.gameName)} small />
           <RankChip info={rank} />
@@ -306,7 +299,7 @@ function SearchPanel({ backlog, sites }: { backlog: Backlog; sites: Set<SearchSi
             {found.map(m => {
               const prefix = (
                 <>
-                  <Badge platform={m.platform} />
+                  <PlatformBadge platform={m.platform} />
                   <span className="text-sm text-[var(--text-primary)] truncate flex-1 min-w-0">{m.name}</span>
                 </>
               )
@@ -434,7 +427,7 @@ function PlayedPanel({ backlog, sites, finished, bgaTotals, tagFilter }: { backl
       <ul data-testid="played-games" className="mt-2 flex flex-col divide-y divide-[var(--border-subtle)]">
         {paging.pageItems.map(g => (
           <li key={`${g.platform}:${g.gameName}`} className="flex flex-wrap items-center gap-2 py-2">
-            <Badge platform={g.platform} />
+            <PlatformBadge platform={g.platform} />
             <div className="min-w-[140px] flex-1">
               <p className="flex items-center gap-1.5">
                 <span className="text-sm text-[var(--text-primary)] truncate">{g.gameName}</span>
@@ -476,7 +469,19 @@ export default function BacklogPage() {
   const finished = useFinishedGamesData()
   const bgaTotals = useBgaPlayTotals()
   const played = useMemo(() => playedFrom(finished.data?.games, bgaTotals), [finished.data, bgaTotals])
-  const { lookup: rankLookup } = useRankLookup(played)
+  const { lookup: rankLookup, ready: rankingReady, tiers } = useRankLookup(played)
+  const reminders = useReminderHides()
+  const active = useActiveSnapshot()
+  const longUnplayed = useMemo(() => longNotPlayed({
+    tiers,
+    played,
+    backlog: backlog.items ?? [],
+    runningKeys: new Set((active ?? []).map(playedKey)),
+    hides: reminders.hides ?? {},
+    // eslint-disable-next-line react-hooks/purity -- day-sized thresholds; as of whenever the inputs last changed is close enough
+    now: Date.now(),
+  }), [tiers, played, backlog.items, active, reminders.hides])
+  const hiddenLongUnplayed = useMemo(() => hiddenForever(reminders.hides ?? {}, played), [reminders.hides, played])
   const { achievements, error: achievementsError, create: createGoal, remove: removeGoal, markAchieved } = useAchievements()
   const { celebrating, dismiss } = useAchievementUnlocks(achievements, finished.data?.games, markAchieved)
   const goalsInProgress = achievements?.filter(a => !a.achievedAt) ?? []
@@ -545,6 +550,20 @@ export default function BacklogPage() {
                 />
               ) : (
                 <ListSection backlog={backlog} list={activeList} rankOf={rankLookup} played={played} />
+              )}
+              {/* Waits for both, or every favourite would flash up as forgotten
+                  before the hidden ones and the tiers are known */}
+              {reminders.hides && rankingReady && (
+                <LongNotPlayed
+                  rows={longUnplayed}
+                  hiddenForever={hiddenLongUnplayed}
+                  // With no finished table there is no URL; the server then finds
+                  // the play page from the platform's catalog, as for any manual add
+                  onPlay={row => backlog.toggleOrAdd({ platform: row.platform, gameName: row.gameName, gameUrl: row.gameUrl ?? undefined, list: 'play' })}
+                  onSnooze={row => reminders.snooze(row.key)}
+                  onNever={row => reminders.never(row.key)}
+                  onRestore={reminders.restore}
+                />
               )}
             </section>
           )}

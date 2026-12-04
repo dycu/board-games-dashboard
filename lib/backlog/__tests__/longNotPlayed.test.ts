@@ -1,4 +1,4 @@
-import { longNotPlayed, isHidden, REMIND_AFTER_DAYS, ReminderHides } from '../longNotPlayed'
+import { longNotPlayed, isHidden, hiddenForever, REMIND_AFTER_DAYS, ReminderHides } from '../longNotPlayed'
 import { PlayedGame, playedKey } from '../played'
 import { BacklogItem, BacklogList } from '../list'
 import { Tier } from '../../ranking/rating'
@@ -115,5 +115,15 @@ describe('longNotPlayed', () => {
       [played('bga', 'A', 45), played('bga', 'B', 300), played('bga', 'C', 120)],
     )
     expect(rows.map(r => r.key)).toEqual(['bga:b', 'bga:c', 'bga:a'])
+  })
+})
+
+describe('hiddenForever', () => {
+  it('lists only the games hidden for good, named from history or the key', () => {
+    const hides: ReminderHides = { 'bga:a': 0, 'bga:18chesapeake': 0, 'bga:b': now + DAY }
+    expect(hiddenForever(hides, [played('bga', 'A', 10)])).toEqual([
+      { key: 'bga:18chesapeake', name: '18chesapeake' },
+      { key: 'bga:a', name: 'A' },
+    ])
   })
 })
