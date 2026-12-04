@@ -337,7 +337,7 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
         aria-labelledby="note-prompt-title"
         className="w-full max-w-sm bg-[var(--bg-surface)] rounded-lg shadow-xl border border-[var(--border-default)] p-4"
       >
-        <div className="flex items-start gap-2 mb-1">
+        <div className="flex items-start gap-2 mb-3">
           <h2 id="note-prompt-title" className="flex-1 text-sm font-semibold text-[var(--text-primary)]">{game.gameName}</h2>
           {/* Closes without saving: the typed text is dropped and the banner
               collapses back, note unchanged — the one way out that doesn't
@@ -354,7 +354,6 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
             ✕
           </button>
         </div>
-        <p className="text-xs text-[var(--text-tertiary)] mb-3">Plan for next round?</p>
         <div className="mb-3 flex flex-col gap-1.5">
           {rows.map((row, i) => (
             <div key={i} className="flex items-center gap-1.5">
