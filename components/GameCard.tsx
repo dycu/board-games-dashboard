@@ -625,6 +625,11 @@ export function GameRow({ game, priority, onCyclePriority, onOpen, onShowDetails
             waiting for <PlayerNames platform={game.platform} names={game.players} avatars={game.playerAvatars} highlight={game.currentPlayer} />
           </div>
         )}
+        {/* On a narrow screen there is no room for the note beside the name
+            (md:inline above), so it gets its own line here instead of being
+            reduced to a bare ✎ — otherwise a note written on the game's page
+            looks missing on a phone or tablet. */}
+        {note && <div className="md:hidden text-xs text-[var(--text-secondary)] italic whitespace-pre-line break-words">{note}</div>}
       </div>
       <span className={`shrink-0 text-xs ${slow ? 'text-amber-600 font-medium' : 'text-[var(--text-tertiary)]'}`}>
         {slow ? '⏱ ' : ''}{game.lastMoveAgo}

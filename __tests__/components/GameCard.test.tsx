@@ -237,6 +237,14 @@ describe('GameRow', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
+  // Below `md` the text beside the name is hidden, so a note written on the
+  // game's own page looked missing on a phone: it has its own line instead
+  it('shows the note text on its own line for narrow screens, not just a ✎', () => {
+    render(<GameRow {...props({ game: waiting, note: 'ask alice' })} />)
+    const texts = screen.getAllByText('ask alice')
+    expect(texts.some(el => el.className.includes('md:hidden'))).toBe(true)
+  })
+
   it('still opens the editor from the pencil button when a note already exists', async () => {
     const onSaveNote = jest.fn()
     render(<GameRow {...props({ game: waiting, note: 'ask alice', onSaveNote })} />)
