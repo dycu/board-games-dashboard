@@ -316,9 +316,17 @@ describe('GameGrid capacity verdict', () => {
     const verdict = screen.getByText('2/5 games · room for 3')
     expect(verdict.closest('.hidden')).toBeNull()
     expect(screen.queryByText(/Next from your backlog/)).toBeNull()
-    // A connector says the game after it is the suggestion, on a phone too
-    const next = screen.getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === '2/5 games · room for 3 · Next:')
+    // The verdict sits on its own line above the suggestion row, so it never
+    // squeezes the game's name; the row starts with a short "Next:" label
+    const verdictLine = screen.getByTestId('suggestion-verdict')
+    expect(verdictLine).toHaveTextContent(/^2\/5 games · room for 3$/)
+    const row = screen.getByTestId('suggestion-row')
+    expect(verdictLine.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(row.contains(verdictLine)).toBe(false)
+    const next = within(row).getByText('Next:')
     expect(next.closest('.hidden')).toBeNull()
+    expect(within(row).getByText('Navegador')).toHaveClass('min-w-0', 'truncate')
+    expect(within(row).getByRole('link', { name: /Play/ })).toBeInTheDocument()
   })
 
   it('links "Set a limit" in the backlog row when no limit is set', async () => {
@@ -327,7 +335,8 @@ describe('GameGrid capacity verdict', () => {
     renderGrid([makeGame('bga', '1'), makeGame('bga', '2')])
     expect(await screen.findByText('Navegador')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Set a limit' })).toHaveAttribute('href', '/pace')
-    expect(screen.getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === '2 games running · Set a limit · Next:')).toBeInTheDocument()
+    expect(screen.getByTestId('suggestion-verdict')).toHaveTextContent(/^2 games running · Set a limit$/)
+    expect(within(screen.getByTestId('suggestion-row')).getByText('Next:')).toBeInTheDocument()
   })
 
   it('shows the verdict as its own strip when there is no backlog suggestion', async () => {

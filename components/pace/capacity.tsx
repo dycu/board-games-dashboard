@@ -127,11 +127,11 @@ export function BandTable({ bands, suggestion }: { bands: CapacityBand[]; sugges
         <thead>
           <tr className="text-left text-[var(--text-secondary)] border-b border-[var(--border-default)]">
             <th className="py-1 font-normal">Games running</th>
-            <th className="py-1 font-normal text-right">Typically waiting</th>
-            <th className="py-1 font-normal text-right">Median answer</th>
-            <th className="py-1 font-normal text-right">Slowest 10%</th>
-            <th className="py-1 font-normal text-right">Turns</th>
-            <th className="py-1 font-normal text-right">Samples</th>
+            <th className="py-1 pl-3 font-normal text-right">Typically waiting</th>
+            <th className="py-1 pl-3 font-normal text-right">Median answer</th>
+            <th className="py-1 pl-3 font-normal text-right">Slowest 10%</th>
+            <th className="py-1 pl-3 font-normal text-right">Turns</th>
+            <th className="py-1 pl-3 font-normal text-right">Samples</th>
           </tr>
         </thead>
         <tbody>
@@ -141,14 +141,14 @@ export function BandTable({ bands, suggestion }: { bands: CapacityBand[]; sugges
               <tr key={b.from} aria-current={suggested ? 'true' : undefined}
                 className={`border-b border-[var(--bg-muted)] ${suggested ? 'bg-[var(--bg-muted)] font-semibold' : ''} ${b.counted ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}>
                 <td className="py-1 whitespace-nowrap">{b.from}–{b.to}</td>
-                <td className="py-1 text-right whitespace-nowrap">
+                <td className="py-1 pl-3 text-right whitespace-nowrap">
                   {b.bgaOnly && <span className="block text-[10px] text-[var(--text-tertiary)]">BGA only</span>}
                   {b.waiting === null ? '–' : round1(b.waiting)}
                 </td>
-                <td className="py-1 text-right whitespace-nowrap">{formatHours(b.medianHours)}</td>
-                <td className="py-1 text-right whitespace-nowrap">{formatHours(b.p90Hours)}</td>
-                <td className="py-1 text-right whitespace-nowrap">{b.turns}</td>
-                <td className="py-1 text-right whitespace-nowrap">{b.samples}</td>
+                <td className="py-1 pl-3 text-right whitespace-nowrap">{formatHours(b.medianHours)}</td>
+                <td className="py-1 pl-3 text-right whitespace-nowrap">{formatHours(b.p90Hours)}</td>
+                <td className="py-1 pl-3 text-right whitespace-nowrap">{b.turns}</td>
+                <td className="py-1 pl-3 text-right whitespace-nowrap">{b.samples}</td>
               </tr>
             )
           })}

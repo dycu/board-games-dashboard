@@ -830,32 +830,36 @@ function VerdictText({ verdict }: { verdict: CapacityVerdict }) {
 
 function BacklogSuggestion({ item, verdict, className, onRemove }: { item: BacklogItem; verdict: CapacityVerdict; className: string; onRemove: () => void }) {
   return (
-    <div className={`${className} flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-[var(--accent-border-hover)] bg-[var(--accent-tint-alt)]`}>
+    <div className={`${className} px-3 py-2 rounded-lg border border-dashed border-[var(--accent-border-hover)] bg-[var(--accent-tint-alt)]`}>
       {/* Shown on a phone too — whether there's room for another game is the
-          thing to know before picking one from the backlog */}
-      <span className="text-xs text-[var(--text-secondary)]">
-        <VerdictText verdict={verdict} /> · Next:
-      </span>
-      <span title={PLATFORM_LABELS[item.platform]} className={`shrink-0 text-[10px] font-bold uppercase tracking-wide px-1.5 py-px rounded-full ${BADGE_COLORS[item.platform] ?? 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'}`}>
-        {PLATFORM_SHORT_LABELS[item.platform]}
-      </span>
-      <span className="text-sm font-medium text-[var(--text-primary)] truncate flex-1 min-w-0">{item.gameName}</span>
-      <InviteAgainButton platform={item.platform} gameName={item.gameName} url={item.playUrl} />
-      <a
-        href={item.playUrl}
-        target={item.platform === 'bga' ? '_self' : '_blank'}
-        rel="noopener noreferrer"
-        className="shrink-0 text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">
-        Play ↗
-      </a>
-      <button
-        onClick={onRemove}
-        title="Remove from backlog"
-        aria-label={`Remove ${item.gameName} from backlog`}
-        className="shrink-0 text-xs text-[var(--text-tertiary)] hover:text-red-500 px-1"
-      >
-        ✕
-      </button>
+          thing to know before picking one from the backlog. On its own line so
+          it never squeezes the suggested game's name off a phone screen. */}
+      <div data-testid="suggestion-verdict" className="mb-1 text-xs text-[var(--text-secondary)]">
+        <VerdictText verdict={verdict} />
+      </div>
+      <div data-testid="suggestion-row" className="flex items-center gap-2 min-w-0">
+        <span className="shrink-0 text-xs text-[var(--text-secondary)]">Next:</span>
+        <span title={PLATFORM_LABELS[item.platform]} className={`shrink-0 text-[10px] font-bold uppercase tracking-wide px-1.5 py-px rounded-full ${BADGE_COLORS[item.platform] ?? 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'}`}>
+          {PLATFORM_SHORT_LABELS[item.platform]}
+        </span>
+        <span className="text-sm font-medium text-[var(--text-primary)] truncate flex-1 min-w-0">{item.gameName}</span>
+        <InviteAgainButton platform={item.platform} gameName={item.gameName} url={item.playUrl} />
+        <a
+          href={item.playUrl}
+          target={item.platform === 'bga' ? '_self' : '_blank'}
+          rel="noopener noreferrer"
+          className="shrink-0 text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">
+          Play ↗
+        </a>
+        <button
+          onClick={onRemove}
+          title="Remove from backlog"
+          aria-label={`Remove ${item.gameName} from backlog`}
+          className="shrink-0 text-xs text-[var(--text-tertiary)] hover:text-red-500 px-1"
+        >
+          ✕
+        </button>
+      </div>
     </div>
   )
 }
