@@ -11,6 +11,7 @@ export interface StartedGame {
   gameUrl: string
   at: string          // ISO, when the dashboard noticed it
   wasWaiting: boolean // it was a lobby (waiting for players) on the refresh before
+  players?: string[]  // who else is at the table, as it was noticed
 }
 
 type Seen = Pick<Game, 'id' | 'pending'>
@@ -43,6 +44,7 @@ export function startedBetween(prev: Seen[] | null, next: Game[], at: string, pr
         gameUrl: g.gameUrl,
         at,
         wasWaiting: !!was?.pending,
+        ...(g.players.length > 0 && { players: g.players }),
       }]
     })
 }

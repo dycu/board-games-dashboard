@@ -129,7 +129,7 @@ export function Badge({ game, small }: { game: Game; small?: boolean }) {
 // `highlight` (the resolved currentPlayer, if any) picks one name out to
 // bold — used by GameRow's "waiting for" line so it shows the whole
 // table, not just whoever's turn it is.
-function PlayerNames({ platform, names, avatars, highlight }: {
+export function PlayerNames({ platform, names, avatars, highlight }: {
   platform: Game['platform']; names: string[]; avatars?: Record<string, string>; highlight?: string
 }) {
   return (

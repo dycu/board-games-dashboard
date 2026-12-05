@@ -74,12 +74,17 @@ export function summarizePeriod(all: FinishedGame[], from: Date, to: Date): Peri
   }
 }
 
-export type PeriodPreset = 'today' | '7d' | '30d' | 'month' | 'all' | 'custom'
+export type PeriodPreset = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'all' | 'custom'
 
 export function presetRange(preset: Exclude<PeriodPreset, 'custom'>, now: Date): { from: Date; to: Date } {
   if (preset === 'all') return { from: new Date(0), to: now }
   // from midnight this morning (local time), not "the last 24 hours"
   if (preset === 'today') return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate()), to: now }
+  // the whole of yesterday: from its midnight to the last millisecond before today's
+  if (preset === 'yesterday') {
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1), to: new Date(midnight.getTime() - 1) }
+  }
   if (preset === 'month') return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: now }
   const days = preset === '7d' ? 7 : 30
   return { from: new Date(now.getTime() - days * 86_400_000), to: now }

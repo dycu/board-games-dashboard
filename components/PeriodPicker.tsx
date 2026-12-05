@@ -2,7 +2,7 @@
 import { PeriodPreset } from '@/lib/summary'
 import { PeriodState, dateInput } from '@/hooks/usePeriod'
 
-const PRESETS: [PeriodPreset, string][] = [['today', 'Today'], ['7d', '7d'], ['30d', '30d'], ['month', 'Month'], ['all', 'All time'], ['custom', 'Custom']]
+const PRESETS: [PeriodPreset, string][] = [['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', '7d'], ['30d', '30d'], ['month', 'Month'], ['all', 'All time'], ['custom', 'Custom']]
 
 const pill = (active: boolean) => `text-xs px-2.5 py-0.5 rounded-full font-medium transition-colors
   ${active ? 'bg-[var(--text-primary)] text-[var(--bg-surface)]' : 'bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-default)] hover:bg-[var(--bg-muted-hover)]'}`

@@ -183,8 +183,6 @@ export default function OverviewPage() {
           </div>
         )}
 
-        <RecentlyStarted games={startedGames} active={activeGames} platforms={selectedPlatforms} />
-
         <div className="flex flex-wrap items-center gap-1.5 mb-3">
           <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)] mr-1">Period</span>
           <PeriodPicker period={period} />
@@ -214,6 +212,16 @@ export default function OverviewPage() {
             onChange={setTagFilter}
           />
         </div>
+
+        <RecentlyStarted
+          recorded={startedGames}
+          active={activeGames}
+          from={period.from}
+          to={period.to}
+          platforms={selectedPlatforms}
+          keep={g => (!backlogFilter || isFavoriteOrGm(g)) && (!tagFilter || hasTag(g))}
+          tagsOf={g => gameTagsOf(gameTags.byPlatform, g.platform, g.gameType || g.gameName)}
+        />
 
         {/* Side by side once there's room for both; stacked on narrower
             screens so neither gets squeezed. Summary's own table scrolls

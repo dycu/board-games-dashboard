@@ -50,6 +50,14 @@ describe('presetRange', () => {
     expect(presetRange('today', afternoon)).toEqual({ from: new Date(2026, 9, 14), to: afternoon })
   })
 
+  it('covers all of yesterday, local midnight to local midnight', () => {
+    const afternoon = new Date(2026, 9, 14, 15, 30)
+    const { from, to } = presetRange('yesterday', afternoon)
+    expect(from).toEqual(new Date(2026, 9, 13))
+    expect(to).toEqual(new Date(new Date(2026, 9, 14).getTime() - 1))
+    expect(to.getDate()).toBe(13)
+  })
+
   it('covers everything for "all"', () => {
     const now = new Date(2026, 9, 18, 15)
     expect(presetRange('all', now)).toEqual({ from: new Date(0), to: now })
