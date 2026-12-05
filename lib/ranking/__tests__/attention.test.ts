@@ -16,9 +16,11 @@ describe('rankingAttention', () => {
     expect(attentionMessage(a)).toContain('1 game you nudged is waiting')
   })
 
-  it('stops asking once duels re-placed it', () => {
-    const settled: Duel[] = [{ a: 'g3', b: 'g0', winner: 'g3' }, { a: 'g3', b: 'g2', winner: null }]
-    expect(rankingAttention(tiers(5), [nudge('g3'), ...settled]).recheck).toEqual([])
+  it('keeps asking after a duel or two — it has not found its place yet — and stops once it has', () => {
+    const played = (...others: string[]): Duel[] => others.map(o => ({ a: 'g3', b: o, winner: 'g3' }))
+    expect(rankingAttention(tiers(5), [nudge('g3'), ...played('g0')]).recheck).toEqual(['g3'])
+    expect(rankingAttention(tiers(5), [nudge('g3'), ...played('g0', 'g2')]).recheck).toEqual(['g3'])
+    expect(rankingAttention(tiers(5), [nudge('g3'), ...played('g0', 'g2', 'g1', 'g4')]).recheck).toEqual([])
   })
 
   it('flags a tier too thinly covered by duels, and names the worst one', () => {

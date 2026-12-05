@@ -10,7 +10,7 @@ export interface RankingAttention {
 }
 
 export function rankingAttention(tiers: Record<string, Tier>, duels: Duel[]): RankingAttention {
-  const recheck = [...recheckWeight(duels).keys()].filter(k => tiers[k])
+  const recheck = [...recheckWeight(duels, tiers).keys()].filter(k => tiers[k])
   const thin: RankingAttention['thin'] = []
   for (const tier of TIERS) {
     const games = Object.keys(tiers).filter(k => tiers[k] === tier)

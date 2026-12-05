@@ -150,7 +150,7 @@ export default function RankPage() {
 
   // Games nudged after a play that deliberate duels haven't re-placed yet, most pending first
   const pendingRecheck = useMemo(() => {
-    const pending = recheckWeight(ranking.state?.duels ?? [])
+    const pending = recheckWeight(ranking.state?.duels ?? [], ranking.state?.tiers)
     return [...pending.entries()]
       .filter(([k]) => byKey.has(k) && ranking.state?.tiers[k])
       .sort((a, b) => b[1] - a[1])
@@ -202,7 +202,7 @@ export default function RankPage() {
   }
   // Games nudged after a play that this duel is re-checking
   const rechecking = useMemo(() => {
-    const pending = recheckWeight(ranking.state?.duels ?? [])
+    const pending = recheckWeight(ranking.state?.duels ?? [], ranking.state?.tiers)
     return (group ?? pair ?? []).filter(k => pending.has(k)).map(k => byKey.get(k)?.gameName).filter((n): n is string => !!n)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group, pair, ranking.state?.duels])

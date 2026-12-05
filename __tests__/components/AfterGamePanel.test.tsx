@@ -85,6 +85,107 @@ describe('AfterGamePanel', () => {
     expect(await screen.findByRole('link', { name: /A few duels will place it/ })).toBeInTheDocument()
   })
 
+  // A nudge alone only says higher or lower; a few quick duels with the tier's games
+  // put the game where it belongs, without leaving the panel
+  describe('quick placing after a nudge', () => {
+    const KEY = 'yucata:oracle of delphi'
+    const others = ['bga:alpha', 'bga:bravo', 'bga:charlie', 'bga:delta', 'bga:echo']
+    let tiers: Record<string, string>
+    let duels: { a: string; b: string; winner: string | null }[]
+
+    beforeEach(() => {
+      tiers = Object.fromEntries([KEY, ...others].map(k => [k, 'great']))
+      // the others have met each other, so they have ratings; the game itself has no duels yet
+      duels = []
+      for (let i = 0; i < others.length; i++) for (let j = i + 1; j < others.length; j++) duels.push({ a: others[i], b: others[j], winner: others[i] })
+      const base = global.fetch as jest.Mock
+      global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+        // a copy each time, as a response from the server is
+        if (url === '/api/ranking' && !init?.method) return { ok: true, json: async () => ({ tiers: { ...tiers }, duels: [...duels], reactions: {} }) }
+        if (url === '/api/ranking' && init?.method === 'POST') {
+          const body = JSON.parse(String(init.body))
+          if (body.action === 'duel') { posts.push({ url, body }); duels.push({ a: body.a, b: body.b, winner: body.winner }); return { ok: true, json: async () => ({ ok: true }) } }
+        }
+        return base(url, init)
+      }) as unknown as typeof fetch
+    })
+
+    const nudgeUp = async () => {
+      await userEvent.click(screen.getByRole('button', { name: /^\+ higher/ }))
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    }
+    const duelPosts = () => posts.filter(p => p.body.action === 'duel').map(p => p.body)
+
+    it('offers duels with the tier\'s games once the nudge is saved, naming how many', async () => {
+      render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+      await nudgeUp()
+      const quick = await screen.findByTestId('quick-place')
+      // six games in the tier: about four duels settle one
+      expect(quick).toHaveTextContent('Place it · duel 1 of 4')
+      expect(within(quick).getByRole('button', { name: 'Oracle of Delphi' })).toBeInTheDocument()
+      expect(within(quick).getByRole('button', { name: 'About equal' })).toBeInTheDocument()
+    })
+
+    it('records each answer as an ordinary duel and goes on to the next, until the game is placed', async () => {
+      render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+      await nudgeUp()
+      for (let n = 1; n <= 4; n++) {
+        const quick = await screen.findByText(`Place it · duel ${n} of 4`)
+        await userEvent.click(within(quick.closest('[data-testid="quick-place"]') as HTMLElement).getByRole('button', { name: 'Oracle of Delphi' }))
+        await waitFor(() => expect(duelPosts()).toHaveLength(n))
+      }
+      expect(await screen.findByText('Placed')).toBeInTheDocument()
+      expect(duelPosts().every(d => d.a === KEY && d.b !== KEY && d.winner === KEY)).toBe(true)
+      expect(new Set(duelPosts().map(d => d.b)).size).toBe(4) // a new opponent each time
+    })
+
+    it('"About equal" records a tie', async () => {
+      render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+      await nudgeUp()
+      await userEvent.click(await screen.findByRole('button', { name: 'About equal' }))
+      await waitFor(() => expect(duelPosts()).toHaveLength(1))
+      expect(duelPosts()[0].winner).toBeNull()
+    })
+
+    it('"Stop here" ends it, and says the Rank tab will ask for the rest', async () => {
+      render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+      await nudgeUp()
+      await userEvent.click(await screen.findByRole('button', { name: 'Stop here' }))
+      expect(screen.getByText('Placed')).toBeInTheDocument()
+      expect(screen.getByText(/Rank tab will ask for the rest/)).toBeInTheDocument()
+      expect(duelPosts()).toHaveLength(0)
+    })
+
+    it('is not offered for = (as expected), which moves nothing', async () => {
+      render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+      await userEvent.click(screen.getByRole('button', { name: /^= as expected/ }))
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(posts.some(p => p.body.action === 'reaction')).toBe(true))
+      expect(screen.queryByTestId('quick-place')).toBeNull()
+    })
+
+    it('is not offered when the game has nobody to be compared with', async () => {
+      tiers = { [KEY]: 'great' }
+      render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+      await nudgeUp()
+      await screen.findByText(/7\.9/)
+      expect(screen.queryByTestId('quick-place')).toBeNull()
+    })
+
+    it('shows the error and stays on the same duel when an answer cannot be saved', async () => {
+      const ok = global.fetch as jest.Mock
+      global.fetch = jest.fn(async (url: string, init?: RequestInit) =>
+        url === '/api/ranking' && init?.method === 'POST' && JSON.parse(String(init.body)).action === 'duel'
+          ? { ok: false, status: 500, json: async () => ({ error: 'KV down' }) }
+          : ok(url, init)) as unknown as typeof fetch
+      render(<AfterGamePanel game={game} onClose={() => {}} onDone={() => {}} />)
+      await nudgeUp()
+      await userEvent.click(await screen.findByRole('button', { name: 'Oracle of Delphi' }))
+      expect(await screen.findByText(/KV down/)).toBeInTheDocument()
+      expect(screen.getByText('Place it · duel 1 of 4')).toBeInTheDocument()
+    })
+  })
+
   it('shows the nudge already given after this play', async () => {
     const base = global.fetch as jest.Mock
     global.fetch = jest.fn(async (url: string, init?: RequestInit) => {

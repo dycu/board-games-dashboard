@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { ReviewGame, reviewKey } from '@/lib/afterGame'
-import { Reaction, REACTIONS, TIER_LABELS, Tier, Duel, bandLabel, RatedGame } from '@/lib/ranking/rating'
+import { Reaction, REACTIONS, TIER_LABELS, Tier, Duel, bandLabel, RatedGame, nextPair, quickDuelsNeeded } from '@/lib/ranking/rating'
 import { Ladder, PlaceSample, standingLadder } from '@/lib/ranking/ladder'
 import PlaceGamesPopup from '@/components/PlaceGamesPopup'
 import { playedKey } from '@/lib/backlog/played'
@@ -146,6 +146,85 @@ function StandingLadder({ ladder, nameOf, thisGame }: { ladder: Ladder | null; n
   )
 }
 
+// A nudge only says "higher" or "lower", which puts the game near the top or bottom
+// of its tier; a few quick duels with games of that tier put it where it belongs
+// (about 3 to 5, see quickDuelsNeeded). Each answer is an ordinary duel, the same as
+// on the Rank tab, so stopping early loses nothing: the Rank tab keeps asking for
+// the rest.
+function QuickPlace({ gameKey, title, strong, tiers, duels, nameOf, onAnswered }: {
+  gameKey: string
+  title: string
+  strong: boolean
+  tiers: Record<string, Tier>
+  duels: Duel[]
+  nameOf: (key: string) => string
+  onAnswered: () => Promise<void> // re-reads the ranking, so the next pair comes from what was just said
+}) {
+  const [asked, setAsked] = useState(0)
+  const [stopped, setStopped] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const tier = tiers[gameKey]
+  const tierKeys = useMemo(() => Object.keys(tiers).filter(k => tiers[k] === tier), [tiers, tier])
+  const needed = quickDuelsNeeded(tierKeys.length, strong)
+  const done = stopped || asked >= needed
+  const pair = useMemo(
+    () => (done ? null : nextPair(tierKeys, duels, tiers, Math.random, gameKey)),
+    [done, tierKeys, duels, tiers, gameKey],
+  )
+  const opponent = pair ? (pair[0] === gameKey ? pair[1] : pair[0]) : null
+  if (!tier || tierKeys.length < 2) return null
+
+  const answer = async (winner: string | null) => {
+    if (!opponent || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/ranking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'duel', a: gameKey, b: opponent, winner }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `Server error ${res.status}`)
+      await onAnswered()
+      setAsked(n => n + 1)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Save failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const choice = 'rounded-lg border px-2 py-2 text-sm font-medium bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-default)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-60 break-words'
+  return (
+    <div data-testid="quick-place" className="rounded-md border border-dashed border-[var(--accent-border-hover)] bg-[var(--accent-tint)] px-3 py-2.5 flex flex-col gap-2">
+      <p className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">
+        {done ? 'Placed' : `Place it · duel ${asked + 1} of ${needed}`}
+      </p>
+      {!done && opponent && (
+        <>
+          <p className="text-xs text-[var(--text-secondary)]">Which do you like more?</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => answer(gameKey)} disabled={busy} className={choice}>{title}</button>
+            <button onClick={() => answer(opponent)} disabled={busy} className={choice}>{nameOf(opponent)}</button>
+          </div>
+          <div className="flex items-center justify-between text-xs">
+            <button onClick={() => answer(null)} disabled={busy} className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline">About equal</button>
+            <button onClick={() => setStopped(true)} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">Stop here</button>
+          </div>
+        </>
+      )}
+      {done && (
+        <p className="text-xs text-[var(--text-secondary)]">
+          {asked > 0 ? `${asked} ${asked === 1 ? 'duel' : 'duels'} played — ` : ''}where it stands is shown above.
+          {stopped && asked < needed && ' The Rank tab will ask for the rest.'}
+        </p>
+      )}
+      {error && <p className="text-xs text-red-600">⚠ {error}</p>}
+    </div>
+  )
+}
+
 function PlayerRow({ platform, name, stat, samples, tags, allTags, onSaveTags }: {
   platform: ReviewGame['platform']
   name: string
@@ -236,6 +315,13 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
     }).catch(() => {})
     return () => { cancelled = true }
   }, [game.id, refreshTick])
+
+  // Re-reads the ranking (the tiers and the duels) without touching what was said about this play
+  const reloadRanking = async () => {
+    const j = await fetch('/api/ranking').then(r => r.json()).catch(() => null)
+    if (j) setRanking({ tiers: j.tiers ?? {}, duels: j.duels ?? [] })
+    rankingAttention.reload() // each duel counts toward the re-check this nudge asked for
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -338,6 +424,17 @@ export default function AfterGamePanel({ game, onClose, onDone }: {
                 <> <Link href="/rank" className="font-medium text-[var(--accent)] hover:underline">A few duels will place it properly →</Link></>
               )}
             </div>
+          )}
+          {result && saved && saved !== '=' && ranking.tiers[key] && (
+            <QuickPlace
+              gameKey={key}
+              title={title}
+              strong={saved === '++'}
+              tiers={ranking.tiers}
+              duels={ranking.duels}
+              nameOf={nameOf}
+              onAnswered={reloadRanking}
+            />
           )}
         </div>
 

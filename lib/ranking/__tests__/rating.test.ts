@@ -1,4 +1,4 @@
-import { isReaction, REACTIONS, rate, nextPair, nextGroup, withoutGame, tierAbove, TIERS, Duel, Tier, reactionOutcome, recheckWeight, bandLabel } from '../rating'
+import { isReaction, REACTIONS, rate, nextPair, nextGroup, withoutGame, tierAbove, TIERS, Duel, Tier, reactionOutcome, recheckWeight, quickDuelsNeeded, bandLabel } from '../rating'
 
 const keys = ['a', 'b', 'c', 'd']
 
@@ -240,9 +240,53 @@ describe('re-checking a nudged game', () => {
     expect(recheckWeight([nudge('x', 'y', 1)]).has('y')).toBe(false)
   })
 
-  it('never asks for more than the cap, however many nudges pile up', () => {
-    const many = Array.from({ length: 10 }, () => nudge('x', 'y', 1))
-    expect(recheckWeight(many).get('x')).toBe(4)
+  it('never asks for more than the cap, however many duels the tier calls for', () => {
+    const tiers: Record<string, Tier> = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i === 0 ? 'x' : `g${i}`, 'great' as Tier]))
+    expect(quickDuelsNeeded(12, true)).toBe(5)
+    expect(recheckWeight([nudge('x', 'g1', 1)], tiers).get('x')).toBe(4)
+  })
+
+  describe('until it has found its place', () => {
+    const tierOf = (n: number): Record<string, Tier> => Object.fromEntries(Array.from({ length: n }, (_, i) => [i === 0 ? 'x' : `g${i}`, 'great' as Tier]))
+    const duelsWith = (opponents: string[]): Duel[] => opponents.map(o => real('x', o))
+
+    it('asks about as many duels as it takes to find a place among the tier\'s games, 3 to 5', () => {
+      expect(quickDuelsNeeded(10)).toBe(5)
+      expect(quickDuelsNeeded(6)).toBe(4)
+      expect(quickDuelsNeeded(3)).toBe(2) // never more than there are other games
+      expect(quickDuelsNeeded(10, true)).toBe(5)
+      expect(quickDuelsNeeded(6, true)).toBe(5)
+      expect(quickDuelsNeeded(2)).toBe(1)
+    })
+
+    it('stays pending after one or two duels in a tier of ten, and clears after the fifth', () => {
+      const tiers = tierOf(10)
+      const nudged = [nudge('x', 'g1', 0.5)]
+      expect(recheckWeight(nudged, tiers).get('x')).toBe(4)
+      expect(recheckWeight([...nudged, ...duelsWith(['g2'])], tiers).get('x')).toBe(4)
+      expect(recheckWeight([...nudged, ...duelsWith(['g2', 'g3', 'g4'])], tiers).get('x')).toBe(2)
+      expect(recheckWeight([...nudged, ...duelsWith(['g2', 'g3', 'g4', 'g5'])], tiers).get('x')).toBe(1)
+      expect(recheckWeight([...nudged, ...duelsWith(['g2', 'g3', 'g4', 'g5', 'g6'])], tiers).has('x')).toBe(false)
+    })
+
+    it('a smaller tier settles sooner', () => {
+      const tiers = tierOf(4)
+      expect(recheckWeight([nudge('x', 'g1', 0.5), ...duelsWith(['g2', 'g3'])], tiers).get('x')).toBe(1)
+      expect(recheckWeight([nudge('x', 'g1', 0.5), ...duelsWith(['g2', 'g3', 'g1'])], tiers).has('x')).toBe(false)
+    })
+
+    it('a newer nudge starts the count again', () => {
+      const tiers = tierOf(6)
+      const first = [nudge('x', 'g1', 1), ...duelsWith(['g2', 'g3', 'g4', 'g5'])]
+      expect(recheckWeight(first, tiers).get('x')).toBe(1)
+      expect(recheckWeight([...first, nudge('x', 'g1', 1)], tiers).get('x')).toBe(4)
+    })
+
+    it('counts the duels the game was the second name in as well', () => {
+      const tiers = tierOf(4)
+      const nudged = [nudge('x', 'g1', 0.5)]
+      expect(recheckWeight([...nudged, real('g2', 'x'), real('g3', 'x'), real('g1', 'x')], tiers).has('x')).toBe(false)
+    })
   })
 
   describe('duel selection', () => {
@@ -274,8 +318,8 @@ describe('re-checking a nudged game', () => {
     })
 
     it('goes back to normal once the re-checking duels were played', () => {
-      const after = [...settled, nudge('d', 'c', 1), real('d', 'a'), real('d', 'b')]
-      expect(recheckWeight(after).has('d')).toBe(false)
+      const after = [...settled, nudge('d', 'c', 1), real('d', 'a'), real('d', 'b'), real('d', 'c'), real('d', 'e'), real('d', 'f')]
+      expect(recheckWeight(after, tiers).has('d')).toBe(false)
     })
   })
 })

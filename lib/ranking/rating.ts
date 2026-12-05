@@ -229,25 +229,46 @@ export function withoutGame(duels: Duel[], key: string): Duel[] {
 
 const pairId = (a: string, b: string) => (a < b ? `${a}\n${b}` : `${b}\n${a}`)
 
-// Games just nudged after a play that haven't been re-checked by deliberate
-// duels yet, with how much re-checking they still call for. A nudge adds twice
-// its weight (+ → 1, ++ → 2); every deliberate duel the game then plays takes 1
-// off, so a game settles back after one or two duels. Capped so a run of nudges
-// can't make one game take over the duels.
+// How many deliberate duels a game needs to find its place among the tier it is in:
+// about as many as it takes to find a place in a list of that size by comparing
+// (a binary search, plus one for slack), between 3 and 5 — a nudge alone only says
+// "higher" or "lower", and in a test of ten games it took 3 to 5 duels to land on the
+// right place. `strong` (a ++) is a bigger claim, so it gets one more. Never more than
+// the number of other games in the tier, since every duel is a new opponent.
+export function quickDuelsNeeded(tierSize: number, strong = false): number {
+  const n = Math.ceil(Math.log2(Math.max(2, tierSize) + 1)) + 1 + (strong ? 1 : 0)
+  return Math.min(Math.max(1, tierSize - 1), Math.min(5, Math.max(3, n)))
+}
+
+// Games just nudged after a play that deliberate duels have not re-placed yet, with
+// how many duels they still call for (at most RECHECK_CAP, for how much the next
+// duels favour them). A nudge sets the number to quickDuelsNeeded for the game's
+// tier; every deliberate duel the game then plays takes 1 off, so it settles once
+// it has found its place, not after one or two answers. A newer nudge starts the
+// count again, as it says the opinion changed.
 const RECHECK_CAP = 4
-export function recheckWeight(duels: Duel[]): Map<string, number> {
-  const pending = new Map<string, number>()
+export function recheckWeight(duels: Duel[], tiers: Record<string, Tier> = {}): Map<string, number> {
+  const sizes = new Map<Tier, number>()
+  for (const t of Object.values(tiers)) sizes.set(t, (sizes.get(t) ?? 0) + 1)
+  const state = new Map<string, { need: number; played: number }>()
   for (const d of duels) {
     if (d.ref) {
-      pending.set(d.a, Math.min(RECHECK_CAP, (pending.get(d.a) ?? 0) + (d.w ?? 1) * 2))
+      const size = tiers[d.a] ? sizes.get(tiers[d.a])! : 0
+      // without its tier (not loaded yet) the older measure: twice the nudge's weight
+      const need = size ? quickDuelsNeeded(size, (d.w ?? 1) >= 1) : (d.w ?? 1) * 2
+      state.set(d.a, { need, played: 0 })
       continue
     }
     for (const k of [d.a, d.b]) {
-      const v = pending.get(k)
-      if (v !== undefined) pending.set(k, Math.max(0, v - 1))
+      const s = state.get(k)
+      if (s) s.played++
     }
   }
-  for (const [k, v] of pending) if (v <= 0) pending.delete(k)
+  const pending = new Map<string, number>()
+  for (const [k, s] of state) {
+    const left = s.need - s.played
+    if (left > 0) pending.set(k, Math.min(RECHECK_CAP, left))
+  }
   return pending
 }
 // How much more a pair or group with such a game is worth showing: each point of
@@ -270,7 +291,7 @@ export function nextPair(
   if (must && !keys.includes(must)) must = undefined
   const f = fit(keys, duels, tiers)
   const seen = new Set(duels.map(d => pairId(d.a, d.b)))
-  const recheck = recheckWeight(duels)
+  const recheck = recheckWeight(duels, tiers)
   type Candidate = { pair: [string, string]; value: number }
   let best: Candidate | null = null
   let bestRepeat: Candidate | null = null
@@ -320,7 +341,7 @@ export function nextGroup(
   const f = fit(keys, duels, tiers)
   const met = new Map<string, number>()
   for (const d of duels) met.set(pairId(d.a, d.b), (met.get(pairId(d.a, d.b)) ?? 0) + 1)
-  const recheck = recheckWeight(duels)
+  const recheck = recheckWeight(duels, tiers)
 
   let best: { anchor: string; peers: string[]; value: number } | null = null
   for (const group of byTier.values()) {
