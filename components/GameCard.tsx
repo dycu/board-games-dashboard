@@ -7,6 +7,7 @@ import { formatTimeRemaining } from '@/lib/connectors/utils'
 import { deadlineSoon } from '@/lib/sort-filter'
 import HistoryLink from './HistoryLink'
 import NoteDialog from './NoteDialog'
+import NoteLines from './NoteLines'
 import { cleanNote } from '@/lib/notes/lines'
 import HoldTooltip from './HoldTooltip'
 import PlayerHoverCard from './PlayerHoverCard'
@@ -301,7 +302,7 @@ export function TournamentBadge({ tournament, small }: { tournament: Tournament;
 export function NoteEditor({ game, note, onSaveNote, compact }: Pick<GameItemProps, 'game' | 'note' | 'onSaveNote'> & { compact?: boolean }) {
   const [editing, setEditing] = useState(false)
 
-  if (!onSaveNote) return note ? <p className="text-xs text-[var(--text-secondary)] italic whitespace-pre-line break-words">{note}</p> : null
+  if (!onSaveNote) return note ? <p className="text-xs text-[var(--text-secondary)] italic break-words"><NoteLines note={note} /></p> : null
 
   const startEditing = () => setEditing(true)
   const dialog = editing && (
@@ -353,8 +354,8 @@ export function NoteEditor({ game, note, onSaveNote, compact }: Pick<GameItemPro
       <button
         onClick={startEditing}
         title="Edit note"
-        className="min-w-0 text-left text-xs text-[var(--text-secondary)] italic whitespace-pre-line break-words hover:text-[var(--text-primary)]">
-        ✎ {note}
+        className="min-w-0 text-left text-xs text-[var(--text-secondary)] italic break-words hover:text-[var(--text-primary)]">
+        ✎ <NoteLines note={note} />
       </button>
       <DeleteNote game={game} onSaveNote={onSaveNote} />
       {dialog}
@@ -611,7 +612,7 @@ export function GameRow({ game, priority, onCyclePriority, onOpen, onShowDetails
           <TableLabelEditor game={game} label={tableLabel} onSaveLabel={onSaveTableLabel} compact />
           {/* Just the text here — its own edit/delete icons are the compact
               NoteEditor below, shown at every width, not only md:inline */}
-          {note && <span className="hidden md:inline text-xs text-[var(--text-secondary)] italic whitespace-pre-line break-words">{note}</span>}
+          {note && <span className="hidden md:inline text-xs text-[var(--text-secondary)] italic break-words"><NoteLines note={note} /></span>}
         </div>
         {game.pending ? (
           <div className="text-xs text-[var(--text-tertiary)] whitespace-normal break-words">
@@ -629,7 +630,7 @@ export function GameRow({ game, priority, onCyclePriority, onOpen, onShowDetails
             (md:inline above), so it gets its own line here instead of being
             reduced to a bare ✎ — otherwise a note written on the game's page
             looks missing on a phone or tablet. */}
-        {note && <div className="md:hidden text-xs text-[var(--text-secondary)] italic whitespace-pre-line break-words">{note}</div>}
+        {note && <div className="md:hidden text-xs text-[var(--text-secondary)] italic break-words"><NoteLines note={note} /></div>}
       </div>
       <span className={`shrink-0 text-xs ${slow ? 'text-amber-600 font-medium' : 'text-[var(--text-tertiary)]'}`}>
         {slow ? '⏱ ' : ''}{game.lastMoveAgo}

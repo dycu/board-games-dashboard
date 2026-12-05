@@ -19,6 +19,7 @@ import BacklogListChips from '@/components/BacklogListChips'
 import PlayerHoverCard from '@/components/PlayerHoverCard'
 import InviteAgainButton from '@/components/InviteAgainButton'
 import NextGameNotes from '@/components/NextGameNotes'
+import NoteLines from '@/components/NoteLines'
 import { useNewGameUrl } from '@/hooks/useNewGameUrl'
 import TagEditor from '@/components/TagEditor'
 import { useGameTagsContext } from '@/components/GameTagsProvider'
@@ -238,7 +239,7 @@ function GameHistory() {
                   <span className="truncate text-[var(--text-primary)]">{g.gameName}</span>
                   {g.variant && <VariantTag variant={g.variant} />}
                   <span className="text-xs text-[var(--text-tertiary)]">{g.myTurn ? 'your turn' : `waiting for ${g.currentPlayer ?? 'others'}`} · {g.lastMoveAgo}</span>
-                  {notes[g.id] && <span className="text-xs italic text-[var(--text-secondary)] truncate">✎ {notes[g.id]}</span>}
+                  {notes[g.id] && <span className="text-xs italic text-[var(--text-secondary)] truncate">✎ <NoteLines note={notes[g.id]} /></span>}
                 </a>
               ))}
             </div>
