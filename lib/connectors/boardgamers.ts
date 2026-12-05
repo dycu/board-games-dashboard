@@ -30,6 +30,8 @@ interface BoardgamersGame {
   game: { name: string } // e.g. "gaia-project"
   status: 'open' | 'active' | 'ended'
   lastMove: string // ISO
+  createdAt?: string // ISO
+  lastPlayerJoinedAt?: string // ISO; when the last seat filled, so when a lobby began
   endedAt?: string // ISO, status === 'ended' only
   cancelled?: boolean
 }
@@ -156,6 +158,8 @@ function toGame(game: BoardgamersGame, myId: string): Game {
     gameUrl: `${BASE}/game/${game._id}`,
     platformUrl: `${BASE}/?tab=mine`,
     players: game.players.filter(p => p._id !== myId).map(p => p.name),
+    // it began when the last seat filled, or at creation when it never waited
+    ...((game.lastPlayerJoinedAt ?? game.createdAt) && { startedAt: (game.lastPlayerJoinedAt ?? game.createdAt)! }),
     ...(myDeadline && { deadlineAt: myDeadline }),
   }
 }

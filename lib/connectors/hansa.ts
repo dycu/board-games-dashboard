@@ -225,6 +225,7 @@ export async function fetchHansa(userId: string): Promise<Game[]> {
         gameUrl: `${UI_BASE}/game/${g.id}`,
         platformUrl: `${UI_BASE}/games?limit=20&mode=my_games`,
         players: g.players.filter(p => p.userId.replace(/-/g, '') !== myId).map(p => p.name),
+        ...(g.createdAt && { createdAt: g.createdAt }),
         ...(progress && { progress }),
       }
     })

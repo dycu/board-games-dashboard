@@ -207,6 +207,7 @@ function mapGame(g: any, myId: number, username: string): Game {
     urgent: Date.now() - lastMoveAt.getTime() > 2 * 24 * 60 * 60 * 1000,
     gameUrl: `${BASE}/game/${g.id}`,
     platformUrl: BASE,
+    ...(typeof g.created_at === 'number' && { createdAt: new Date(g.created_at * 1000).toISOString() }),
     players: (g.players ?? [])
       .map((p: any) => p.name)
       .filter((n: string) => n !== username),

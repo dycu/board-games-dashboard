@@ -147,6 +147,7 @@ function toGame(game: TabletapasGame, myUserId: string, catalogNames: Map<string
     gameUrl: `${BASE}/game/${game.id}`,
     platformUrl: `${BASE}/`,
     players: game.players.filter(p => p.userId !== myUserId).map(p => p.name),
+    ...(game.createdAt && { createdAt: game.createdAt }),
   }
 }
 

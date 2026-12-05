@@ -46,6 +46,15 @@ function mockActiveGame(overrides: Partial<Record<string, unknown>> = {}) {
 }
 
 describe('fetchBoardtogether', () => {
+  it('carries the creation time of a running table, for the History tab', async () => {
+    store.set('boardtogether-session', session)
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ payload: { games: [mockActiveGame()] } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => CATALOG })
+    const [game] = await fetchBoardtogether('Dycu', 'pw')
+    expect(game.createdAt).toBe('2026-10-22T07:05:22.744Z')
+  })
+
   it('reports myTurn when I am among the active players', async () => {
     store.set('boardtogether-session', session)
     const game = mockActiveGame({ activePlayerIds: ['XAa6vEcA6eWVjubXxdFdV'] })

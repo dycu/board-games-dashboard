@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import type { StartedGame } from '@/lib/startedGames/diff'
+import { startedRows } from '@/lib/startedGames/view'
+import type { Game } from '@/lib/types'
 import GameLink from './GameLink'
 
 const SHOWN = 8
@@ -20,12 +22,15 @@ export function startedLabel(iso: string, now = new Date()): string {
 
 // The games that started, newest first — most usefully the lobbies that were
 // waiting for players and have begun since. The sites rarely say when a table
-// started, so this is when the dashboard noticed, and only goes back to when it
-// began recording.
-export default function RecentlyStarted({ games, platforms }: { games: StartedGame[] | null; platforms: Platform[] }) {
+// started, so this is mostly when the dashboard noticed, which only goes back to
+// when it began recording; for the running games a site does date (BGA,
+// Boardgamers, 18xx, Hansa, BoardTogether, TableTapas) those since yesterday are
+// added too, from the site's own time.
+export default function RecentlyStarted({ games: recorded, active, platforms }: { games: StartedGame[] | null; active: Pick<Game, 'id' | 'platform' | 'gameName' | 'gameType' | 'gameUrl' | 'pending' | 'startedAt' | 'createdAt'>[] | null; platforms: Platform[] }) {
   const [onlyWaiting, setOnlyWaiting] = useState(false)
   const [showAll, setShowAll] = useState(false)
-  if (games === null) return null
+  if (recorded === null) return null
+  const games = startedRows(recorded, active ?? [])
 
   const inView = games.filter(g => platforms.includes(g.platform))
   const list = onlyWaiting ? inView.filter(g => g.wasWaiting) : inView
@@ -64,7 +69,7 @@ export default function RecentlyStarted({ games, platforms }: { games: StartedGa
               <span className="min-w-0 flex-1 text-sm font-medium text-[var(--text-primary)] break-words">{g.gameName}</span>
               {g.wasWaiting && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent-tint)] text-[var(--accent)]">was waiting</span>}
               <span className="shrink-0 text-xs text-[var(--text-tertiary)]" title={new Date(g.at).toLocaleString()}>
-                started {startedLabel(g.at)}
+                {g.created ? 'created' : 'started'} {startedLabel(g.at)}
               </span>
               <GameLink url={g.gameUrl} platform={g.platform} />
             </div>

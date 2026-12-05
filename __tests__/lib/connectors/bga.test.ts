@@ -330,6 +330,15 @@ describe('fetchBGA', () => {
     })
   })
 
+  // BGA says when each table started (gamestart, seconds); the History tab uses it
+  // to list what started since yesterday
+  it('carries a running table\'s own start time', async () => {
+    setupHappyPath()
+    const games = await fetchBGA('user@example.com', 'password')
+    const game = games.find(g => g.id === 'bga:12345')!
+    expect(game.startedAt).toBe(new Date(1750000000 * 1000).toISOString())
+  })
+
   it('resolves BGA avatar codes into real image URLs, keyed by player name', async () => {
     const tables = {
       status: 1,

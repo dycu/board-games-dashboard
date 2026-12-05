@@ -604,6 +604,7 @@ export async function fetchBGA(username: string, password: string, auth?: BgaAut
       lastMoveAgo,
       deadlineAt: hasTimingData ? new Date(Date.now() + thinkRemainSec! * 1000).toISOString() : undefined,
       ...(t.game_id != null && { gameKey: String(t.game_id) }),
+      ...(Number(t.gamestart) > 0 && { startedAt: new Date(Number(t.gamestart) * 1000).toISOString() }),
       urgent: hasTimingData && thinkRemainSec! < 24 * 3600,
       gameUrl: `${BASE}/${t.gameserver}/${t.game_name}?table=${t.id}`,
       platformUrl: `${BASE}/gameinprogress`,

@@ -35,6 +35,24 @@ function mockActiveGame(overrides: Partial<Record<string, unknown>> = {}) {
 }
 
 describe('fetchBoardgamers', () => {
+  // The History tab lists what started since yesterday from these
+  it('says a game began when its last seat filled, or at creation when it never waited', async () => {
+    store.set('boardgamers-session', session)
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, json: async () => [
+        mockActiveGame({ _id: 'waited', createdAt: '2026-12-02T22:29:43.002Z', lastPlayerJoinedAt: '2026-12-03T19:43:07.549Z' }),
+        mockActiveGame({ _id: 'direct', createdAt: '2026-12-04T16:01:32.237Z' }),
+        mockActiveGame({ _id: 'undated' }),
+      ] })
+      .mockResolvedValueOnce({ ok: true, json: async () => [] })
+
+    const games = await fetchBoardgamers('me@example.com', 'pw')
+    const by = (id: string) => games.find(g => g.id === `boardgamers:${id}`)!
+    expect(by('waited').startedAt).toBe('2026-12-03T19:43:07.549Z')
+    expect(by('direct').startedAt).toBe('2026-12-04T16:01:32.237Z')
+    expect(by('undated').startedAt).toBeUndefined()
+  })
+
   it('reports myTurn and the deadline from my own currentPlayers entry', async () => {
     store.set('boardgamers-session', session)
     const game = mockActiveGame({ currentPlayers: [{ _id: MY_ID, deadline: '2026-10-28T00:00:00.000Z' }] })

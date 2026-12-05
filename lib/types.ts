@@ -31,6 +31,12 @@ export interface Game {
   pending?: boolean
   lastMoveAt: Date
   lastMoveAgo: string     // pre-formatted: "3h ago", "2 days ago"
+  // When the game started / was created, where the site says (not every site
+  // does): startedAt is a real start (BGA's gamestart, BGA-like), createdAt only
+  // when the table was created — for a lobby that waited, that is earlier than
+  // the start. Both ISO.
+  startedAt?: string
+  createdAt?: string
   urgent: boolean         // true when lastMoveAt is > 2 days ago
   gameUrl: string
   platformUrl: string

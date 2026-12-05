@@ -183,7 +183,7 @@ export default function OverviewPage() {
           </div>
         )}
 
-        <RecentlyStarted games={startedGames} platforms={selectedPlatforms} />
+        <RecentlyStarted games={startedGames} active={activeGames} platforms={selectedPlatforms} />
 
         <div className="flex flex-wrap items-center gap-1.5 mb-3">
           <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)] mr-1">Period</span>
