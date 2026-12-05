@@ -29,6 +29,8 @@ import { usePeriod } from '@/hooks/usePeriod'
 import { useAchievements } from '@/hooks/useAchievements'
 import { useAchievementUnlocks } from '@/hooks/useAchievementUnlocks'
 import AchievementUnlockedBanner from '@/components/AchievementUnlockedBanner'
+import RecentlyStarted from '@/components/RecentlyStarted'
+import { useStartedGames } from '@/hooks/useStartedGames'
 
 const PAGE_SIZE = 20
 
@@ -99,6 +101,7 @@ export default function OverviewPage() {
 
   // The same per-game details as Backlog's "From your games", running games included
   const activeGames = useActiveSnapshot() // running now, from the server: the same on every device
+  const startedGames = useStartedGames()
   const playedByKey = useMemo(
     () => new Map(data
       ? aggregatePlayed(activeGames ?? [], data.games, totalsOf(bgaTotals)).map(p => [playedKey(p), p])
@@ -179,6 +182,8 @@ export default function OverviewPage() {
             ))}
           </div>
         )}
+
+        <RecentlyStarted games={startedGames} platforms={selectedPlatforms} />
 
         <div className="flex flex-wrap items-center gap-1.5 mb-3">
           <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)] mr-1">Period</span>

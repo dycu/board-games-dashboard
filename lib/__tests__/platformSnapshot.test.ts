@@ -129,4 +129,32 @@ describe('platformSnapshot', () => {
       expect(hset).toHaveBeenCalledTimes(1)
     })
   })
+
+  describe('onChange', () => {
+    it('reports what a platform held before and what it holds now, only for platforms that changed', async () => {
+      await snap.saveMany({ bga: [{ id: 'b1' }], yucata: [{ id: 'y1' }] }, T0)
+      const onChange = jest.fn(async () => {})
+      await snap.saveMany({ bga: [{ id: 'b1' }, { id: 'b2' }], yucata: [{ id: 'y1' }] }, T0 + 60_000, onChange)
+      expect(onChange).toHaveBeenCalledTimes(1)
+      const changes = (onChange.mock.calls[0] as unknown as [{ platform: string; previous: unknown; next: unknown }[]])[0]
+      expect(changes).toHaveLength(1)
+      expect(changes[0]).toMatchObject({ platform: 'bga', previous: [{ id: 'b1' }], next: [{ id: 'b1' }, { id: 'b2' }] })
+    })
+
+    it('reports a platform with nothing saved before as having no previous data', async () => {
+      const onChange = jest.fn(async () => {})
+      await snap.saveMany({ bga: [{ id: 'b1' }] }, T0, onChange)
+      const changes = (onChange.mock.calls[0] as unknown as [{ previous: unknown }[]])[0]
+      expect(changes[0].previous).toBeNull()
+    })
+
+    it('does not report, nor read the old data, when the data is only refreshed unchanged', async () => {
+      await snap.saveMany({ bga: [{ id: 'b1' }] }, T0)
+      hmget.mockClear()
+      const onChange = jest.fn(async () => {})
+      await snap.saveMany({ bga: [{ id: 'b1' }] }, T0 + REFRESH_AFTER_MS + 1, onChange)
+      expect(onChange).not.toHaveBeenCalled()
+      expect(hmget).toHaveBeenCalledTimes(1) // only the digests
+    })
+  })
 })

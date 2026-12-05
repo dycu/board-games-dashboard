@@ -24,8 +24,14 @@ export const REFRESH_AFTER_MS = 30 * 60_000
 // instance per MEMO_MS however many requests come.
 export const MEMO_MS = 5 * 60_000
 
+// What changed in one platform's data on a save: what the database held before
+// (null when it held nothing for it yet) and what is saved now
+export interface SnapshotChange<T> { platform: Platform; previous: T[] | null; previousAt: string | null; next: T[]; at: string }
+
 export interface PlatformSnapshot<T> {
-  saveMany(byPlatform: Partial<Record<Platform, T[]>>, now?: number): Promise<void>
+  // onChange runs only for platforms whose data changed, and only then is the
+  // previous data read (one extra read of just those platforms)
+  saveMany(byPlatform: Partial<Record<Platform, T[]>>, now?: number, onChange?: (changes: SnapshotChange<T>[]) => Promise<void>): Promise<void>
   get(): Promise<{ items: T[]; fetchedAt: string | null }>
 }
 
@@ -40,7 +46,7 @@ export function platformSnapshot<T>(key: string): PlatformSnapshot<T> {
   let memo: { at: number; value: { items: T[]; fetchedAt: string | null } } | null = null
   const lastSaved = new Map<string, { print: string; at: number }>() // this instance's own record of what the database holds
   return {
-    async saveMany(byPlatform, now = Date.now()) {
+    async saveMany(byPlatform, now = Date.now(), onChange) {
       const prints = new Map<Platform, string>()
       for (const p of Object.keys(byPlatform) as Platform[]) prints.set(p, fingerprint(JSON.stringify(byPlatform[p] ?? [])))
       // what this instance itself saved a moment ago needs no look at the database
@@ -51,6 +57,7 @@ export function platformSnapshot<T>(key: string): PlatformSnapshot<T> {
       if (unsure.length === 0) return
       const stored = (await kv.hmget<Record<string, string>>(key, ...unsure.map(p => p + DIGEST))) ?? {}
       const fields: Record<string, unknown> = {}
+      const changed: Platform[] = []
       for (const p of unsure) {
         const print = prints.get(p)!
         const [oldPrint, oldAt] = String(stored[p + DIGEST] ?? '').split('|')
@@ -58,8 +65,25 @@ export function platformSnapshot<T>(key: string): PlatformSnapshot<T> {
         fields[p] = { items: byPlatform[p] ?? [], at: new Date(now).toISOString() } satisfies Stored<T>
         fields[p + DIGEST] = `${print}|${now}`
         lastSaved.set(p, { print, at: now })
+        // a refresh of unchanged data (REFRESH_AFTER_MS) is not a change
+        if (oldPrint !== print) changed.push(p)
       }
-      if (Object.keys(fields).length > 0) { await kv.hset(key, fields); memo = null }
+      if (Object.keys(fields).length > 0) {
+        const before = onChange && changed.length > 0
+          ? (await kv.hmget<Record<string, Stored<T>>>(key, ...changed)) ?? {}
+          : {}
+        await kv.hset(key, fields)
+        memo = null
+        if (onChange && changed.length > 0) {
+          await onChange(changed.map(p => ({
+            platform: p,
+            previous: before[p]?.items ?? null,
+            previousAt: before[p]?.at ?? null,
+            next: byPlatform[p] ?? [],
+            at: new Date(now).toISOString(),
+          })))
+        }
+      }
     },
     async get() {
       if (memo && Date.now() - memo.at < MEMO_MS) return memo.value
