@@ -1,4 +1,4 @@
-import { startedRows } from '../view'
+import { startedRows, startedInView } from '../view'
 import type { StartedGame } from '../diff'
 import type { Game } from '../../types'
 
@@ -57,5 +57,27 @@ describe('startedRows', () => {
   it('lists everything newest first, recorded and site-dated together', () => {
     const rows = startedRows([recorded('r', iso(5, 10))], [active('a', { startedAt: iso(5, 12) }), active('b', { createdAt: iso(4, 9) })])
     expect(rows.map(r => r.id)).toEqual(['a', 'r', 'b'])
+  })
+})
+
+describe('startedInView', () => {
+  const rows = startedRows([], [
+    active('a', { startedAt: iso(5, 12), gameName: 'Clash of Cultures' }),
+    active('b', { startedAt: iso(4, 9), gameName: 'Brass' }),
+    active('c', { startedAt: iso(3, 9), gameName: 'Clash', platform: 'yucata' }),
+  ])
+  const view = { from: new Date(2026, 11, 4), to: new Date(2026, 11, 5, 23), platforms: ['bga', 'yucata'] as ('bga' | 'yucata')[], keep: () => true, search: '' }
+
+  it('keeps what started inside the period', () => {
+    expect(startedInView(rows, view).map(r => r.id)).toEqual(['a', 'b'])
+  })
+
+  it('narrows to the chosen platforms and the page\'s filters', () => {
+    expect(startedInView(rows, { ...view, from: new Date(2026, 11, 1), platforms: ['yucata'] }).map(r => r.id)).toEqual(['c'])
+    expect(startedInView(rows, { ...view, keep: g => g.gameName !== 'Brass' }).map(r => r.id)).toEqual(['a'])
+  })
+
+  it('matches what is typed in the search box, by the game\'s name', () => {
+    expect(startedInView(rows, { ...view, search: ' clash ' }).map(r => r.id)).toEqual(['a'])
   })
 })

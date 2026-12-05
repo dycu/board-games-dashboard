@@ -6,3 +6,4 @@ import { createSnapshotHook } from './snapshotHook'
 const hook = createSnapshotHook<StartedGame, StartedGame>('/api/started-games', g => g)
 
 export const useStartedGames = hook.useSnapshot
+export const resetStartedGamesCache = hook.reset

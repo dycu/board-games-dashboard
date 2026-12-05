@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import OverviewPage from '@/app/overview/page'
 import { resetActiveSnapshotCache } from '@/hooks/useActiveSnapshot'
+import { resetStartedGamesCache as resetStartedCache } from '@/hooks/useStartedGames'
 import { DEFAULT_PREFS, FinishedGame, UserPrefs } from '@/lib/types'
 
 const fg = (id: string, platform: FinishedGame['platform'], gameName: string): FinishedGame => ({
@@ -232,9 +233,49 @@ describe('OverviewPage pagination and period placement', () => {
     const pickers = screen.getAllByRole('button', { name: 'All time' })
     expect(pickers).toHaveLength(1)
     const summary = screen.getByRole('heading', { name: 'Summary' })
-    const list = screen.getByRole('heading', { name: /Finished games ·/ })
+    const list = screen.getByRole('tab', { name: /Finished games ·/ })
     expect(pickers[0].compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(pickers[0].compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe('OverviewPage list tabs', () => {
+  const startedResponse = (url: string) => ({
+    ok: true,
+    json: async () => (url === '/api/started-games'
+      ? { games: [{ id: 'bga:9', platform: 'bga', gameName: 'Started game', gameUrl: 'https://x/9', at: new Date(Date.now() - 60_000).toISOString(), wasWaiting: true, players: ['alice'] }], fetchedAt: null }
+      : { recent: null }),
+  })
+
+  beforeEach(() => {
+    global.fetch = jest.fn(async (url: string) => startedResponse(url)) as unknown as typeof fetch
+    resetStartedCache()
+  })
+
+  it('opens on the finished games, with both tabs counted', async () => {
+    render(<OverviewPage />)
+    expect(screen.getByRole('tab', { name: /Finished games · 3/ })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByRole('tab', { name: /Recently started · \d/ })).toHaveAttribute('aria-selected', 'false')
+  })
+
+  it('switches to the started games, which follow the period, and saves the choice', async () => {
+    render(<OverviewPage />)
+    await userEvent.click(await screen.findByRole('tab', { name: /Recently started/ }))
+    expect(await screen.findByText('Started game')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Filter finished games' })).toBeNull() // the finished list is not the one shown
+    expect(mockUpdatePrefs).toHaveBeenCalledWith(expect.objectContaining({ historyListTab: 'started' }))
+  })
+
+  it('opens on the started games for a one-day period, unless a tab was chosen', async () => {
+    initialPrefs = { ...DEFAULT_PREFS, summaryPeriod: 'yesterday' }
+    render(<OverviewPage />)
+    expect(await screen.findByRole('tab', { name: /Recently started/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('keeps a tab that was chosen, whatever the period', async () => {
+    initialPrefs = { ...DEFAULT_PREFS, summaryPeriod: 'today', historyListTab: 'finished' }
+    render(<OverviewPage />)
+    expect(await screen.findByRole('tab', { name: /Finished games/ })).toHaveAttribute('aria-selected', 'true')
   })
 })
 

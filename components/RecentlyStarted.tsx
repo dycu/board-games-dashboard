@@ -1,17 +1,15 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
-import { Game, Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
+import { Platform, PLATFORM_LABELS, PLATFORM_SHORT_LABELS } from '@/lib/types'
 import { BADGE_COLORS } from '@/lib/platform-colors'
 import { gameHistoryHref } from '@/lib/gameStats'
-import type { StartedGame } from '@/lib/startedGames/diff'
-import { startedRows } from '@/lib/startedGames/view'
+import type { StartedRow } from '@/lib/startedGames/view'
 import GameLink from './GameLink'
 import { GameTagBadge, PlayerNames } from './GameCard'
+import Pagination, { usePagination } from './Pagination'
 
-const SHOWN = 8
-
-type ActiveLike = Pick<Game, 'id' | 'platform' | 'gameName' | 'gameType' | 'gameUrl' | 'pending' | 'startedAt' | 'createdAt' | 'players' | 'playerAvatars'>
+const PAGE_SIZE = 20
 
 // "today 14:32", "yesterday 09:10", "3 Dec 18:45" — when the dashboard noticed it
 export function startedLabel(iso: string, now = new Date()): string {
@@ -24,60 +22,44 @@ export function startedLabel(iso: string, now = new Date()): string {
   return `${at.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${time}`
 }
 
-// The games that started in the History page's period, newest first — most
-// usefully the lobbies that were waiting for players and have begun since. The
-// sites rarely say when a table started, so this is mostly when the dashboard
-// noticed, which only goes back to when it began recording; for the running
-// games a site does date (BGA, Boardgamers, 18xx, Hansa, BoardTogether,
-// TableTapas) the site's own time is used too.
-//
-// It follows the page's platform / tag / Favorite filters; `keep` is those.
-export default function RecentlyStarted({ recorded, active, from, to, platforms, keep, tagsOf }: {
-  recorded: StartedGame[] | null
-  active: ActiveLike[] | null
-  from: Date
-  to: Date
-  platforms: Platform[]
-  keep: (g: { platform: Platform; gameType?: string; gameName: string }) => boolean
+// The rows already narrowed to the History page's period, platforms, filters and
+// search (see startedInView); the part of the page that is the list, in the same
+// column as the finished games. The sites rarely say when a table started, so a
+// row is mostly when the dashboard noticed, which only goes back to when it began
+// recording; for the running games a site does date (BGA, Boardgamers, 18xx,
+// Hansa, BoardTogether, TableTapas) the site's own time is used too.
+export default function RecentlyStarted({ rows, anyRecorded, tagsOf }: {
+  rows: StartedRow[]
+  anyRecorded: boolean // false: nothing was ever recorded, so an empty list needs explaining
   tagsOf: (g: { platform: Platform; gameType?: string; gameName: string }) => string[]
 }) {
   const [onlyWaiting, setOnlyWaiting] = useState(false)
-  const [showAll, setShowAll] = useState(false)
-  if (recorded === null) return null
-
-  const inPeriod = startedRows(recorded, active ?? []).filter(g => {
-    const t = Date.parse(g.at)
-    return t >= from.getTime() && t <= to.getTime() && platforms.includes(g.platform) && keep(g)
-  })
-  const list = onlyWaiting ? inPeriod.filter(g => g.wasWaiting) : inPeriod
-  const shown = showAll ? list : list.slice(0, SHOWN)
+  const list = onlyWaiting ? rows.filter(g => g.wasWaiting) : rows
+  const paging = usePagination(list, PAGE_SIZE, `${onlyWaiting}|${rows.length}`)
 
   return (
-    <section className="mb-5" aria-label="Recently started games">
-      <div className="flex flex-wrap items-center gap-2 mb-2">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">
-          Recently started · {list.length}
-        </h2>
-        {inPeriod.some(g => g.wasWaiting) && (
+    <div>
+      {rows.some(g => g.wasWaiting) && (
+        <div className="mb-2">
           <button
-            onClick={() => { setOnlyWaiting(w => !w); setShowAll(false) }}
+            onClick={() => setOnlyWaiting(w => !w)}
             aria-pressed={onlyWaiting}
             title="Only games that were waiting for players when they were last seen"
             className={`shrink-0 whitespace-nowrap text-[11px] font-semibold px-2 py-0.5 rounded-full transition-colors
               ${onlyWaiting ? 'bg-[var(--text-primary)] text-[var(--bg-surface)]' : 'bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:bg-[var(--bg-muted-hover)]'}`}>
             Were waiting
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {list.length === 0 ? (
-        <p className="text-xs text-[var(--text-tertiary)]">
-          {recorded.length === 0
+        <div className="text-center py-12 text-xs text-[var(--text-tertiary)]">
+          {!anyRecorded
             ? 'No starts recorded yet. From now on, every lobby that fills up and begins — and every game that shows up running — is listed here with when it was noticed.'
             : 'Nothing started in this period.'}
-        </p>
+        </div>
       ) : (
         <div className="flex flex-col gap-1.5">
-          {shown.map(g => (
+          {paging.pageItems.map(g => (
             <div key={g.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2 px-3 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)]">
               <div className="flex items-center gap-3 min-w-[160px] flex-1">
                 <span title={PLATFORM_LABELS[g.platform]} className={`shrink-0 text-[11px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${BADGE_COLORS[g.platform] ?? 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'}`}>
@@ -105,13 +87,9 @@ export default function RecentlyStarted({ recorded, active, from, to, platforms,
               </div>
             </div>
           ))}
-          {list.length > SHOWN && (
-            <button onClick={() => setShowAll(s => !s)} className="self-start text-xs font-medium text-[var(--accent)] hover:underline py-1">
-              {showAll ? 'Show fewer' : `Show all ${list.length}`}
-            </button>
-          )}
         </div>
       )}
-    </section>
+      <Pagination pagination={paging} label="Started games" className="mt-4" />
+    </div>
   )
 }

@@ -30,6 +30,7 @@ import { useAchievements } from '@/hooks/useAchievements'
 import { useAchievementUnlocks } from '@/hooks/useAchievementUnlocks'
 import AchievementUnlockedBanner from '@/components/AchievementUnlockedBanner'
 import RecentlyStarted from '@/components/RecentlyStarted'
+import { startedRows, startedInView } from '@/lib/startedGames/view'
 import { useStartedGames } from '@/hooks/useStartedGames'
 
 const PAGE_SIZE = 20
@@ -108,6 +109,20 @@ export default function OverviewPage() {
       : []),
     [data, activeGames, bgaTotals],
   )
+
+  // The right column is either the finished games or the games that started in the
+  // same period; both follow the same filters and search. The choice is saved; until
+  // one is made, a one-day period opens the started games (what happened lately).
+  const startedAll = useMemo(() => startedRows(startedGames ?? [], activeGames ?? []), [startedGames, activeGames])
+  const startedList = startedInView(startedAll, {
+    from: period.from, to: period.to, platforms: selectedPlatforms, search,
+    keep: g => (!backlogFilter || isFavoriteOrGm(g)) && (!tagFilter || hasTag(g)),
+  })
+  const listTab = prefs.historyListTab ?? (period.preset === 'today' || period.preset === 'yesterday' ? 'started' : 'finished')
+  const chooseListTab = (historyListTab: 'finished' | 'started') => {
+    updatePrefs({ ...prefs, historyListTab })
+    fetch('/api/prefs', { method: 'POST', body: JSON.stringify({ historyListTab }), headers: { 'Content-Type': 'application/json' } }).catch(() => {})
+  }
 
   // back to page 1 whenever anything that narrows the list changes
   const paging = usePagination(listFiltered, PAGE_SIZE,
@@ -213,16 +228,6 @@ export default function OverviewPage() {
           />
         </div>
 
-        <RecentlyStarted
-          recorded={startedGames}
-          active={activeGames}
-          from={period.from}
-          to={period.to}
-          platforms={selectedPlatforms}
-          keep={g => (!backlogFilter || isFavoriteOrGm(g)) && (!tagFilter || hasTag(g))}
-          tagsOf={g => gameTagsOf(gameTags.byPlatform, g.platform, g.gameType || g.gameName)}
-        />
-
         {/* Side by side once there's room for both; stacked on narrower
             screens so neither gets squeezed. Summary's own table scrolls
             within its card (see PeriodSummary) rather than stretching this
@@ -231,19 +236,39 @@ export default function OverviewPage() {
           <PeriodSummary games={filtered} period={period} />
 
           <section className="min-w-0">
-            <h2 className="text-[11px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)] mb-2">
-              Finished games · {listFiltered.length}
-            </h2>
-            {filtered.length > 1 && (
+            <div role="tablist" aria-label="Games list" className="flex items-center gap-1.5 mb-2">
+              {([['finished', 'Finished games', listFiltered.length], ['started', 'Recently started', startedGames === null ? null : startedList.length]] as const).map(([key, label, count]) => (
+                <button
+                  key={key}
+                  role="tab"
+                  aria-selected={listTab === key}
+                  onClick={() => chooseListTab(key)}
+                  className={`text-[11px] font-semibold uppercase tracking-[.08em] px-2.5 py-1 rounded-full transition-colors
+                    ${listTab === key ? 'bg-[var(--text-primary)] text-[var(--bg-surface)]' : 'bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:bg-[var(--bg-muted-hover)]'}`}>
+                  {label}{count !== null && ` · ${count}`}
+                </button>
+              ))}
+            </div>
+            {(listTab === 'finished' ? filtered.length : startedAll.length) > 1 && (
               <input
                 type="text"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder={`Filter ${filtered.length} games…`}
-                aria-label="Filter finished games"
+                placeholder={`Filter ${listTab === 'finished' ? filtered.length : startedAll.length} games…`}
+                aria-label={listTab === 'finished' ? 'Filter finished games' : 'Filter started games'}
                 className="w-full text-xs bg-[var(--bg-surface)] border border-[var(--border-default)] rounded px-2 py-1.5 mb-2 placeholder:text-[var(--text-tertiary)]"
               />
             )}
+            {listTab === 'started' ? (
+              startedGames !== null && (
+                <RecentlyStarted
+                  rows={startedList}
+                  anyRecorded={startedGames.length > 0}
+                  tagsOf={g => gameTagsOf(gameTags.byPlatform, g.platform, g.gameType || g.gameName)}
+                />
+              )
+            ) : (
+              <>
             {visible.length > 0 ? (
               <div className="flex flex-col gap-1.5">
                 {visible.map(g => {
@@ -288,6 +313,8 @@ export default function OverviewPage() {
               </div>
             )}
             <Pagination pagination={paging} label="Finished games" className="mt-4" />
+              </>
+            )}
           </section>
         </div>
       </div>

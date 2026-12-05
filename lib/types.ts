@@ -149,6 +149,7 @@ export interface UserPrefs {
   summaryCustomFrom?: string // YYYY-MM-DD; only meaningful when summaryPeriod is 'custom'
   summaryCustomTo?: string
   historyPlatformFilter?: Platform[] | null // History page's own platform chips — same convention as filter.platforms: empty/missing = show all, null = none selected (hidden)
+  historyListTab?: 'finished' | 'started' // History page: which list the right column shows — undefined picks by period (started for Today/Yesterday)
   historyBacklogFilter?: boolean // History page: only games whose title is Favorite or GM in the backlog — undefined/false = show all
   // 'classic' (undefined/missing too) is today's two-section layout (a
   // multi-column "Your turn" grid, a separate "Waiting for others" row
