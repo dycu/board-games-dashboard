@@ -23,6 +23,21 @@ async function expand() {
   await userEvent.click(screen.getByRole('button', { name: /^(Edit the note on|Add a note to) Navegador/ }))
 }
 
+// jsdom has no PointerEvent, so a pointer event made by fireEvent loses its position
+// (clientY): a MouseEvent stands in for it
+beforeAll(() => {
+  if (typeof window.PointerEvent === 'undefined') {
+    class PointerEventPolyfill extends MouseEvent {
+      pointerId: number
+      constructor(type: string, init: MouseEventInit & { pointerId?: number } = {}) {
+        super(type, init)
+        this.pointerId = init.pointerId ?? 1
+      }
+    }
+    ;(window as unknown as { PointerEvent: unknown }).PointerEvent = PointerEventPolyfill
+  }
+})
+
 beforeEach(() => localStorage.clear())
 
 describe('NotePromptPopup', () => {
@@ -138,6 +153,118 @@ describe('NotePromptPopup', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(2)
     await userEvent.keyboard('{Backspace}')
     expect(screen.getAllByRole('textbox')).toHaveLength(1)
+  })
+
+  describe('markers and order', () => {
+    const values = () => (screen.getAllByRole('textbox') as HTMLInputElement[]).map(i => i.value)
+
+    it('marks a line with a tap: goal, watch out, next step, then none', async () => {
+      const onSave = jest.fn()
+      render(<NotePromptPopup {...props({ note: 'advance roman roads', onSave })} />)
+      await expand()
+      const mark = () => screen.getByRole('button', { name: /^Mark line 1/ })
+      expect(mark()).toHaveAccessibleName('Mark line 1: none')
+      await userEvent.click(mark())
+      expect(mark()).toHaveAccessibleName('Mark line 1: goal')
+      await userEvent.click(mark())
+      expect(mark()).toHaveAccessibleName('Mark line 1: watch out')
+      await userEvent.click(mark())
+      expect(mark()).toHaveAccessibleName('Mark line 1: next step')
+      await userEvent.click(mark())
+      expect(mark()).toHaveAccessibleName('Mark line 1: none')
+    })
+
+    it('keeps the marker out of the field and saves it as the emoji at the start of the line', async () => {
+      const onSave = jest.fn()
+      render(<NotePromptPopup {...props({ note: '🎯 advance roman roads', onSave })} />)
+      await expand()
+      expect(values()).toEqual(['advance roman roads'])
+      expect(screen.getByRole('button', { name: 'Mark line 1: goal' })).toHaveTextContent('🎯')
+      await userEvent.type(screen.getByRole('textbox'), ' fast')
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(onSave).toHaveBeenCalledWith('🎯 advance roman roads fast')
+    })
+
+    it('puts the marker on the line, not on a new one made by Enter', async () => {
+      render(<NotePromptPopup {...props({ note: '🎯 goalnext' })} />)
+      await expand()
+      const input = screen.getByRole('textbox') as HTMLInputElement
+      input.setSelectionRange(4, 4)
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(values()).toEqual(['goal', 'next'])
+      expect(screen.getByRole('button', { name: 'Mark line 1: goal' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Mark line 2: none' })).toBeInTheDocument()
+    })
+
+    it('Backspace in an empty line clears its marker first, then removes the line', async () => {
+      render(<NotePromptPopup {...props({ note: 'one\n🎯 ' })} />)
+      await expand()
+      const second = screen.getAllByRole('textbox')[1]
+      fireEvent.keyDown(second, { key: 'Backspace' })
+      expect(screen.getByRole('button', { name: 'Mark line 2: none' })).toBeInTheDocument()
+      expect(screen.getAllByRole('textbox')).toHaveLength(2)
+      fireEvent.keyDown(screen.getAllByRole('textbox')[1], { key: 'Backspace' })
+      expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    })
+
+    it('drops a line that is only a marker on save', async () => {
+      const onSave = jest.fn()
+      render(<NotePromptPopup {...props({ note: 'goal', onSave })} />)
+      await expand()
+      await userEvent.click(screen.getByRole('button', { name: '+ Line' }))
+      await userEvent.click(screen.getByRole('button', { name: /^Mark line 2/ }))
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(onSave).toHaveBeenCalledWith('goal')
+    })
+
+    it('moves a line with Alt+↑ / Alt+↓, keeping its marker, and saves that order', async () => {
+      const onSave = jest.fn()
+      render(<NotePromptPopup {...props({ note: 'first\nsecond\n🎯 third', onSave })} />)
+      await expand()
+      fireEvent.keyDown(screen.getAllByRole('textbox')[2], { key: 'ArrowUp', altKey: true })
+      expect(values()).toEqual(['first', 'third', 'second'])
+      fireEvent.keyDown(screen.getAllByRole('textbox')[1], { key: 'ArrowUp', altKey: true })
+      expect(values()).toEqual(['third', 'first', 'second'])
+      expect(screen.getByRole('button', { name: 'Mark line 1: goal' })).toBeInTheDocument()
+      fireEvent.keyDown(screen.getAllByRole('textbox')[0], { key: 'ArrowUp', altKey: true }) // already first: nothing
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(onSave).toHaveBeenCalledWith('🎯 third\nfirst\nsecond')
+    })
+
+    // jsdom has no layout: the rows' positions are given, one 30px row each
+    function layOut() {
+      const rows = (screen.getAllByRole('textbox') as HTMLInputElement[]).map(i => i.parentElement as HTMLElement)
+      rows.forEach((el, i) => { el.getBoundingClientRect = () => ({ top: i * 30, height: 30, bottom: i * 30 + 30 } as DOMRect) })
+    }
+
+    it('drags a line by its handle to a new place', async () => {
+      const onSave = jest.fn()
+      render(<NotePromptPopup {...props({ note: 'first\nsecond\nthird', onSave })} />)
+      await expand()
+      layOut()
+      const handle = screen.getByRole('button', { name: 'Drag line 3 to move it' })
+      fireEvent.pointerDown(handle, { pointerId: 1, clientY: 75 })
+      fireEvent.pointerMove(handle, { pointerId: 1, clientY: 5 }) // above the first line's middle
+      fireEvent.pointerUp(handle, { pointerId: 1 })
+      expect(values()).toEqual(['third', 'first', 'second'])
+    })
+
+    it('leaves the order alone when a line is dropped where it was', async () => {
+      render(<NotePromptPopup {...props({ note: 'first\nsecond\nthird' })} />)
+      await expand()
+      layOut()
+      const handle = screen.getByRole('button', { name: 'Drag line 2 to move it' })
+      fireEvent.pointerDown(handle, { pointerId: 1, clientY: 45 })
+      fireEvent.pointerMove(handle, { pointerId: 1, clientY: 46 })
+      fireEvent.pointerUp(handle, { pointerId: 1 })
+      expect(values()).toEqual(['first', 'second', 'third'])
+    })
+
+    it('offers no handle on a single line', async () => {
+      render(<NotePromptPopup {...props({ note: 'only' })} />)
+      await expand()
+      expect(screen.queryByRole('button', { name: /^Drag line/ })).toBeNull()
+    })
   })
 
   it('offers no ✕ on a single line, and drops empty lines on save', async () => {

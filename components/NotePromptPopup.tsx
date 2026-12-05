@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { Game } from '@/lib/types'
+import { MARKER_LABELS, cleanNote, dropIndex, dropTarget, moveLine, nextMarker, splitMarker, withMarker } from '@/lib/notes/lines'
 
 // A note can have several lines (Enter in its editor adds one): the banner
 // shows them side by side with a thin divider, or stacked on a phone
@@ -81,6 +82,9 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
   const [expanded, setExpanded] = useState(false)
   const [draft, setDraft] = useState(note ?? '')
   const rowRefs = useRef<(HTMLInputElement | null)[]>([])
+  const wrapRefs = useRef<(HTMLDivElement | null)[]>([])
+  // A line being dragged to a new place: where it was, and where it would drop
+  const [drag, setDrag] = useState<{ from: number; drop: number } | null>(null)
   // Where the cursor goes once the rows have re-rendered (after Enter, Backspace, …)
   const pendingFocus = useRef<{ index: number; pos?: number } | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -148,7 +152,7 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
   // any — the point isn't the save itself, it's that this is what marks
   // the prompt handled (see dismissNotePrompt in app/page.tsx), so it
   // doesn't show again for this same move.
-  const save = () => onSave(noteLines(draft).join('\n'))
+  const save = () => onSave(cleanNote(draft))
   const saveRef = useRef(save)
   useEffect(() => { saveRef.current = save })
 
@@ -235,7 +239,14 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
     if (joined.length > NOTE_MAX_LENGTH) joined = joined.slice(0, NOTE_MAX_LENGTH)
     setDraft(joined)
   }
-  const editRow = (i: number, value: string) => setRows(rows.map((r, j) => (j === i ? value.replace(/\n/g, ' ') : r)))
+  // A line's marker (🎯 ⚠️ ➜) is the emoji at its start; the field shows only the text
+  const editRow = (i: number, value: string) =>
+    setRows(rows.map((r, j) => (j === i ? withMarker(value.replace(/\n/g, ' '), splitMarker(r).marker) : r)))
+  const cycleMarker = (i: number) => {
+    const { marker, text } = splitMarker(rows[i])
+    setRows(rows.map((r, j) => (j === i ? withMarker(text, nextMarker(marker)) : r)))
+    pendingFocus.current = { index: i }
+  }
   const removeRow = (i: number) => {
     const next = rows.filter((_, j) => j !== i)
     setRows(next.length ? next : [''])
@@ -243,12 +254,32 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
   }
   const addRowAfter = (i: number, split?: number) => {
     const next = [...rows]
-    const cur = next[i] ?? ''
-    next[i] = split === undefined ? cur : cur.slice(0, split)
-    next.splice(i + 1, 0, split === undefined ? '' : cur.slice(split))
+    const { marker, text } = splitMarker(next[i] ?? '')
+    next[i] = split === undefined ? next[i] ?? '' : withMarker(text.slice(0, split), marker)
+    next.splice(i + 1, 0, split === undefined ? '' : text.slice(split))
     setRows(next)
     pendingFocus.current = { index: i + 1, pos: 0 }
   }
+  // Moving a line (dragging its handle, or Alt+↑/↓ in it) is how the order — the
+  // main goal at the top — is set
+  const moveRow = (from: number, to: number, pos?: number) => {
+    if (from === to) return
+    setRows(moveLine(rows, from, to))
+    pendingFocus.current = { index: to, pos }
+  }
+  const dragMove = (i: number, clientY: number) => {
+    const middles = rows.map((_, j) => {
+      const r = wrapRefs.current[j]?.getBoundingClientRect()
+      return r ? r.top + r.height / 2 : 0
+    })
+    setDrag({ from: i, drop: dropIndex(middles, clientY) })
+  }
+  const dragEnd = () => {
+    if (drag) moveRow(drag.from, dropTarget(drag.from, drag.drop))
+    setDrag(null)
+  }
+  // The drop would leave the line where it is: no line shown
+  const dropsHere = (before: number) => !!drag && drag.drop === before && dropTarget(drag.from, drag.drop) !== drag.from
 
   if (!expanded) {
     return (
@@ -355,22 +386,64 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
           </button>
         </div>
         <div className="mb-3 flex flex-col gap-1.5">
-          {rows.map((row, i) => (
-            <div key={i} className="flex items-center gap-1.5">
+          {rows.map((row, i) => {
+            const { marker, text } = splitMarker(row)
+            return (
+            <div
+              key={i}
+              ref={el => { wrapRefs.current[i] = el }}
+              className={`flex items-center gap-1 rounded
+                ${drag?.from === i ? 'opacity-40' : ''}
+                ${dropsHere(i) ? 'border-t-2 border-[var(--accent)]' : 'border-t-2 border-transparent'}
+                ${i === rows.length - 1 && dropsHere(rows.length) ? 'border-b-2 border-b-[var(--accent)]' : ''}`}>
+              {rows.length > 1 && (
+                // Drag to reorder: pointer events on the handle only, so a phone
+                // can still scroll the page by touching anywhere else
+                <button
+                  type="button"
+                  aria-label={`Drag line ${i + 1} to move it`}
+                  title="Drag to move this line (Alt+↑/↓ in it)"
+                  onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); setDrag({ from: i, drop: i }) }}
+                  onPointerMove={e => { if (drag?.from === i) dragMove(i, e.clientY) }}
+                  onPointerUp={dragEnd}
+                  onPointerCancel={() => setDrag(null)}
+                  className="shrink-0 cursor-grab touch-none select-none px-1 py-1.5 text-sm leading-none text-[var(--icon-muted)] hover:text-[var(--text-primary)]">
+                  ⋮⋮
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => cycleMarker(i)}
+                onMouseDown={e => e.preventDefault()}
+                aria-label={`Mark line ${i + 1}: ${marker ? MARKER_LABELS[marker] : 'none'}`}
+                title="Mark it: goal, watch out, next step"
+                className={`shrink-0 w-6 h-7 text-sm leading-none rounded ${marker ? '' : 'text-[var(--icon-muted)] hover:text-[var(--text-primary)]'}`}>
+                {marker ?? '○'}
+              </button>
               <input
                 ref={el => { rowRefs.current[i] = el }}
-                value={row}
+                value={text}
                 onChange={e => editRow(i, e.target.value)}
                 // Enter adds a line (splitting this one at the cursor);
                 // Ctrl/Cmd+Enter, Save, Escape or clicking outside save;
-                // Backspace in an empty line removes it
+                // Backspace in an empty line clears its marker, then removes it;
+                // Alt+↑/↓ moves it
                 onKeyDown={e => {
                   const input = e.currentTarget
-                  if (e.key === 'Enter') {
+                  if (e.altKey && e.key === 'ArrowUp' && i > 0) {
+                    e.preventDefault()
+                    moveRow(i, i - 1, input.selectionStart ?? undefined)
+                  } else if (e.altKey && e.key === 'ArrowDown' && i < rows.length - 1) {
+                    e.preventDefault()
+                    moveRow(i, i + 1, input.selectionStart ?? undefined)
+                  } else if (e.key === 'Enter') {
                     e.preventDefault()
                     if (e.ctrlKey || e.metaKey) save()
-                    else addRowAfter(i, input.selectionStart ?? row.length)
-                  } else if (e.key === 'Backspace' && row === '' && rows.length > 1) {
+                    else addRowAfter(i, input.selectionStart ?? text.length)
+                  } else if (e.key === 'Backspace' && text === '' && marker) {
+                    e.preventDefault()
+                    setRows(rows.map((r, j) => (j === i ? '' : r)))
+                  } else if (e.key === 'Backspace' && text === '' && rows.length > 1) {
                     e.preventDefault()
                     removeRow(i)
                   } else if (e.key === 'ArrowUp' && i > 0) {
@@ -382,15 +455,15 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
                   }
                 }}
                 onPaste={e => {
-                  const text = e.clipboardData.getData('text')
-                  if (!text.includes('\n')) return
+                  const pasted = e.clipboardData.getData('text')
+                  if (!pasted.includes('\n')) return
                   e.preventDefault()
-                  const pasted = text.split(/\r?\n/)
-                  const at = e.currentTarget.selectionStart ?? row.length
+                  const lines = pasted.split(/\r?\n/)
+                  const at = e.currentTarget.selectionStart ?? text.length
                   const end = e.currentTarget.selectionEnd ?? at
                   const next = [...rows]
-                  const merged = [row.slice(0, at) + pasted[0], ...pasted.slice(1)]
-                  merged[merged.length - 1] += row.slice(end)
+                  const merged = [withMarker(text.slice(0, at) + lines[0], marker), ...lines.slice(1)]
+                  merged[merged.length - 1] += text.slice(end)
                   next.splice(i, 1, ...merged)
                   setRows(next)
                   pendingFocus.current = { index: i + merged.length - 1 }
@@ -410,7 +483,8 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
                 </button>
               )}
             </div>
-          ))}
+            )
+          })}
         </div>
         <div className="flex items-center gap-3">
           {note && (
