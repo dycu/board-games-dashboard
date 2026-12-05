@@ -39,6 +39,16 @@ describe('GamesPage', () => {
     expect(await screen.findByText('Navegador')).toBeInTheDocument()
   })
 
+  // The name is the way to the game's details (its history page), not a 🕘 beside it
+  it('opens the game\'s details from its name, with no separate history icon', async () => {
+    currentFinishedGames = [fg('1', 'bga', 'Gaia Project')]
+    mockFetch()
+    renderPage()
+    const link = await screen.findByRole('link', { name: 'Gaia Project' })
+    expect(link).toHaveAttribute('href', '/history/game?platform=bga&name=Gaia+Project')
+    expect(screen.queryByText('🕘')).toBeNull()
+  })
+
   it('includes a backlog-only title that has never actually been played', async () => {
     mockFetch({ backlogItems: [{ id: 'bga:learntome', platform: 'bga', gameName: 'Learn To Me', playUrl: 'https://x', addedAt: '', list: 'learn' }] })
     renderPage()

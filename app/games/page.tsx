@@ -15,7 +15,8 @@ import TopNav from '@/components/TopNav'
 import PlatformFilterChips from '@/components/PlatformFilterChips'
 import TagFilterChips from '@/components/TagFilterChips'
 import TagEditor from '@/components/TagEditor'
-import HistoryLink from '@/components/HistoryLink'
+import Link from 'next/link'
+import { gameHistoryHref } from '@/lib/gameStats'
 import BacklogListChips from '@/components/BacklogListChips'
 import TierBadge from '@/components/TierBadge'
 import { Tier, TIERS, TIER_LABELS, Band } from '@/lib/ranking/rating'
@@ -187,7 +188,11 @@ export default function GamesPage() {
               <li className="flex flex-wrap items-center gap-2 py-2.5">
                 <Badge platform={g.platform} />
                 <div className="min-w-[140px] flex-1">
-                  <p className="text-sm text-[var(--text-primary)] truncate">{g.gameName}</p>
+                  {/* The name opens the game's details (its history page, where tags and
+                      the games of it are) — no separate 🕘 to find */}
+                  <p className="text-sm text-[var(--text-primary)] truncate">
+                    <Link href={gameHistoryHref(g)} title="Your history of this game" className="hover:text-[var(--accent)] hover:underline">{g.gameName}</Link>
+                  </p>
                   <p className="text-xs text-[var(--text-tertiary)]">{playedNote(g)}</p>
                 </div>
                 {tierOf(g) && <TierBadge tier={tierOf(g)!} />}
@@ -196,7 +201,6 @@ export default function GamesPage() {
                     ★ {scoreOf(g)!.toFixed(1)}
                   </span>
                 )}
-                <HistoryLink game={g} />
                 {backlog.items && (
                   <BacklogListChips
                     lists={backlog.listsFor(g.platform, g.gameName)}
