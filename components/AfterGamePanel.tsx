@@ -516,9 +516,16 @@ export function AfterGameBanner({ game, remaining, onOpen, onDismiss, onDismissA
       className="fixed left-0 right-0 z-[35] bg-[var(--accent-tint)] border-b border-[var(--accent-border-hover)] shadow-sm"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 sm:px-5 py-2">
-        <span className="flex-1 min-w-[10rem] text-sm text-[var(--text-secondary)] truncate">
-          ✅ <b className="text-[var(--text-primary)]">{game.gameType || game.gameName}</b> finished{remaining > 1 ? ` · 1 of ${remaining}` : ''}
-        </span>
+        {/* Opens the finished table in a new tab to look at the final position; the banner stays here, so "Rate it" is still one click away */}
+        <a
+          href={game.gameUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open the finished game to check the final position"
+          className="flex-1 min-w-[10rem] text-sm text-[var(--text-secondary)] truncate hover:underline"
+        >
+          ✅ <b className="text-[var(--text-primary)]">{game.gameType || game.gameName}</b> finished{remaining > 1 ? ` · 1 of ${remaining}` : ''} <span aria-hidden className="text-[var(--text-tertiary)]">↗</span>
+        </a>
         <div className="flex items-center gap-3 text-xs">
           {remaining > 1 && <button onClick={onDismissAll} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] underline">Dismiss all {remaining}</button>}
           <button onClick={onOpen} className="font-semibold px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">Rate it</button>

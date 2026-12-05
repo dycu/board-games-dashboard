@@ -316,6 +316,23 @@ describe('AfterGameBanner', () => {
     expect(bar.className).toContain('z-[35]')
   })
 
+  it('opens the finished game in a new tab to check its end state, and keeps Rate it for afterwards', async () => {
+    const onOpen = jest.fn()
+    const onDismiss = jest.fn()
+    render(<AfterGameBanner game={game} remaining={1} onOpen={onOpen} onDismiss={onDismiss} onDismissAll={noop} />)
+    const link = screen.getByRole('link', { name: /finished/ })
+    expect(link).toHaveAttribute('href', game.gameUrl)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
+    // following the link neither rates nor dismisses: the banner is still there to come back to
+    link.addEventListener('click', e => e.preventDefault())
+    await userEvent.click(link)
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(onDismiss).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Rate it' }))
+    expect(onOpen).toHaveBeenCalled()
+  })
+
   it('offers Dismiss all only when several are waiting, and never Stop asking', async () => {
     const onAll = jest.fn()
     const { rerender } = render(<AfterGameBanner game={game} remaining={1} onOpen={noop} onDismiss={noop} onDismissAll={onAll} />)
