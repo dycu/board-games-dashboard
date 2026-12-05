@@ -158,7 +158,7 @@ describe('NotePromptPopup', () => {
   describe('markers and order', () => {
     const values = () => (screen.getAllByRole('textbox') as HTMLInputElement[]).map(i => i.value)
 
-    it('marks a line with a tap: goal, watch out, next step, then none', async () => {
+    it('marks a line with a tap: goal, watch out, next game, then none', async () => {
       const onSave = jest.fn()
       render(<NotePromptPopup {...props({ note: 'advance roman roads', onSave })} />)
       await expand()
@@ -169,7 +169,7 @@ describe('NotePromptPopup', () => {
       await userEvent.click(mark())
       expect(mark()).toHaveAccessibleName('Mark line 1: watch out')
       await userEvent.click(mark())
-      expect(mark()).toHaveAccessibleName('Mark line 1: next step')
+      expect(mark()).toHaveAccessibleName('Mark line 1: next game')
       await userEvent.click(mark())
       expect(mark()).toHaveAccessibleName('Mark line 1: none')
     })

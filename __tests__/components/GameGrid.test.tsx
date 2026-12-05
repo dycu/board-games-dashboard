@@ -5,6 +5,8 @@ import GameGrid from '@/components/GameGrid'
 import { GamesApiResponse, DEFAULT_PREFS, PLATFORM_URLS, Game, UserPrefs } from '@/lib/types'
 import { backlogId } from '@/lib/backlog/list'
 import { resetFinishedSnapshotCache } from '@/hooks/useFinishedSnapshot'
+import { resetActiveSnapshotCache } from '@/hooks/useActiveSnapshot'
+import { resetNextGameNotesCache } from '@/hooks/useNextGameNotes'
 
 beforeEach(() => {
   // notes and backlog load on mount
@@ -788,5 +790,26 @@ describe('GameGrid Next link', () => {
     await userEvent.click(link)
     expect(navigated).toBe(true)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('GameGrid "for the next game" notes', () => {
+  // The lines marked ➜ in the note of a running game are about its title: they show
+  // under the suggestion that starts a new game of it
+  it('shows what was written for the next game of a title under the suggestion for it', async () => {
+    resetActiveSnapshotCache()
+    resetNextGameNotesCache()
+    const items = [{ id: 'yucata:navegador', platform: 'yucata', gameName: 'Navegador', playUrl: 'https://x/3', addedAt: '', list: 'play' }]
+    const running = { ...makeGame('yucata', '77'), gameName: 'Navegador', lastMoveAt: new Date().toISOString() }
+    global.fetch = jest.fn(async (url: string) => ({
+      ok: true,
+      json: async () => (url === '/api/games/snapshot' ? { games: [running], fetchedAt: null }
+        : url === '/api/notes' ? { notes: { 'yucata:77': '🎯 win\n➜ avoid the north coast' } }
+        : { notes: {}, items }),
+    })) as unknown as typeof fetch
+    renderGrid([makeGame('bga', '1')])
+    const notes = await screen.findByTestId('next-game-notes')
+    expect(within(notes).getByText(/avoid the north coast/)).toBeInTheDocument()
+    expect(within(screen.getByTestId('suggestion-row').parentElement as HTMLElement).getByTestId('next-game-notes')).toBe(notes)
   })
 })

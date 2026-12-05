@@ -37,10 +37,13 @@ export function useNotes() {
     const onVisible = () => { if (document.visibilityState === 'visible') load() }
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('focus', onVisible)
+    // a "for the next game" line used up from a suggestion or a search result
+    window.addEventListener('bgd-notes-changed', load)
     return () => {
       cancelled = true
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
+      window.removeEventListener('bgd-notes-changed', load)
     }
   }, [])
 

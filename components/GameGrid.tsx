@@ -20,6 +20,7 @@ import TopNav from './TopNav'
 import TodayMovesPopup from './TodayMovesPopup'
 import GameDetailPanel from './GameDetailPanel'
 import InviteAgainButton from './InviteAgainButton'
+import NextGameNotes from './NextGameNotes'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { todayKey } from '@/lib/moveCounts/track'
 import { storeOpenedNow } from '@/lib/dismissal'
@@ -758,6 +759,7 @@ function FavoriteSuggestion({ item, onDismiss }: { item: BacklogItem; onDismiss:
       >
         ✕
       </button>
+      <NextGameNotes platform={item.platform} gameName={item.gameName} className="w-full" />
     </div>
   )
 }
@@ -783,6 +785,7 @@ function GmSuggestion({ item, running }: { item: BacklogItem; running: number })
         className="shrink-0 text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">
         Start another ↗
       </a>
+      <NextGameNotes platform={item.platform} gameName={item.gameName} className="w-full" />
     </div>
   )
 }
@@ -813,6 +816,7 @@ function WildcardSuggestion({ item, mode, onDismiss }: { item: BacklogItem; mode
       >
         ✕
       </button>
+      <NextGameNotes platform={item.platform} gameName={item.gameName} className="w-full" />
     </div>
   )
 }
@@ -860,6 +864,7 @@ function BacklogSuggestion({ item, verdict, className, onRemove }: { item: Backl
           ✕
         </button>
       </div>
+      <NextGameNotes platform={item.platform} gameName={item.gameName} className="mt-1.5" />
     </div>
   )
 }

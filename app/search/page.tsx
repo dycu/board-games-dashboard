@@ -5,6 +5,7 @@ import { BADGE_COLORS } from '@/lib/platform-colors'
 import TopNav from '@/components/TopNav'
 import NewGameEventRow from '@/components/NewGameEventRow'
 import InviteAgainButton from '@/components/InviteAgainButton'
+import NextGameNotes from '@/components/NextGameNotes'
 import { NewGameEvent, groupEventsByDay, formatEventsForCopy } from '@/lib/newGames/diff'
 import { CheckResult } from '@/lib/newGames/check'
 import { useBacklog } from '@/hooks/useBacklog'
@@ -103,6 +104,7 @@ function FindGamePanel() {
                             Open →
                           </a>
                         </div>
+                        <NextGameNotes platform={r.platform} gameName={m.name} className="w-full" />
                       </div>
                     ))}
                   </div>

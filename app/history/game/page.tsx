@@ -18,6 +18,7 @@ import GameLink, { playedGameUrl, SMALL_BUTTON } from '@/components/GameLink'
 import BacklogListChips from '@/components/BacklogListChips'
 import PlayerHoverCard from '@/components/PlayerHoverCard'
 import InviteAgainButton from '@/components/InviteAgainButton'
+import NextGameNotes from '@/components/NextGameNotes'
 import { useNewGameUrl } from '@/hooks/useNewGameUrl'
 import TagEditor from '@/components/TagEditor'
 import { useGameTagsContext } from '@/components/GameTagsProvider'
@@ -171,6 +172,7 @@ function GameHistory() {
             />
           )}
         </div>
+        <NextGameNotes platform={platform} gameName={name} className="mb-2" />
         {hiddenUntil !== null && (
           <div className="flex items-center gap-2 mb-1 text-xs text-[var(--text-tertiary)]">
             <span>{hiddenUntil === 0 ? 'Hidden from reminders' : `Snoozed in reminders until ${new Date(hiddenUntil).toLocaleDateString()}`}</span>

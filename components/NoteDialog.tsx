@@ -186,7 +186,7 @@ export default function NoteDialog({ title, note, onSave, onDelete, onClose }: {
                 onClick={() => cycleMarker(i)}
                 onMouseDown={e => e.preventDefault()}
                 aria-label={`Mark line ${i + 1}: ${marker ? MARKER_LABELS[marker] : 'none'}`}
-                title="Mark it: goal, watch out, next step"
+                title="Mark it: goal, watch out, for the next game"
                 className={`shrink-0 w-6 h-7 text-sm leading-none rounded ${marker ? '' : 'text-[var(--icon-muted)] hover:text-[var(--text-primary)]'}`}>
                 {marker ?? '○'}
               </button>

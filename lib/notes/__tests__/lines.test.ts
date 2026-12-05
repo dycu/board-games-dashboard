@@ -20,7 +20,7 @@ describe('splitMarker / withMarker', () => {
 })
 
 describe('nextMarker', () => {
-  it('cycles none, goal, watch out, next step, none', () => {
+  it('cycles none, goal, watch out, next game, none', () => {
     expect(nextMarker(null)).toBe('🎯')
     expect(nextMarker('🎯')).toBe('⚠️')
     expect(nextMarker('⚠️')).toBe('➜')
