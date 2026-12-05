@@ -22,7 +22,9 @@ const emit = () => listeners.forEach(l => l())
 function load(force = false): Promise<void> {
   if (!force && notes && Date.now() - loadedAt < MAX_AGE_MS) return Promise.resolve()
   if (loading) return loading
-  loading = fetch('/api/notes')
+  // started inside a promise chain, so a failing fetch is a failed load, not a crash
+  loading = Promise.resolve()
+    .then(() => fetch('/api/notes'))
     .then(r => r.json())
     .then(json => { if (json?.notes) { notes = json.notes; loadedAt = Date.now(); emit() } })
     .catch(() => {})

@@ -7,6 +7,7 @@ import { useFinishedSnapshot } from '@/hooks/useFinishedSnapshot'
 import { useOpponentsContext } from './OpponentsProvider'
 import { SMALL_BUTTON } from './GameLink'
 import PlayerAvatar from './PlayerAvatar'
+import NextGameNotes from './NextGameNotes'
 
 const fmtDate = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -54,12 +55,13 @@ export default function InviteAgainButton({ platform, gameName, url }: { platfor
             were squeezing the name down to a couple of letters */}
         👥<span className="hidden sm:inline"> Invite</span>
       </button>
-      {open && <InviteAgainModal gameName={gameName} opponents={opponents} onOpenGame={openGame} onClose={() => setOpen(false)} />}
+      {open && <InviteAgainModal platform={platform} gameName={gameName} opponents={opponents} onOpenGame={openGame} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
-function InviteAgainModal({ gameName, opponents, onOpenGame, onClose }: {
+function InviteAgainModal({ platform, gameName, opponents, onOpenGame, onClose }: {
+  platform: Platform
   gameName: string
   opponents: GameOpponent[]
   onOpenGame: () => void
@@ -120,6 +122,8 @@ function InviteAgainModal({ gameName, opponents, onOpenGame, onClose }: {
             </button>
           )}
         </div>
+        {/* what you wrote for the next game of it, while you are about to start one */}
+        <NextGameNotes platform={platform} gameName={gameName} className="px-4 pb-2" />
         <ul className="flex-1 overflow-y-auto px-4 divide-y divide-[var(--border-subtle)]">
           {opponents.map(o => {
             const competitive = o.iWon + o.theyWon > 0

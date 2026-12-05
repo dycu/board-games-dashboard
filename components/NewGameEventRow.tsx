@@ -5,6 +5,7 @@ import { NewGameEvent, eventLabel } from '@/lib/newGames/diff'
 import { BacklogList } from '@/lib/backlog/list'
 import BacklogListChips from './BacklogListChips'
 import InviteAgainButton from './InviteAgainButton'
+import NextGameNotes from './NextGameNotes'
 
 interface Props {
   event: NewGameEvent
@@ -30,6 +31,7 @@ export default function NewGameEventRow({ event, lists, disabled, onToggle }: Pr
       </div>
       <InviteAgainButton platform={event.platform} gameName={event.name} url={event.url} />
       <BacklogListChips lists={lists} disabled={disabled} onToggle={onToggle} />
+      <NextGameNotes platform={event.platform} gameName={event.name} className="w-full" />
     </li>
   )
 }

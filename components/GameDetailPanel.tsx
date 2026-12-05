@@ -25,6 +25,7 @@ import EloChart from './EloChart'
 import PlayerAvatar from './PlayerAvatar'
 import VariantTag from './VariantTag'
 import InviteAgainButton from './InviteAgainButton'
+import NextGameNotes from './NextGameNotes'
 import { useNewGameUrl } from '@/hooks/useNewGameUrl'
 import HistoryLink from './HistoryLink'
 import { playedGameUrl } from './GameLink'
@@ -442,6 +443,7 @@ export default function GameDetailPanel(props: GameDetailPanelProps) {
               {!game.pending && inviteUrl && <InviteAgainButton platform={game.platform} gameName={game.gameType || game.gameName} url={inviteUrl} />}
               <span className="ml-auto text-[11px] text-[var(--text-tertiary)]">on {PLATFORM_LABELS[game.platform]}</span>
             </div>
+            {!game.pending && <NextGameNotes platform={game.platform} gameName={game.gameType || game.gameName} className="mt-2" />}
           </header>
 
           <div className="grid grid-cols-3 gap-2">

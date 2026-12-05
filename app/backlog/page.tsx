@@ -25,6 +25,7 @@ import BacklogListChips from '@/components/BacklogListChips'
 import GameLink, { SMALL_BUTTON, playedGameUrl } from '@/components/GameLink'
 import HistoryLink from '@/components/HistoryLink'
 import InviteAgainButton from '@/components/InviteAgainButton'
+import NextGameNotes from '@/components/NextGameNotes'
 import PlatformFilterChips from '@/components/PlatformFilterChips'
 import TagFilterChips from '@/components/TagFilterChips'
 import { GameTagBadge } from '@/components/GameCard'
@@ -162,6 +163,7 @@ function Row({ item, position, rank, draggable, onTop, onToggleList, onSetParall
           ✕
         </button>
       </div>
+      <NextGameNotes platform={item.platform} gameName={item.gameName} className="pl-1 sm:pl-9" />
     </li>
   )
 }
@@ -330,6 +332,7 @@ function SearchPanel({ backlog, sites }: { backlog: Backlog; sites: Set<SearchSi
                       onToggle={list => backlog.toggleOrAdd({ platform, gameName: m.name, playUrl: m.url, list })}
                     />
                   </div>
+                  <NextGameNotes platform={platform} gameName={m.name} className="w-full" />
                 </li>
               )
             })}

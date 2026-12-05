@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import InviteAgainButton from '@/components/InviteAgainButton'
+import { resetNextGameNotesCache } from '@/hooks/useNextGameNotes'
 
 let mockByPlatform: Record<string, Record<string, { tags: string[]; responseSamples: number[]; hidden?: boolean }>> | null = null
 
@@ -179,5 +180,18 @@ describe('InviteAgainButton', () => {
     mockByPlatform = { bga: { alice: { tags: [], responseSamples: [] } } }
     const { container } = render(<InviteAgainButton platform="bga" gameName="Indonesia" url={URL_} />)
     expect(container).toBeEmptyDOMElement()
+  })
+
+  // Opening it is the moment a new game of the title is about to start: what was
+  // written for the next game of it (lines marked ➜ in its games' notes) is there
+  it('shows what you wrote for the next game of this title, above the people', async () => {
+    resetNextGameNotesCache()
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ notes: { g0: '🎯 win\n➜ bid higher early' } }) })) as unknown as typeof fetch
+    setFinishedGamesCache([{ platform: 'bga', gameName: 'Indonesia', opponents: [{ name: 'alice' }] }])
+    mockByPlatform = { bga: { alice: { tags: [], responseSamples: [] } } }
+    render(<InviteAgainButton platform="bga" gameName="Indonesia" url={URL_} />)
+    fireEvent.click(screen.getByRole('button', { name: /Invite/ }))
+    expect(await screen.findByText(/bid higher early/)).toBeInTheDocument()
+    expect(screen.queryByText(/win/)).toBeNull()
   })
 })
