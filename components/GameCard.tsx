@@ -377,7 +377,7 @@ export function NoteEditor({ game, note, onSaveNote, compact }: Pick<GameItemPro
 // use a short label (opponent group, device, whatever helps tell it apart
 // at a glance). onSaveLabel is still optional so a caller can opt a card
 // out entirely if it ever needs to.
-export function TableLabelEditor({ game, label, onSaveLabel, compact }: Pick<GameItemProps, 'game'> & { label?: string; onSaveLabel?: (id: string, text: string) => void; compact?: boolean }) {
+export function TableLabelEditor({ game, label, onSaveLabel, compact }: { game: Pick<Game, 'id' | 'gameName'> } & { label?: string; onSaveLabel?: (id: string, text: string) => void; compact?: boolean }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
 

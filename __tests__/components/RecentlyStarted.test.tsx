@@ -13,7 +13,7 @@ const row = (id: string, over: Partial<StartedRow> = {}): StartedRow => ({
 const noTags = () => [] as string[]
 
 function show(over: Partial<Parameters<typeof RecentlyStarted>[0]> = {}) {
-  return render(<RecentlyStarted rows={[]} anyRecorded tagsOf={noTags} {...over} />)
+  return render(<RecentlyStarted rows={[]} anyRecorded tagsOf={noTags} tableLabels={{}} onSaveTableLabel={() => {}} {...over} />)
 }
 
 describe('startedLabel', () => {
@@ -59,10 +59,25 @@ describe('RecentlyStarted', () => {
   it('"Were waiting" narrows the list to lobbies that began, and is only offered when there are some', async () => {
     const { rerender } = show({ rows: [row('a')] })
     expect(screen.queryByRole('button', { name: 'Were waiting' })).toBeNull()
-    rerender(<RecentlyStarted rows={[row('a', { wasWaiting: true }), row('b')]} anyRecorded tagsOf={noTags} />)
+    rerender(<RecentlyStarted rows={[row('a', { wasWaiting: true }), row('b')]} anyRecorded tagsOf={noTags} tableLabels={{}} onSaveTableLabel={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: 'Were waiting' }))
     expect(screen.getByText('Game a')).toBeInTheDocument()
     expect(screen.queryByText('Game b')).toBeNull()
+  })
+
+  it('lets a game be described with a label of its own, as on the Active tab', async () => {
+    const onSaveTableLabel = jest.fn()
+    show({ rows: [row('a')], onSaveTableLabel })
+    await userEvent.click(screen.getByRole('button', { name: 'Add a table label to Game a' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Table label for Game a' }), 'Friday group{Enter}')
+    expect(onSaveTableLabel).toHaveBeenCalledWith('a', 'Friday group')
+  })
+
+  it('shows a label that is already set, and can change it', async () => {
+    const onSaveTableLabel = jest.fn()
+    show({ rows: [row('a')], tableLabels: { a: 'Friday group' }, onSaveTableLabel })
+    await userEvent.click(screen.getByRole('button', { name: 'Friday group' }))
+    expect(screen.getByRole('textbox', { name: 'Table label for Game a' })).toHaveValue('Friday group')
   })
 
   it('pages a long list', async () => {

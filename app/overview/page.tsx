@@ -32,6 +32,7 @@ import AchievementUnlockedBanner from '@/components/AchievementUnlockedBanner'
 import RecentlyStarted from '@/components/RecentlyStarted'
 import { startedRows, startedInView } from '@/lib/startedGames/view'
 import { useStartedGames } from '@/hooks/useStartedGames'
+import { useTableLabels } from '@/hooks/useTableLabels'
 
 const PAGE_SIZE = 20
 
@@ -103,6 +104,7 @@ export default function OverviewPage() {
   // The same per-game details as Backlog's "From your games", running games included
   const activeGames = useActiveSnapshot() // running now, from the server: the same on every device
   const startedGames = useStartedGames()
+  const { labels: tableLabels, saveLabel: saveTableLabel } = useTableLabels()
   const playedByKey = useMemo(
     () => new Map(data
       ? aggregatePlayed(activeGames ?? [], data.games, totalsOf(bgaTotals)).map(p => [playedKey(p), p])
@@ -265,6 +267,8 @@ export default function OverviewPage() {
                   rows={startedList}
                   anyRecorded={startedGames.length > 0}
                   tagsOf={g => gameTagsOf(gameTags.byPlatform, g.platform, g.gameType || g.gameName)}
+                  tableLabels={tableLabels}
+                  onSaveTableLabel={saveTableLabel}
                 />
               )
             ) : (

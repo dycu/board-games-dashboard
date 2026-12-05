@@ -6,7 +6,7 @@ import { BADGE_COLORS } from '@/lib/platform-colors'
 import { gameHistoryHref } from '@/lib/gameStats'
 import type { StartedRow } from '@/lib/startedGames/view'
 import GameLink from './GameLink'
-import { GameTagBadge, PlayerNames } from './GameCard'
+import { GameTagBadge, PlayerNames, TableLabelEditor } from './GameCard'
 import Pagination, { usePagination } from './Pagination'
 
 const PAGE_SIZE = 20
@@ -28,10 +28,13 @@ export function startedLabel(iso: string, now = new Date()): string {
 // row is mostly when the dashboard noticed, which only goes back to when it began
 // recording; for the running games a site does date (BGA, Boardgamers, 18xx,
 // Hansa, BoardTogether, TableTapas) the site's own time is used too.
-export default function RecentlyStarted({ rows, anyRecorded, tagsOf }: {
+export default function RecentlyStarted({ rows, anyRecorded, tagsOf, tableLabels, onSaveTableLabel }: {
   rows: StartedRow[]
   anyRecorded: boolean // false: nothing was ever recorded, so an empty list needs explaining
   tagsOf: (g: { platform: Platform; gameType?: string; gameName: string }) => string[]
+  // A short label of my own for the game ("the Friday one"), the same as on the Active tab
+  tableLabels: Record<string, string>
+  onSaveTableLabel: (id: string, text: string) => void
 }) {
   const [onlyWaiting, setOnlyWaiting] = useState(false)
   const list = onlyWaiting ? rows.filter(g => g.wasWaiting) : rows
@@ -70,6 +73,7 @@ export default function RecentlyStarted({ rows, anyRecorded, tagsOf }: {
                     {/* Its history page is where the game's descriptive tags are added */}
                     <Link href={gameHistoryHref(g)} title="All your games of it — tag it there" className="text-sm font-medium text-[var(--text-primary)] hover:text-[var(--accent)] hover:underline">{g.gameName}</Link>
                     <GameTagBadge tags={tagsOf(g)} small />
+                    <TableLabelEditor game={g} label={tableLabels[g.id]} onSaveLabel={onSaveTableLabel} />
                     {g.wasWaiting && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent-tint)] text-[var(--accent)]">was waiting</span>}
                   </div>
                   <p className="text-xs text-[var(--text-tertiary)]" title={new Date(g.at).toLocaleString()}>
