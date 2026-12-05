@@ -36,10 +36,10 @@ describe('RecentlyStarted', () => {
     expect(screen.getByText('Nothing started in this period.')).toBeInTheDocument()
   })
 
-  it('lists the started games with when and a link to each, and marks those that were waiting', () => {
+  it('lists the started games with when and a link to each, without a lobby marker', () => {
     show({ rows: [row('a', { wasWaiting: true }), row('b')] })
     expect(screen.getByRole('link', { name: 'Game a' })).toHaveAttribute('href', expect.stringContaining('/history/game'))
-    expect(screen.getAllByText('was waiting')).toHaveLength(1)
+    expect(screen.queryByText('was waiting')).not.toBeInTheDocument()
     expect(screen.getAllByText(/started today/)).toHaveLength(2)
   })
 

@@ -74,7 +74,6 @@ export default function RecentlyStarted({ rows, anyRecorded, tagsOf, tableLabels
                     <Link href={gameHistoryHref(g)} title="All your games of it — tag it there" className="text-sm font-medium text-[var(--text-primary)] hover:text-[var(--accent)] hover:underline">{g.gameName}</Link>
                     <GameTagBadge tags={tagsOf(g)} small />
                     <TableLabelEditor game={g} label={tableLabels[g.id]} onSaveLabel={onSaveTableLabel} />
-                    {g.wasWaiting && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent-tint)] text-[var(--accent)]">was waiting</span>}
                   </div>
                   <p className="text-xs text-[var(--text-tertiary)]" title={new Date(g.at).toLocaleString()}>
                     {g.created ? 'created' : 'started'} {startedLabel(g.at)}
