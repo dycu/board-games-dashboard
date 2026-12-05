@@ -371,7 +371,8 @@ export default function GameDetailPanel(props: GameDetailPanelProps) {
 
   useEffect(() => {
     panelRef.current?.focus({ preventScroll: true })
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') requestClose() }
+    // not while a window on top of it (the note editor) has taken the Escape
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) requestClose() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [panelRef, requestClose])

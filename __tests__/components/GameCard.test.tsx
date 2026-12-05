@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import GameCard, { GameRow, GameCardCompact, GameItemProps } from '@/components/GameCard'
 import { Game } from '@/lib/types'
@@ -164,6 +164,78 @@ describe('GameCard', () => {
     await userEvent.clear(input)
     await userEvent.type(input, 'go for trains{Control>}{Enter}{/Control}')
     expect(onSaveNote).toHaveBeenCalledWith('bga:1', 'go for trains')
+  })
+
+  // Wherever a note is edited it is the same window as the banner's Edit ›, with
+  // the same things in it: ordering lines by dragging, markers, + Line
+  describe('the note editor window', () => {
+    it('opens as a dialog with the lines, their markers and handles, not a small field', async () => {
+      render(<GameCard {...props({ note: '🎯 first\nsecond', onSaveNote: jest.fn() })} />)
+      await userEvent.click(screen.getByText(/first/))
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(screen.getAllByRole('textbox')).toHaveLength(2)
+      expect(screen.getByRole('button', { name: 'Mark line 1: goal' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Drag line 2 to move it' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '+ Line' })).toBeInTheDocument()
+    })
+
+    it('saves the order and the markers set in it', async () => {
+      const onSaveNote = jest.fn()
+      render(<GameCard {...props({ note: 'first\nsecond', onSaveNote })} />)
+      await userEvent.click(screen.getByText(/first/))
+      fireEvent.keyDown(screen.getAllByRole('textbox')[1], { key: 'ArrowUp', altKey: true })
+      await userEvent.click(screen.getByRole('button', { name: 'Mark line 1: none' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(onSaveNote).toHaveBeenCalledWith('bga:1', '🎯 second\nfirst')
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('closes without writing the note again when nothing changed', async () => {
+      const onSaveNote = jest.fn()
+      render(<GameCard {...props({ note: 'build mines', onSaveNote })} />)
+      await userEvent.click(screen.getByText(/build mines/))
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(onSaveNote).not.toHaveBeenCalled()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('saves on Escape and on a click outside, like the banner\'s editor', async () => {
+      const onSaveNote = jest.fn()
+      render(<GameCard {...props({ note: 'build mines', onSaveNote })} />)
+      await userEvent.click(screen.getByText(/build mines/))
+      await userEvent.type(screen.getByRole('textbox'), ' fast')
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(onSaveNote).toHaveBeenCalledWith('bga:1', 'build mines fast')
+    })
+
+    it('✕ in its corner closes it without saving what was typed', async () => {
+      const onSaveNote = jest.fn()
+      render(<GameCard {...props({ note: 'build mines', onSaveNote })} />)
+      await userEvent.click(screen.getByText(/build mines/))
+      await userEvent.type(screen.getByRole('textbox'), ' fast')
+      await userEvent.click(screen.getByRole('button', { name: 'Close without saving' }))
+      expect(onSaveNote).not.toHaveBeenCalled()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('has Delete for an existing note, and none when there is no note yet', async () => {
+      const onSaveNote = jest.fn()
+      const { unmount } = render(<GameCard {...props({ note: 'build mines', onSaveNote })} />)
+      await userEvent.click(screen.getByText(/build mines/))
+      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /delete the note/i }))
+      expect(onSaveNote).toHaveBeenCalledWith('bga:1', '')
+      unmount()
+      render(<GameCard {...props({ onSaveNote })} />)
+      await userEvent.click(screen.getByRole('button', { name: /add a note/i }))
+      expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /delete the note/i })).toBeNull()
+    })
+
+    it('is the same window from a row\'s pencil', async () => {
+      render(<GameRow {...props({ game: { ...game, myTurn: false, currentPlayer: 'alice' }, note: 'ask alice\nthen bob', onSaveNote: jest.fn() })} />)
+      await userEvent.click(screen.getByRole('button', { name: /edit the note/i }))
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Mark line 2: none' })).toBeInTheDocument()
+    })
   })
 
   // The note is shown on the game page itself now (game-notes-banner

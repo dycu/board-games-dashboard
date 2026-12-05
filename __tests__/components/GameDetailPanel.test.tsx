@@ -143,6 +143,18 @@ describe('GameGrid detail panel', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('keeps the panel open when Escape closes the note editor opened over it', async () => {
+    const onSaveNote = jest.fn()
+    render(<GameGrid {...gridProps} onSaveNote={onSaveNote} notes={{ 'bga:1': 'my plan' }} data={data([makeGame()])} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Toy Battle' }))
+    const panel = screen.getByTestId('game-detail')
+    await userEvent.click(within(panel).getByText(/my plan/))
+    expect(screen.getAllByRole('dialog')).toHaveLength(2)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getAllByRole('dialog')).toHaveLength(1) // the note editor is gone…
+    expect(screen.getByTestId('game-detail')).toBeInTheDocument() // …the panel under it is not
+  })
+
   it('closes by itself when the game disappears from the list', async () => {
     const game = makeGame()
     const { rerender } = render(<GameGrid {...gridProps} data={data([game])} />)

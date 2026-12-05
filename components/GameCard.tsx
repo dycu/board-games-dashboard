@@ -6,6 +6,8 @@ import { BADGE_COLORS } from '@/lib/platform-colors'
 import { formatTimeRemaining } from '@/lib/connectors/utils'
 import { deadlineSoon } from '@/lib/sort-filter'
 import HistoryLink from './HistoryLink'
+import NoteDialog from './NoteDialog'
+import { cleanNote } from '@/lib/notes/lines'
 import HoldTooltip from './HoldTooltip'
 import PlayerHoverCard from './PlayerHoverCard'
 import ProgressBar from './ProgressBar'
@@ -293,45 +295,35 @@ export function TournamentBadge({ tournament, small }: { tournament: Tournament;
   )
 }
 
+// Where a note is edited outside the banner: the ✎ / "+ note" buttons open the
+// same editor window as the banner's Edit › (NoteDialog) — dragging lines to
+// order them, markers, + Line — rather than a small field of their own.
 export function NoteEditor({ game, note, onSaveNote, compact }: Pick<GameItemProps, 'game' | 'note' | 'onSaveNote'> & { compact?: boolean }) {
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
 
   if (!onSaveNote) return note ? <p className="text-xs text-[var(--text-secondary)] italic whitespace-pre-line break-words">{note}</p> : null
 
-  if (editing) {
-    const save = () => { onSaveNote(game.id, draft); setEditing(false) }
-    return (
-      // A textarea, not an input: a note can have several lines (Enter),
-      // which a single-line input would flatten. Enter adds a line.
-      <textarea
-        autoFocus
-        rows={1}
-        value={draft}
-        maxLength={300}
-        onChange={e => setDraft(e.target.value)}
-        onKeyDown={e => {
-          // Enter adds a line (a note can have several); Ctrl/Cmd+Enter or leaving the field saves
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save() }
-          if (e.key === 'Escape') setEditing(false)
-        }}
-        onBlur={save}
-        placeholder="Note for this game…"
-        aria-label={`Note for ${game.gameName}`}
-        className={`relative z-10 text-xs bg-[var(--bg-surface)] text-[var(--text-primary)] px-2 py-1 rounded border border-[var(--accent)] resize-none [field-sizing:content] ${compact ? 'w-40 sm:w-56' : 'w-full'}`}
-      />
-    )
-  }
-  const startEditing = () => { setDraft(note ?? ''); setEditing(true) }
+  const startEditing = () => setEditing(true)
+  const dialog = editing && (
+    <NoteDialog
+      title={game.gameName}
+      note={note}
+      // closing it unchanged is no reason to write the note again
+      onSave={text => { if (text !== cleanNote(note ?? '')) onSaveNote(game.id, text); setEditing(false) }}
+      onDelete={note ? () => { onSaveNote(game.id, ''); setEditing(false) } : undefined}
+      onClose={() => setEditing(false)}
+    />
+  )
+
+  // On a narrow screen, the row hides the note's text and its own
+  // delete button (no room) — so without this, deleting a note here
+  // meant opening the editor, clearing the text, then blurring to save,
+  // which dismisses the keyboard whether or not that was wanted. A
+  // direct delete button skips all of that for the common case (reading
+  // a note once it's done its job) while still leaving edit available
+  // for when the note should stay.
   if (compact) {
-    // On a narrow screen, the row hides the note's text and its own
-    // delete button (no room) — so without this, deleting a note here
-    // meant opening the editor, clearing the text, then blurring to save,
-    // which dismisses the keyboard whether or not that was wanted. A
-    // direct delete button skips all of that for the common case (reading
-    // a note once it's done its job) while still leaving edit available
-    // for when the note should stay.
-    return note && onSaveNote ? (
+    return note ? (
       <span className="flex items-center gap-1">
         <button
           onClick={startEditing}
@@ -341,15 +333,19 @@ export function NoteEditor({ game, note, onSaveNote, compact }: Pick<GameItemPro
           ✎
         </button>
         <DeleteNote game={game} onSaveNote={onSaveNote} />
+        {dialog}
       </span>
     ) : (
-      <button
-        onClick={startEditing}
-        aria-label={`Add a note to ${game.gameName}`}
-        title="Add a note"
-        className="relative z-10 text-xs text-[var(--icon-muted)] hover:text-[var(--text-primary)]">
-        ✎
-      </button>
+      <>
+        <button
+          onClick={startEditing}
+          aria-label={`Add a note to ${game.gameName}`}
+          title="Add a note"
+          className="relative z-10 text-xs text-[var(--icon-muted)] hover:text-[var(--text-primary)]">
+          ✎
+        </button>
+        {dialog}
+      </>
     )
   }
   return note ? (
@@ -361,15 +357,19 @@ export function NoteEditor({ game, note, onSaveNote, compact }: Pick<GameItemPro
         ✎ {note}
       </button>
       <DeleteNote game={game} onSaveNote={onSaveNote} />
+      {dialog}
     </div>
   ) : (
-    <button
-      onClick={startEditing}
-      aria-label={`Add a note to ${game.gameName}`}
-      title="Add a note"
-      className="relative z-10 self-start text-xs text-[var(--icon-muted)] hover:text-[var(--text-secondary)]">
-      ✎ note
-    </button>
+    <>
+      <button
+        onClick={startEditing}
+        aria-label={`Add a note to ${game.gameName}`}
+        title="Add a note"
+        className="relative z-10 self-start text-xs text-[var(--icon-muted)] hover:text-[var(--text-secondary)]">
+        ✎ note
+      </button>
+      {dialog}
+    </>
   )
 }
 

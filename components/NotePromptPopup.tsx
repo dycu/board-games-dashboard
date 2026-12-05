@@ -1,14 +1,14 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { Game } from '@/lib/types'
-import { MARKER_LABELS, cleanNote, dropIndex, dropTarget, moveLine, nextMarker, splitMarker, withMarker } from '@/lib/notes/lines'
+import { cleanNote } from '@/lib/notes/lines'
+import NoteDialog from './NoteDialog'
 
 // A note can have several lines (Enter in its editor adds one): the banner
 // shows them side by side with a thin divider, or stacked on a phone
 export function noteLines(note?: string): string[] {
   return (note ?? '').split('\n').map(l => l.trim()).filter(Boolean)
 }
-const NOTE_MAX_LENGTH = 300
 
 // How long the collapsed chip waits before fading itself away if ignored —
 // long enough to actually notice it (a glance back at the dashboard right
@@ -80,14 +80,6 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
 }) {
   const lines = noteLines(note)
   const [expanded, setExpanded] = useState(false)
-  const [draft, setDraft] = useState(note ?? '')
-  const rowRefs = useRef<(HTMLInputElement | null)[]>([])
-  const wrapRefs = useRef<(HTMLDivElement | null)[]>([])
-  // A line being dragged to a new place: where it was, and where it would drop
-  const [drag, setDrag] = useState<{ from: number; drop: number } | null>(null)
-  // Where the cursor goes once the rows have re-rendered (after Enter, Backspace, …)
-  const pendingFocus = useRef<{ index: number; pos?: number } | null>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
 
   // The collapsed banner floats (fixed) rather than pushing the page down —
   // see the comment above on why — which means it needs its own top offset
@@ -116,59 +108,15 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
   if (resetKey !== lastResetKey) {
     setLastResetKey(resetKey)
     setExpanded(false)
-    setDraft(note ?? '')
   }
-  // Plain .focus() alone leaves the cursor at the very start of an
-  // existing note (a browser default, not something either side chose),
-  // so typing right away inserts before it instead of continuing it —
-  // easy to miss with a mouse (a click into the field repositions it
-  // anyway) but not with a keyboard-only flow (Enter to open, then type).
-  useEffect(() => {
-    if (!expanded) return
-    const els = rowRefs.current.filter(Boolean) as HTMLInputElement[]
-    const el = els[els.length - 1]
-    if (!el) return
-    el.focus()
-    el.setSelectionRange(el.value.length, el.value.length)
-  }, [expanded, game.id])
-
-  // Puts the cursor where the last row edit asked for, once the rows are drawn
-  useEffect(() => {
-    const p = pendingFocus.current
-    if (!p) return
-    pendingFocus.current = null
-    const el = rowRefs.current[p.index]
-    if (!el) return
-    el.focus()
-    const pos = p.pos ?? el.value.length
-    el.setSelectionRange(pos, pos)
-  })
-
-  // Every way of closing (Escape, clicking outside, the Save button, the
-  // collapsed chip's own dismiss, or it simply timing out) saves whatever's
-  // in the field — there's no separate "discard my edit" path, since that
-  // scenario doesn't come up in practice. Closing collapsed (nothing ever
-  // typed) saves the draft unchanged, which is just the existing note, if
-  // any — the point isn't the save itself, it's that this is what marks
-  // the prompt handled (see dismissNotePrompt in app/page.tsx), so it
-  // doesn't show again for this same move.
-  const save = () => onSave(cleanNote(draft))
+  // Dismissing the collapsed chip (its ✕, a click on it, or it simply timing
+  // out) saves the note unchanged — the point isn't the save itself, it's that
+  // this is what marks the prompt handled (see dismissNotePrompt in
+  // app/page.tsx), so it doesn't show again for this same move. The editor
+  // itself is NoteDialog, the same window as everywhere else a note is edited.
+  const save = () => onSave(cleanNote(note ?? ''))
   const saveRef = useRef(save)
   useEffect(() => { saveRef.current = save })
-
-  useEffect(() => {
-    if (!expanded) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') saveRef.current() }
-    const onPointerDown = (e: PointerEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) saveRef.current()
-    }
-    window.addEventListener('keydown', onKey)
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.removeEventListener('pointerdown', onPointerDown)
-    }
-  }, [expanded])
 
   // On desktop, expanding shouldn't require reaching for the mouse: Enter
   // opens the chip from wherever focus happens to be, the same as clicking
@@ -221,65 +169,9 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
     }
   }, [expanded, shownAt, game.id])
 
-  // Two separate buttons, same as the editor in the game-page note banner
-  // (game-notes-banner userscript): Delete removes the note and closes —
-  // saving empty text is what deletes it, and saving is also what marks the
-  // prompt handled. Clear only empties the field, saving nothing, and keeps
-  // the cursor in it (see its onMouseDown) so a fresh plan can be typed right
-  // away without the on-screen keyboard closing and reopening.
+  // Delete removes the note and closes — saving empty text is what deletes it,
+  // and saving is also what marks the prompt handled
   const remove = () => { onSave(''); setExpanded(false) }
-  const clear = () => { setDraft(''); pendingFocus.current = { index: 0 } }
-
-  // The editor is a list of lines (rows), each with its own ✕ — removing a
-  // line is only offered while editing. The draft stays one string, lines
-  // joined by \n; empty rows are kept while editing and dropped on save.
-  const rows = draft.split('\n')
-  const setRows = (next: string[]) => {
-    let joined = next.join('\n')
-    if (joined.length > NOTE_MAX_LENGTH) joined = joined.slice(0, NOTE_MAX_LENGTH)
-    setDraft(joined)
-  }
-  // A line's marker (🎯 ⚠️ ➜) is the emoji at its start; the field shows only the text
-  const editRow = (i: number, value: string) =>
-    setRows(rows.map((r, j) => (j === i ? withMarker(value.replace(/\n/g, ' '), splitMarker(r).marker) : r)))
-  const cycleMarker = (i: number) => {
-    const { marker, text } = splitMarker(rows[i])
-    setRows(rows.map((r, j) => (j === i ? withMarker(text, nextMarker(marker)) : r)))
-    pendingFocus.current = { index: i }
-  }
-  const removeRow = (i: number) => {
-    const next = rows.filter((_, j) => j !== i)
-    setRows(next.length ? next : [''])
-    pendingFocus.current = { index: Math.max(0, i - 1) }
-  }
-  const addRowAfter = (i: number, split?: number) => {
-    const next = [...rows]
-    const { marker, text } = splitMarker(next[i] ?? '')
-    next[i] = split === undefined ? next[i] ?? '' : withMarker(text.slice(0, split), marker)
-    next.splice(i + 1, 0, split === undefined ? '' : text.slice(split))
-    setRows(next)
-    pendingFocus.current = { index: i + 1, pos: 0 }
-  }
-  // Moving a line (dragging its handle, or Alt+↑/↓ in it) is how the order — the
-  // main goal at the top — is set
-  const moveRow = (from: number, to: number, pos?: number) => {
-    if (from === to) return
-    setRows(moveLine(rows, from, to))
-    pendingFocus.current = { index: to, pos }
-  }
-  const dragMove = (i: number, clientY: number) => {
-    const middles = rows.map((_, j) => {
-      const r = wrapRefs.current[j]?.getBoundingClientRect()
-      return r ? r.top + r.height / 2 : 0
-    })
-    setDrag({ from: i, drop: dropIndex(middles, clientY) })
-  }
-  const dragEnd = () => {
-    if (drag) moveRow(drag.from, dropTarget(drag.from, drag.drop))
-    setDrag(null)
-  }
-  // The drop would leave the line where it is: no line shown
-  const dropsHere = (before: number) => !!drag && drag.drop === before && dropTarget(drag.from, drag.drop) !== drag.from
 
   if (!expanded) {
     return (
@@ -355,168 +247,12 @@ export default function NotePromptPopup({ game, note, shownAt, onSave }: {
   }
 
   return (
-    // Centered under the top banner above, not left-aligned — visually
-    // "expanding from" where the banner sat, same reason the banner itself
-    // sits at the top rather than a corner: an on-screen keyboard (phone,
-    // and especially a tablet in landscape) eats the bottom portion of the
-    // viewport, which would otherwise sit right behind the very field it's
-    // covering.
-    <div className="fixed top-0 left-0 right-0 z-50 flex justify-center px-3 pt-3">
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-labelledby="note-prompt-title"
-        className="w-full max-w-sm bg-[var(--bg-surface)] rounded-lg shadow-xl border border-[var(--border-default)] p-4"
-      >
-        <div className="flex items-start gap-2 mb-3">
-          <h2 id="note-prompt-title" className="flex-1 text-sm font-semibold text-[var(--text-primary)]">{game.gameName}</h2>
-          {/* Closes without saving: the typed text is dropped and the banner
-              collapses back, note unchanged — the one way out that doesn't
-              save (Escape, clicking outside and Save all do). If the banner's
-              own auto-dismiss window has already run out by then, collapsing
-              lets it fade right away, still without changing the note. Same
-              as the editor in the game-page note banner (game-notes-banner
-              userscript). */}
-          <button
-            onClick={() => { setDraft(note ?? ''); setExpanded(false) }}
-            aria-label="Close without saving"
-            title="Close without saving"
-            className="shrink-0 text-sm leading-none p-0.5 text-[var(--icon-muted)] hover:text-[var(--text-primary)]">
-            ✕
-          </button>
-        </div>
-        <div className="mb-3 flex flex-col gap-1.5">
-          {rows.map((row, i) => {
-            const { marker, text } = splitMarker(row)
-            return (
-            <div
-              key={i}
-              ref={el => { wrapRefs.current[i] = el }}
-              className={`flex items-center gap-1 rounded
-                ${drag?.from === i ? 'opacity-40' : ''}
-                ${dropsHere(i) ? 'border-t-2 border-[var(--accent)]' : 'border-t-2 border-transparent'}
-                ${i === rows.length - 1 && dropsHere(rows.length) ? 'border-b-2 border-b-[var(--accent)]' : ''}`}>
-              {rows.length > 1 && (
-                // Drag to reorder: pointer events on the handle only, so a phone
-                // can still scroll the page by touching anywhere else
-                <button
-                  type="button"
-                  aria-label={`Drag line ${i + 1} to move it`}
-                  title="Drag to move this line (Alt+↑/↓ in it)"
-                  onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); setDrag({ from: i, drop: i }) }}
-                  onPointerMove={e => { if (drag?.from === i) dragMove(i, e.clientY) }}
-                  onPointerUp={dragEnd}
-                  onPointerCancel={() => setDrag(null)}
-                  className="shrink-0 cursor-grab touch-none select-none px-1 py-1.5 text-sm leading-none text-[var(--icon-muted)] hover:text-[var(--text-primary)]">
-                  ⋮⋮
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => cycleMarker(i)}
-                onMouseDown={e => e.preventDefault()}
-                aria-label={`Mark line ${i + 1}: ${marker ? MARKER_LABELS[marker] : 'none'}`}
-                title="Mark it: goal, watch out, next step"
-                className={`shrink-0 w-6 h-7 text-sm leading-none rounded ${marker ? '' : 'text-[var(--icon-muted)] hover:text-[var(--text-primary)]'}`}>
-                {marker ?? '○'}
-              </button>
-              <input
-                ref={el => { rowRefs.current[i] = el }}
-                value={text}
-                onChange={e => editRow(i, e.target.value)}
-                // Enter adds a line (splitting this one at the cursor);
-                // Ctrl/Cmd+Enter, Save, Escape or clicking outside save;
-                // Backspace in an empty line clears its marker, then removes it;
-                // Alt+↑/↓ moves it
-                onKeyDown={e => {
-                  const input = e.currentTarget
-                  if (e.altKey && e.key === 'ArrowUp' && i > 0) {
-                    e.preventDefault()
-                    moveRow(i, i - 1, input.selectionStart ?? undefined)
-                  } else if (e.altKey && e.key === 'ArrowDown' && i < rows.length - 1) {
-                    e.preventDefault()
-                    moveRow(i, i + 1, input.selectionStart ?? undefined)
-                  } else if (e.key === 'Enter') {
-                    e.preventDefault()
-                    if (e.ctrlKey || e.metaKey) save()
-                    else addRowAfter(i, input.selectionStart ?? text.length)
-                  } else if (e.key === 'Backspace' && text === '' && marker) {
-                    e.preventDefault()
-                    setRows(rows.map((r, j) => (j === i ? '' : r)))
-                  } else if (e.key === 'Backspace' && text === '' && rows.length > 1) {
-                    e.preventDefault()
-                    removeRow(i)
-                  } else if (e.key === 'ArrowUp' && i > 0) {
-                    e.preventDefault()
-                    rowRefs.current[i - 1]?.focus()
-                  } else if (e.key === 'ArrowDown' && i < rows.length - 1) {
-                    e.preventDefault()
-                    rowRefs.current[i + 1]?.focus()
-                  }
-                }}
-                onPaste={e => {
-                  const pasted = e.clipboardData.getData('text')
-                  if (!pasted.includes('\n')) return
-                  e.preventDefault()
-                  const lines = pasted.split(/\r?\n/)
-                  const at = e.currentTarget.selectionStart ?? text.length
-                  const end = e.currentTarget.selectionEnd ?? at
-                  const next = [...rows]
-                  const merged = [withMarker(text.slice(0, at) + lines[0], marker), ...lines.slice(1)]
-                  merged[merged.length - 1] += text.slice(end)
-                  next.splice(i, 1, ...merged)
-                  setRows(next)
-                  pendingFocus.current = { index: i + merged.length - 1 }
-                }}
-                placeholder={i === 0 ? 'Note for this game…' : 'Next line…'}
-                aria-label={i === 0 ? `Note for ${game.gameName}` : `Note for ${game.gameName}, line ${i + 1}`}
-                className="flex-1 min-w-0 text-sm bg-[var(--bg-surface)] text-[var(--text-primary)] px-2.5 py-1.5 rounded border border-[var(--accent)]"
-              />
-              {rows.length > 1 && (
-                <button
-                  onClick={() => removeRow(i)}
-                  onMouseDown={e => e.preventDefault()}
-                  aria-label={`Remove line ${i + 1}`}
-                  title="Remove this line"
-                  className="shrink-0 text-sm leading-none px-2 py-1.5 rounded text-[var(--icon-muted)] hover:text-red-500">
-                  ✕
-                </button>
-              )}
-            </div>
-            )
-          })}
-        </div>
-        <div className="flex items-center gap-3">
-          {note && (
-            <button
-              onClick={remove}
-              aria-label={`Delete the note on ${game.gameName}`}
-              title="Delete the note and close"
-              className="text-xs text-[var(--text-tertiary)] hover:text-red-500">
-              Delete
-            </button>
-          )}
-          <button
-            onClick={() => addRowAfter(rows.length - 1)}
-            onMouseDown={e => e.preventDefault()}
-            title="Add another line to the note"
-            className="text-xs text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
-            + Line
-          </button>
-          {draft && (
-            <button
-              onClick={clear}
-              onMouseDown={e => e.preventDefault()}
-              title="Empty the field to write a new note (nothing is saved yet)"
-              className="text-xs text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
-              Clear
-            </button>
-          )}
-          <button onClick={save} className="ml-auto text-xs font-medium px-3 py-1.5 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]">
-            Save
-          </button>
-        </div>
-      </div>
-    </div>
+    <NoteDialog
+      title={game.gameName}
+      note={note}
+      onSave={onSave}
+      onDelete={note ? remove : undefined}
+      onClose={() => setExpanded(false)}
+    />
   )
 }
